@@ -208,7 +208,7 @@ public class OverlayService extends Service {
                         s.gpuBusy >= 0 ? s.gpuBusy + "%" : "--", deg(s.gpuC), s.cpuLoad >= 0 ? s.cpuLoad + "%" : mhz(s.cpuMhz), deg(s.cpuC), ram(s)), 9 * d, 17.5f * d, 0xffeef1f4);
                 return;
             }
-            line(c, 0, "GPU", s.gpuBusy, s.gpuMhz >= 0 ? s.gpuMhz + (s.gpuCapMhz > 0 ? "/" + s.gpuCapMhz : "") + " MHz" : "--", s.gpuC);
+            line(c, 0, "GPU", s.gpuBusy, s.gpuMhz >= 0 ? s.gpuMhz + (s.gpuCapMhz > 0 ? "/" + s.gpuCapMhz + s.gpuWhy : "") + " MHz" : "--", s.gpuC);
             line(c, 1, "CPU", s.cpuLoad, s.cpuMhz > 0 && s.cpuCapMhz > 0 ? String.format(Locale.ROOT, "%.2f/%.2f GHz", s.cpuMhz / 1000f, s.cpuCapMhz / 1000f) : mhz(s.cpuMhz), s.cpuC);
             float y = 61 * d;
             p.setTextSize(11 * d);

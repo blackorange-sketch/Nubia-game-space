@@ -650,7 +650,8 @@ public class MainActivity extends Activity {
             int top = s.gpuTopMhz;
             gpuNum.setText(s.gpuCapMhz + " MHz");
             gpuNum.setTextColor(s.gpuCapMhz >= top * 0.7 ? GREEN : s.gpuCapMhz >= top * 0.5 ? YELLOW : RED);
-            gpuSub.setText(String.format(Locale.ROOT, "of %d MHz · level %d", top, s.gpuLevel));
+            gpuSub.setText(String.format(Locale.ROOT, "of %d MHz · level %d%s", top, s.gpuLevel,
+                    s.gpuWhy.equals("T") ? " · thermal limit" : s.gpuWhy.equals("G") ? " · governor limit" : ""));
             gauge.set(top > 0 ? (float) s.gpuCapMhz / top : 0, top > 0 && s.gpuMhz > 0 ? (float) s.gpuMhz / top : 0);
         }
         if (s.cpuCapMhz > 0) {

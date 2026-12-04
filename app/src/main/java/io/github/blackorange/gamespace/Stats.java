@@ -24,6 +24,7 @@ final class Stats {
 
     // latest values (-1: unknown)
     int gpuBusy = -1, gpuMhz = -1, gpuCapMhz = -1, gpuTopMhz = -1, gpuLevel = -1;
+    String gpuWhy = "";   // what sets the limit when it is below the profile's: "T" thermal, "G" the governor's max
     int cpuLoad = -1, cpuMhz = -1, cpuTopMhz = -1, cpuCapMhz = -1;
     float cpuC = -1, gpuC = -1, batC = -1, watts = -1;
     boolean charging;
@@ -63,6 +64,18 @@ final class Stats {
         gpuMhz = cur > 0 ? (int) (cur / 1000000) : -1;
         gpuLevel = (int) readLong(KGSL + "max_pwrlevel");
         gpuCapMhz = gpuLevel >= 0 && gpuLevel < gpuTable.size() ? (int) (gpuTable.get(gpuLevel) / 1000000) : -1;
+        // two more ceilings besides the profile's level: the thermal level and the governor's max_freq
+        gpuWhy = "";
+        long th = readLong(KGSL + "thermal_pwrlevel");
+        if (th > 0 && th < gpuTable.size()) {
+            int t = (int) (gpuTable.get((int) th) / 1000000);
+            if (gpuCapMhz < 0 || t < gpuCapMhz) { gpuCapMhz = t; gpuWhy = "T"; }
+        }
+        long gm = readLong(KGSL + "devfreq/max_freq");
+        if (gm > 0) {
+            int g = (int) (gm / 1000000);
+            if (gpuCapMhz < 0 || g < gpuCapMhz) { gpuCapMhz = g; gpuWhy = "G"; }
+        }
         // CPU: the fastest core's clock now; the load from /proc/stat (directly, or the shell loop)
         int mx = -1;
         for (int i = 0; i < ncpu; i++) mx = Math.max(mx, (int) (readLong("/sys/devices/system/cpu/cpu" + i + "/cpufreq/scaling_cur_freq") / 1000));
