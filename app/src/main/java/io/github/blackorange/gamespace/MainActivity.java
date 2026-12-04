@@ -72,14 +72,25 @@ public class MainActivity extends Activity {
     Stats stats;
     String filter = "";
     boolean wantOverlay;
+    Set<String> shownGames;
+    EditText searchBox;
+    boolean imeShown;
+
+    void hideKeyboard(View v) {
+        ((android.view.inputmethod.InputMethodManager) getSystemService(INPUT_METHOD_SERVICE)).hideSoftInputFromWindow(v.getWindowToken(), 0);
+        v.clearFocus();
+        root.requestFocus();
+    }
 
     static class App { String label, pkg; Drawable icon; ResolveInfo ri; }
 
-    int dp(float v) { return (int) TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_DIP, v, getResources().getDisplayMetrics()); }
+    static final float S = 0.86f;   // the whole interface a bit smaller than Android's default size
+
+    int dp(float v) { return (int) TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_DIP, v * S, getResources().getDisplayMetrics()); }
 
     TextView text(String s, float size, int color, boolean bold) {
         TextView t = new TextView(this);
-        t.setText(s); t.setTextSize(size); t.setTextColor(color);
+        t.setText(s); t.setTextSize(size * S); t.setTextColor(color);
         t.setTypeface(Typeface.create(bold ? "sans-serif-condensed" : "sans-serif", bold ? Typeface.BOLD : Typeface.NORMAL));
         return t;
     }
@@ -90,7 +101,7 @@ public class MainActivity extends Activity {
         LinearLayout l = new LinearLayout(this);
         l.setOrientation(LinearLayout.VERTICAL);
         l.setPadding(dp(16), dp(14), dp(16), dp(14));
-        l.setBackground(new Hud(getResources().getDisplayMetrics().density, edge));
+        l.setBackground(new Hud(getResources().getDisplayMetrics().density * S, edge));
         return l;
     }
 
@@ -110,7 +121,7 @@ public class MainActivity extends Activity {
         b.setLetterSpacing(0.1f);
         b.setGravity(Gravity.CENTER);
         b.setPadding(dp(14), dp(11), dp(14), dp(11));
-        Hud d = new Hud(getResources().getDisplayMetrics().density, bg);
+        Hud d = new Hud(getResources().getDisplayMetrics().density * S, bg);
         d.fill1 = bg; d.fill2 = bg == RED ? 0xffb3211b : bg; d.cut = 7;
         b.setBackground(d);
         press(b);
@@ -129,7 +140,7 @@ public class MainActivity extends Activity {
     void animateIn(View v, int i) {
         v.setAlpha(0f);
         v.setTranslationY(dp(28));
-        v.animate().alpha(1f).translationY(0).setStartDelay(60L * i).setDuration(420).setInterpolator(new DecelerateInterpolator(2.2f)).start();
+        v.animate().alpha(1f).translationY(0).setStartDelay(35L * i).setDuration(260).setInterpolator(new DecelerateInterpolator(2.2f)).start();
     }
 
     @Override
@@ -246,12 +257,15 @@ public class MainActivity extends Activity {
         search.setHintTextColor(DIM);
         search.setTextColor(TEXT);
         search.setSingleLine(true);
-        search.setTextSize(15);
-        Hud sb = new Hud(getResources().getDisplayMetrics().density, LINE);
+        search.setTextSize(15 * S);
+        Hud sb = new Hud(getResources().getDisplayMetrics().density * S, LINE);
         sb.cut = 8;
         search.setBackground(sb);
         search.setPadding(dp(14), dp(12), dp(14), dp(12));
         root.addView(search);
+        search.setImeOptions(android.view.inputmethod.EditorInfo.IME_ACTION_SEARCH | android.view.inputmethod.EditorInfo.IME_FLAG_NO_EXTRACT_UI);
+        search.setOnEditorActionListener((v, act, ev) -> { hideKeyboard(v); return true; });
+        searchBox = search;
         search.addTextChangedListener(new TextWatcher() {
             public void beforeTextChanged(CharSequence s, int a, int b2, int c2) {}
             public void onTextChanged(CharSequence s, int a, int b2, int c2) {}
@@ -265,6 +279,15 @@ public class MainActivity extends Activity {
         foot.setPadding(dp(4), dp(18), dp(4), 0);
         root.addView(foot);
         setContentView(frame);
+        root.setFocusableInTouchMode(true);
+        root.requestFocus();
+        getWindow().setSoftInputMode(android.view.WindowManager.LayoutParams.SOFT_INPUT_STATE_ALWAYS_HIDDEN | android.view.WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE);
+        if (Build.VERSION.SDK_INT >= 30) frame.setOnApplyWindowInsetsListener((v, in) -> {
+            boolean ime = in.isVisible(android.view.WindowInsets.Type.ime());
+            if (imeShown && !ime && searchBox.hasFocus()) { searchBox.clearFocus(); root.requestFocus(); }
+            imeShown = ime;
+            return v.onApplyWindowInsets(in);
+        });
 
         for (int i = 0; i < Math.min(root.getChildCount(), 6); i++) animateIn(root.getChildAt(i), i);
 
@@ -289,7 +312,7 @@ public class MainActivity extends Activity {
         h.postDelayed(this::updateOverlay, 400);
     }
 
-    @Override protected void onPause() { super.onPause(); h.removeCallbacks(tick); stats.stop(); }
+    @Override protected void onPause() { super.onPause(); if (searchBox != null && searchBox.hasFocus()) hideKeyboard(searchBox); h.removeCallbacks(tick); stats.stop(); }
 
     final Runnable tick = new Runnable() {
         public void run() {
@@ -447,6 +470,8 @@ public class MainActivity extends Activity {
         }
         boolean can = PerfModes.canWrite(this);
         int i = 0;
+        Set<String> before = shownGames;
+        shownGames = new HashSet<>(picked);
         for (String pkg : picked) {
             App a = find(pkg);
             LinearLayout c = card();
@@ -465,12 +490,24 @@ public class MainActivity extends Activity {
             rm.setPadding(dp(10), dp(4), dp(4), dp(4));
             rm.setOnClickListener(v -> {
                 v.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP);
-                c.animate().alpha(0f).translationX(dp(60)).setDuration(220).withEndAction(() -> {
+                c.animate().alpha(0f).translationX(dp(60)).setDuration(110).withEndAction(() -> {
                     Games.set(this, pkg, false);
                     if (PerfModes.canWrite(this)) PerfModes.set(this, pkg, 0);
                     rebuildGames(); rebuildAdd();
                 }).start();
             });
+            if (Games.installed(this, pkg)) {
+                TextView play = button("▶ PLAY", RED, 0xffffffff);
+                play.setPadding(dp(14), dp(8), dp(14), dp(8));
+                play.setOnClickListener(v -> {
+                    v.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP);
+                    Intent li = getPackageManager().getLaunchIntentForPackage(pkg);
+                    if (li == null) { toast("This app has no launcher screen"); return; }
+                    li.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+                    try { startActivity(li); } catch (Exception e) { toast("Could not start it"); }
+                });
+                top.addView(play);
+            }
             top.addView(rm);
             c.addView(top);
             ModeSwitch ms = new ModeSwitch(this, PerfModes.get(this, pkg) - 1, can);
@@ -484,7 +521,7 @@ public class MainActivity extends Activity {
             ml.topMargin = dp(12);
             c.addView(ms, ml);
             gamesBox.addView(c, gap(gamesBox.getChildCount() == 0 ? 0 : 10));
-            animateIn(c, i++);
+            if (before == null || !before.contains(pkg)) animateIn(c, i++);
         }
     }
 
@@ -496,7 +533,7 @@ public class MainActivity extends Activity {
         for (App a : apps) {
             if (picked.contains(a.pkg)) continue;
             if (!filter.isEmpty() && !a.label.toLowerCase(Locale.ROOT).contains(filter) && !a.pkg.contains(filter)) continue;
-            if (++shown > 150) break;
+            shown++;
             LinearLayout r = new LinearLayout(this);
             r.setGravity(Gravity.CENTER_VERTICAL);
             r.setPadding(dp(8), dp(8), dp(8), dp(8));
@@ -515,9 +552,10 @@ public class MainActivity extends Activity {
             final String pkg = a.pkg;
             View.OnClickListener go = v -> {
                 v.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP);
-                r.animate().alpha(0f).translationX(-dp(60)).setDuration(200).withEndAction(() -> {
+                r.animate().alpha(0f).translationX(-dp(60)).setDuration(110).withEndAction(() -> {
                     Games.set(this, pkg, true);
-                    rebuildGames(); rebuildAdd();
+                    addBox.removeView(r);
+                    rebuildGames();
                 }).start();
             };
             add.setOnClickListener(go);
@@ -612,7 +650,7 @@ public class MainActivity extends Activity {
     static class Backdrop extends View {
         final Paint p = new Paint(Paint.ANTI_ALIAS_FLAG);
         final long t0 = SystemClock.uptimeMillis();
-        final float d = getResources().getDisplayMetrics().density;
+        final float d = getResources().getDisplayMetrics().density * S;
 
         Backdrop(Context c) { super(c); }
 
@@ -685,7 +723,7 @@ public class MainActivity extends Activity {
     // a stat tile: name, big value, a small line and an animated bar
     static class Tile extends View {
         final Paint p = new Paint(Paint.ANTI_ALIAS_FLAG);
-        final float d = getResources().getDisplayMetrics().density;
+        final float d = getResources().getDisplayMetrics().density * S;
         final String name;
         String value = "--", sub = "";
         float frac = -1, shown, temp = -1;
@@ -755,7 +793,7 @@ public class MainActivity extends Activity {
 
         @Override
         protected void onDraw(Canvas c) {
-            float w = getWidth(), hh = getHeight(), r = hh / 2, m = 3 * getResources().getDisplayMetrics().density;
+            float w = getWidth(), hh = getHeight(), r = hh / 2, m = 3 * getResources().getDisplayMetrics().density * S;
             int col = (Integer) new ArgbEvaluator().evaluate(Math.max(0, Math.min(1, pos)), LINE, BLUE);
             p.setColor(col);
             if (pos > 0.5f) p.setShadowLayer(r * 0.7f, 0, 0, BLUE); else p.setShadowLayer(0, 0, 0, 0);
@@ -774,7 +812,7 @@ public class MainActivity extends Activity {
         final Paint p = new Paint(Paint.ANTI_ALIAS_FLAG);
         final String[] names = {"ECO", "BALANCE", "MAX"};
         final int[] colors = {GREEN, BLUE, RED};
-        final float d = getResources().getDisplayMetrics().density;
+        final float d = getResources().getDisplayMetrics().density * S;
         final boolean enabled;
         int sel;
         float pos;
