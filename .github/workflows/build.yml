@@ -1,0 +1,31 @@
+name: build
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  apk:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with: { distribution: temurin, java-version: '17' }
+      - uses: gradle/actions/setup-gradle@v4
+        with: { gradle-version: '8.9' }
+      - name: Build
+        run: |
+          yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --licenses >/dev/null || true
+          gradle assembleRelease -PversionCode=${{ github.run_number }} -PversionName=1.0.${{ github.run_number }} --no-daemon
+          cp app/build/outputs/apk/release/app-release.apk game-space.apk
+      - uses: actions/upload-artifact@v4
+        with: { name: game-space, path: game-space.apk }
+      # every build of main: the "latest" pre-release carries the APK
+      - name: Publish
+        env: { GH_TOKEN: '${{ github.token }}' }
+        run: |
+          git tag -f latest "$GITHUB_SHA" && git push -f origin refs/tags/latest
+          gh release view latest >/dev/null 2>&1 || gh release create latest --title "Game Space (latest build)" --notes "Built from main." --prerelease --target "$GITHUB_SHA"
+          gh release edit latest --notes "Built from \`${GITHUB_SHA::7}\` ($(date -u +%F\ %H:%M) UTC)." --prerelease
+          gh release upload latest game-space.apk --clobber

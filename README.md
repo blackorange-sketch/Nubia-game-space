@@ -1,0 +1,38 @@
+# Game Space for Nubia / ZTE global ROMs
+
+On Nubia phones (seen on a **Nubia Z50S Pro, NX713J, Android 13 global ROM**) the system decides who is a game by asking
+Nubia's own *Game Space* app (`cn.nubia.gamelauncher`) for its list. Global ROMs ship without that app, so the list is
+always empty: only games in ZTE's cloud database count as games, and every other game - an emulator, a port, a new
+or niche title - runs with an ordinary app's profile. On the Z50S Pro that profile holds the Adreno 740 at **295 of
+719 MHz** (kgsl `max_pwrlevel 7`) while recognised games get 550 MHz and more.
+
+This app answers at Nubia's address instead (`content://cn.nubia.gamelauncher.db.AppAddProvider`) with the games you
+tick. No root needed. *Status: the system's game detection reads this list (see below); whether a listed game then
+also gets the full GPU clock is being tested.*
+
+## How the ROM reads the list
+
+Found in the ROM's `services.jar` and SystemUI (Z50S Pro, build `PQ82A02 … 20240929`):
+
+| Reader | What it asks |
+|---|---|
+| `com.android.server.scene.GameDetector` (`ZteSceneDecisionService`, the performance scene) | `query(…/appadd?notify=false)`, column `component` = `package,Activity`; `call("getAllWhiteList")` → `Bundle` with `ArrayList<String> whiteList` |
+| `GameModeController`, `GameStrengthenModeCtrl`, `AutoFpsController`, `GameAssistController`, `NBArkBaseHandler`, SystemUI `GameSpaceController` | the same query |
+
+`GameDetector.isGameApp(pkg)` is true when the package is in ZTE's strategy database (category 22), in the white
+list, or in the Game Space list. Nobody checks which app answers at the address.
+
+## Use
+
+1. Install `game-space.apk` from the [latest build](../../releases/tag/latest).
+2. Tick your games (RA3 Native is ticked when installed).
+3. Close the game fully and start it again (after the first install, restart the phone once).
+4. The app shows the GPU clock limit live, so you can see whether it rose while a game runs.
+
+## What else turns on for a listed game
+
+Nubia's game features: protection against accidental navigation gestures, notifications shown as bubbles, calls held
+back during play, and for "huge" games background apps may be closed. Uninstall the app and everything is as before.
+
+Only tested on the Z50S Pro so far; other Nubia / Red Magic / ZTE phones with a global ROM may work the same way.
+Phones with Nubia's own Game Space installed do not need this (the app says so).
