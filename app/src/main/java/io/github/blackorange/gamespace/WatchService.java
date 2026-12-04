@@ -77,33 +77,40 @@ public class WatchService extends Service {
 
     SharedPreferences saved() { return getSharedPreferences("watch", MODE_PRIVATE); }
 
+    // Nubia keeps the screen rate in its own setting: refresh_rate_mode = the index in all_refresh_rate
+    // ("auto,60,90,120,144": 0 auto, 1 = 60 Hz, ...); stock Android's peak/min rate is set too, for other ROMs
+    static int nubiaIndex(Context c, int hz) {
+        String all = Settings.System.getString(c.getContentResolver(), "all_refresh_rate");
+        if (all == null) return -1;
+        String[] p = all.split(",");
+        for (int i = 0; i < p.length; i++) if (p[i].trim().equals(String.valueOf(hz))) return i;
+        return -1;
+    }
+
     void setRate(int hz) {
         SharedPreferences s = saved();
         if (!s.getBoolean("held", false))
             s.edit().putBoolean("held", true)
+                    .putString("mode", Settings.System.getString(getContentResolver(), "refresh_rate_mode"))
                     .putString("peak", Settings.System.getString(getContentResolver(), "peak_refresh_rate"))
                     .putString("min", Settings.System.getString(getContentResolver(), "min_refresh_rate")).apply();
-        put("peak_refresh_rate", hz + ".0");
-        put("min_refresh_rate", hz + ".0");
+        int idx = nubiaIndex(this, hz);
+        String out = idx >= 0 ? put("refresh_rate_mode", String.valueOf(idx)) : put("peak_refresh_rate", hz + ".0") + put("min_refresh_rate", hz + ".0");
+        Log.i("GameSpace", "screen " + hz + " Hz (index " + idx + ") " + out);
     }
 
     void restore() {
         SharedPreferences s = saved();
         if (!s.getBoolean("held", false)) return;
+        put("refresh_rate_mode", s.getString("mode", null));
         put("peak_refresh_rate", s.getString("peak", null));
         put("min_refresh_rate", s.getString("min", null));
         s.edit().putBoolean("held", false).apply();
     }
 
-    // through the settings API (WRITE_SECURE_SETTINGS covers it), else the shell
-    void put(String key, String v) {
-        try {
-            if (v == null) Settings.System.putString(getContentResolver(), key, null);
-            else Settings.System.putString(getContentResolver(), key, v);
-        } catch (Exception ex) {
-            Log.w("GameSpace", "settings " + key + ": " + ex);
-            Grant.sh(v == null ? "settings delete system " + key : "settings put system " + key + " " + v);
-        }
+    // the shell (Shizuku) writes any system setting; apps may not write ROM-private keys
+    String put(String key, String v) {
+        return Grant.sh(v == null ? "settings delete system " + key : "settings put system " + key + " " + v);
     }
 
     @Override
