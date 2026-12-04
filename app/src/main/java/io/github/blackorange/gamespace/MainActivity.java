@@ -357,8 +357,10 @@ public class MainActivity extends Activity {
         TextView l = label(name);
         r.addView(l, new LinearLayout.LayoutParams(dp(74), -2));
         android.widget.SeekBar sb = new android.widget.SeekBar(this);
-        sb.setMax(max - min);
-        sb.setProgress(Math.max(0, Math.min(max - min, val - min)));
+        final int step = 5;
+        sb.setMax((max - min) / step);
+        val = Math.max(min, Math.min(max, Math.round(val / (float) step) * step));
+        sb.setProgress((val - min) / step);
         sb.setProgressTintList(android.content.res.ColorStateList.valueOf(BLUE));
         sb.setThumbTintList(android.content.res.ColorStateList.valueOf(0xffffffff));
         sb.setProgressBackgroundTintList(android.content.res.ColorStateList.valueOf(LINE));
@@ -367,7 +369,7 @@ public class MainActivity extends Activity {
         v.setGravity(Gravity.END);
         r.addView(v, new LinearLayout.LayoutParams(dp(44), -2));
         sb.setOnSeekBarChangeListener(new android.widget.SeekBar.OnSeekBarChangeListener() {
-            public void onProgressChanged(android.widget.SeekBar s, int p, boolean user) { v.setText((p + min) + "%"); if (user) sink.set(p + min); }
+            public void onProgressChanged(android.widget.SeekBar s, int p, boolean user) { int x = min + p * step; v.setText(x + "%"); if (user) sink.set(x); }
             public void onStartTrackingTouch(android.widget.SeekBar s) {}
             public void onStopTrackingTouch(android.widget.SeekBar s) {}
         });
@@ -876,7 +878,6 @@ public class MainActivity extends Activity {
             float w = getWidth(), hh = getHeight(), r = hh / 2, m = 3 * getResources().getDisplayMetrics().density * S;
             int col = (Integer) new ArgbEvaluator().evaluate(Math.max(0, Math.min(1, pos)), LINE, BLUE);
             p.setColor(col);
-            if (pos > 0.5f) p.setShadowLayer(r * 0.7f, 0, 0, BLUE); else p.setShadowLayer(0, 0, 0, 0);
             c.drawRoundRect(new RectF(m, m, w - m, hh - m), r, r, p);
             p.setShadowLayer(0, 0, 0, 0);
             p.setColor(0xffffffff);
