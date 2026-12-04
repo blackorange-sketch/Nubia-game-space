@@ -1,4 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="app_name">Game Space</string>
+    <string name="watcher_desc">Sees only which app comes to the front, to switch the screen refresh rate for the games you set it for in Game Space. Reads nothing on the screen.</string>
 </resources>

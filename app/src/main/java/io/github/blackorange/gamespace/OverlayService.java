@@ -86,7 +86,7 @@ public class OverlayService extends Service {
                 WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE | WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS | WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN,
                 PixelFormat.TRANSLUCENT);
         lp.gravity = Gravity.TOP | Gravity.START;
-        lp.x = p.getInt("x", 40); lp.y = p.getInt("y", 120);
+        loadPos();
         if (Build.VERSION.SDK_INT >= 28) lp.layoutInDisplayCutoutMode = WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES;
         panel.applyPrefs(p);
         p.registerOnSharedPreferenceChangeListener(prefs);
@@ -95,9 +95,48 @@ public class OverlayService extends Service {
         h.post(tick);
     }
 
+    // a position of its own for portrait and for landscape, always kept on the screen
+    String orient() { return getResources().getConfiguration().orientation == android.content.res.Configuration.ORIENTATION_LANDSCAPE ? "l" : "p"; }
+
+    void loadPos() {
+        SharedPreferences p = getSharedPreferences("overlay", MODE_PRIVATE);
+        String o = orient();
+        lp.x = p.getInt("x_" + o, p.getInt("x", 40));
+        lp.y = p.getInt("y_" + o, p.getInt("y", 120));
+        clamp();
+    }
+
+    void savePos() {
+        String o = orient();
+        getSharedPreferences("overlay", MODE_PRIVATE).edit().putInt("x_" + o, lp.x).putInt("y_" + o, lp.y).apply();
+    }
+
+    void clamp() {
+        if (panel == null) return;
+        int sw, sh;
+        if (Build.VERSION.SDK_INT >= 30) { android.graphics.Rect b = wm.getCurrentWindowMetrics().getBounds(); sw = b.width(); sh = b.height(); }
+        else { android.util.DisplayMetrics dm = getResources().getDisplayMetrics(); sw = dm.widthPixels; sh = dm.heightPixels; }
+        lp.x = Math.max(0, Math.min(lp.x, sw - panel.pw()));
+        lp.y = Math.max(0, Math.min(lp.y, sh - panel.ph()));
+    }
+
+    void relayout() {
+        if (panel == null) return;
+        clamp();
+        try { wm.updateViewLayout(panel, lp); } catch (Exception ignored) {}
+    }
+
+    @Override
+    public void onConfigurationChanged(android.content.res.Configuration c) {
+        super.onConfigurationChanged(c);
+        if (panel == null) return;
+        // after the turn the window size is known a moment later
+        h.postDelayed(() -> { if (panel != null) { loadPos(); relayout(); } }, 250);
+    }
+
     // size / opacity changed in the app: applied at once
     final SharedPreferences.OnSharedPreferenceChangeListener prefs = (sp, key) -> {
-        if (panel != null && ("scale".equals(key) || "alpha".equals(key))) panel.applyPrefs(sp);
+        if (panel != null && ("scale".equals(key) || "alpha".equals(key))) { panel.applyPrefs(sp); relayout(); }
     };
 
     final Runnable tick = new Runnable() {
@@ -137,9 +176,12 @@ public class OverlayService extends Service {
             invalidate();
         }
 
+        int pw() { return (int) ((compact ? 230 : 214) * d); }
+        int ph() { return (int) ((compact ? 26 : 70) * d); }
+
         @Override
         protected void onMeasure(int w, int h) {
-            setMeasuredDimension((int) ((compact ? 230 : 214) * d), (int) ((compact ? 26 : 70) * d));
+            setMeasuredDimension(pw(), ph());
         }
 
         int heat(float t) { return t >= 70 ? 0xffff4d3d : t >= 55 ? 0xffffc23a : 0xff7ee08f; }
@@ -207,12 +249,13 @@ public class OverlayService extends Service {
                 case MotionEvent.ACTION_MOVE:
                     float dx = e.getRawX() - downX, dy = e.getRawY() - downY;
                     if (Math.abs(dx) + Math.abs(dy) > 8 * d) moved = true;
-                    if (moved) { lp.x = startX + (int) dx; lp.y = startY + (int) dy; wm.updateViewLayout(this, lp); }
+                    if (moved) { lp.x = startX + (int) dx; lp.y = startY + (int) dy; relayout(); }
                     return true;
                 case MotionEvent.ACTION_UP:
                     SharedPreferences.Editor ed = getSharedPreferences("overlay", MODE_PRIVATE).edit();
-                    if (!moved) { compact = !compact; ed.putBoolean("compact", compact); requestLayout(); }
-                    ed.putInt("x", lp.x).putInt("y", lp.y).apply();
+                    if (!moved) { compact = !compact; ed.putBoolean("compact", compact); requestLayout(); relayout(); }
+                    ed.apply();
+                    savePos();
                     return true;
             }
             return false;

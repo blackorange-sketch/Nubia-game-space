@@ -53,14 +53,18 @@
                 android:value="Game performance stats overlay" />
         </service>
 
-        <!-- switches the screen refresh rate while a game with its own rate is in front -->
+        <!-- the screen refresh rate per game: told by the system which app comes to the front -->
         <service
-            android:name=".WatchService"
-            android:exported="false"
-            android:foregroundServiceType="specialUse">
-            <property
-                android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"
-                android:value="Per-game screen refresh rate" />
+            android:name=".GameWatcher"
+            android:exported="true"
+            android:label="Game Space: screen rate per game"
+            android:permission="android.permission.BIND_ACCESSIBILITY_SERVICE">
+            <intent-filter>
+                <action android:name="android.accessibilityservice.AccessibilityService" />
+            </intent-filter>
+            <meta-data
+                android:name="android.accessibilityservice"
+                android:resource="@xml/game_watcher" />
         </service>
 
         <!-- after a reboot: tell the system the list is there again -->
@@ -81,6 +85,4 @@
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_SPECIAL_USE" />
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
-    <!-- which app is in front (for the per-game refresh rate); granted by the shell through Shizuku -->
-    <uses-permission android:name="android.permission.PACKAGE_USAGE_STATS" tools:ignore="ProtectedPermissions" />
 </manifest>

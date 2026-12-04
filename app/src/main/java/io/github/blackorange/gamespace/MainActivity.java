@@ -307,7 +307,7 @@ public class MainActivity extends Activity {
         if (wantOverlay && OverlayService.allowed(this) && !OverlayService.running) OverlayService.start(this);
         wantOverlay = false;
         refresh();
-        WatchService.sync(this);
+        GameWatcher.sync(this);
         stats.startShell();
         h.post(tick);
         h.postDelayed(this::updateOverlay, 400);
@@ -572,15 +572,8 @@ public class MainActivity extends Activity {
             int z = Tweaks.next(Tweaks.rates(this), Tweaks.hz(this, pkg));
             Tweaks.prefs(this).edit().putInt("hz_" + pkg, z).apply();
             show.run();
-            new Thread(() -> {
-                String err = null;
-                if (z > 0 && !WatchService.usageAllowed(this)) { String o = Grant.grantUsage(this); if (!WatchService.usageAllowed(this)) err = o; }
-                final String e = err;
-                h.post(() -> {
-                    if (e != null) toast("Needs Shizuku to see which app is in front: " + e);
-                    WatchService.sync(this);
-                });
-            }).start();
+            String e = GameWatcher.sync(this);
+            if (e != null) toast("Screen rate: " + e);
         });
         if (no != 0) {
             TextView n = text("The game handles " + ((no & Tweaks.NO_FPS) != 0 && (no & Tweaks.NO_RES) != 0 ? "FPS and resolution" : (no & Tweaks.NO_FPS) != 0 ? "FPS" : "resolution") + " itself: use its own settings for that.", 11, DIM, false);

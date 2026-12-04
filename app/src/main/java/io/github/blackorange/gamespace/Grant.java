@@ -47,9 +47,6 @@ final class Grant {
         }
     }
 
-    // usage access (to see which app is in front), granted by the shell
-    static String grantUsage(Context c) { return sh("appops set " + c.getPackageName() + " GET_USAGE_STATS allow"); }
-
     // runs "pm grant" as the shell user through Shizuku; null: done, otherwise what went wrong
     static String grantWithShizuku(Context c) {
         try {

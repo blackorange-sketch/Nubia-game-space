@@ -11,7 +11,7 @@ import java.util.TreeSet;
 // Per-game extras beyond Nubia's modes:
 //  - FPS cap and render scale: Android 13's own game interventions (device_config "game_overlay" + "cmd game mode"),
 //    set through Shizuku; they take effect when the game starts again;
-//  - screen refresh rate while the game is in front: WatchService switches it and puts the old value back.
+//  - screen refresh rate while the game is in front: GameWatcher switches it and puts the old value back.
 final class Tweaks {
     static final int[] FPS = {0, 30, 45, 60, 90, 120};      // 0: no cap
     static final int[] RES = {100, 85, 70, 50};              // percent
