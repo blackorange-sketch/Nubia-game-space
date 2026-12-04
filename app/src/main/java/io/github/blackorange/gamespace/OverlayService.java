@@ -172,8 +172,8 @@ public class OverlayService extends Service {
             p.setTextSize(11 * d);
             text(c, "RAM", 9 * d, y, 0xffe0322b);
             text(c, ram(s), 38 * d, y, 0xffeef1f4);
-            String w = s.watts > 0 ? String.format(Locale.ROOT, "%s%.1fW ", s.charging ? "+" : "", s.watts) : "";
-            text(c, "BAT " + w + deg(s.batC), 116 * d, y, s.batC > 0 ? heat(s.batC + 15) : 0xff8d96a0);
+            String pw = s.watts > 0 ? String.format(Locale.ROOT, "%s%.1fW ", s.charging ? "+" : "", s.watts) : "";
+            text(c, "BAT " + pw + deg(s.batC), 116 * d, y, s.batC > 0 ? heat(s.batC + 15) : 0xff8d96a0);
         }
 
         String mhz(int m) { return m > 0 ? (m >= 1000 ? String.format(Locale.ROOT, "%.2f GHz", m / 1000f) : m + " MHz") : "--"; }
