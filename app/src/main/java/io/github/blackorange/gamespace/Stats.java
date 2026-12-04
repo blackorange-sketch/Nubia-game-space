@@ -25,7 +25,8 @@ final class Stats {
     // latest values (-1: unknown)
     int gpuBusy = -1, gpuMhz = -1, gpuCapMhz = -1, gpuTopMhz = -1, gpuLevel = -1;
     int cpuLoad = -1, cpuMhz = -1, cpuTopMhz = -1, cpuCapMhz = -1;
-    float cpuC = -1, gpuC = -1, batC = -1;
+    float cpuC = -1, gpuC = -1, batC = -1, watts = -1;
+    boolean charging;
     long ramUsed = -1, ramTotal = -1;
 
     private final Context ctx;
@@ -92,6 +93,16 @@ final class Stats {
         cpuC = c; gpuC = g;
         Intent b = ctx.registerReceiver(null, new IntentFilter(Intent.ACTION_BATTERY_CHANGED));
         batC = b != null ? b.getIntExtra(BatteryManager.EXTRA_TEMPERATURE, -10) / 10f : -1;
+        // power: current (microamps on most phones, milliamps on some) times voltage
+        try {
+            long ua = ((BatteryManager) ctx.getSystemService(Context.BATTERY_SERVICE)).getLongProperty(BatteryManager.BATTERY_PROPERTY_CURRENT_NOW);
+            int mv = b != null ? b.getIntExtra(BatteryManager.EXTRA_VOLTAGE, -1) : -1;
+            charging = b != null && b.getIntExtra(BatteryManager.EXTRA_PLUGGED, 0) != 0;
+            if (ua != Long.MIN_VALUE && ua != 0 && mv > 0) {
+                double a = Math.abs(ua) > 20000 ? Math.abs(ua) / 1e6 : Math.abs(ua) / 1e3;
+                watts = (float) (a * mv / 1000.0);
+            } else watts = -1;
+        } catch (Exception e) { watts = -1; }
         // memory
         ActivityManager am = (ActivityManager) ctx.getSystemService(Context.ACTIVITY_SERVICE);
         ActivityManager.MemoryInfo mi = new ActivityManager.MemoryInfo();

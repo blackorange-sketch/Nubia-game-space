@@ -307,6 +307,7 @@ public class MainActivity extends Activity {
         if (wantOverlay && OverlayService.allowed(this) && !OverlayService.running) OverlayService.start(this);
         wantOverlay = false;
         refresh();
+        WatchService.sync(this);
         stats.startShell();
         h.post(tick);
         h.postDelayed(this::updateOverlay, 400);
@@ -520,9 +521,81 @@ public class MainActivity extends Activity {
             LinearLayout.LayoutParams ml = new LinearLayout.LayoutParams(-1, dp(44));
             ml.topMargin = dp(12);
             c.addView(ms, ml);
+            c.addView(tweakRow(pkg), gap(8));
             gamesBox.addView(c, gap(gamesBox.getChildCount() == 0 ? 0 : 10));
             if (before == null || !before.contains(pkg)) animateIn(c, i++);
         }
+    }
+
+    // FPS cap / render scale (Android's game interventions) and the screen rate while the game is in front
+    TextView chip() {
+        TextView t = text("", 12, TEXT, true);
+        t.setLetterSpacing(0.08f);
+        t.setGravity(Gravity.CENTER);
+        t.setPadding(0, dp(9), 0, dp(9));
+        Hud d = new Hud(getResources().getDisplayMetrics().density * S, LINE);
+        d.cut = 6; d.fill1 = 0xff111317; d.fill2 = 0xff111317;
+        t.setBackground(d);
+        press(t);
+        return t;
+    }
+
+    View tweakRow(String pkg) {
+        LinearLayout col = new LinearLayout(this);
+        col.setOrientation(LinearLayout.VERTICAL);
+        LinearLayout row = new LinearLayout(this);
+        TextView cf = chip(), cr = chip(), ch = chip();
+        TextView[] cs = {cf, cr, ch};
+        for (int i = 0; i < 3; i++) {
+            LinearLayout.LayoutParams l = new LinearLayout.LayoutParams(0, -2, 1f);
+            if (i > 0) l.leftMargin = dp(6);
+            row.addView(cs[i], l);
+        }
+        col.addView(row);
+        Runnable show = () -> {
+            int f = Tweaks.fps(this, pkg), r = Tweaks.res(this, pkg), z = Tweaks.hz(this, pkg);
+            cf.setText("FPS  " + (f == 0 ? "OFF" : f));
+            cf.setTextColor(f == 0 ? DIM : TEXT);
+            cr.setText("RES  " + r + "%");
+            cr.setTextColor(r == 100 ? DIM : TEXT);
+            ch.setText("SCREEN  " + (z == 0 ? "AUTO" : z + "Hz"));
+            ch.setTextColor(z == 0 ? DIM : TEXT);
+        };
+        show.run();
+        cf.setOnClickListener(v -> intervene(pkg, Tweaks.next(Tweaks.FPS, Tweaks.fps(this, pkg)), Tweaks.res(this, pkg), show));
+        cr.setOnClickListener(v -> intervene(pkg, Tweaks.fps(this, pkg), Tweaks.next(Tweaks.RES, Tweaks.res(this, pkg)), show));
+        ch.setOnClickListener(v -> {
+            v.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP);
+            int z = Tweaks.next(Tweaks.rates(this), Tweaks.hz(this, pkg));
+            Tweaks.prefs(this).edit().putInt("hz_" + pkg, z).apply();
+            show.run();
+            new Thread(() -> {
+                String err = null;
+                if (z > 0 && !WatchService.usageAllowed(this)) { String o = Grant.grantUsage(this); if (!WatchService.usageAllowed(this)) err = o; }
+                final String e = err;
+                h.post(() -> {
+                    if (e != null) toast("Needs Shizuku to see which app is in front: " + e);
+                    WatchService.sync(this);
+                });
+            }).start();
+        });
+        if (!Tweaks.markedGame(this, pkg)) {
+            TextView n = text("Not marked as a game by its maker: Android may ignore FPS and RES for it.", 11, DIM, false);
+            n.setPadding(dp(2), dp(6), 0, 0);
+            col.addView(n);
+        }
+        return col;
+    }
+
+    void intervene(String pkg, int fps, int res, Runnable show) {
+        if (!Grant.shizukuRunning() || !Grant.shizukuAllowed()) { toast("FPS and RES are set through Shizuku: start it and allow Game Space"); return; }
+        new Thread(() -> {
+            String out = Tweaks.applyInterventions(this, pkg, fps, res);
+            h.post(() -> {
+                show.run();
+                toast(out.isEmpty() ? "Saved: restart the game to apply" : out);
+            });
+        }).start();
     }
 
     // ---- other apps, to add
@@ -589,7 +662,7 @@ public class MainActivity extends Activity {
         if (s.cpuLoad >= 0) tCpu.set(s.cpuLoad + "%", cpuClk + deg(s.cpuC), s.cpuLoad / 100f, s.cpuC);
         else tCpu.set(cpuClk, "load: Shizuku" + deg(s.cpuC), s.cpuTopMhz > 0 ? (float) s.cpuMhz / s.cpuTopMhz : -1, s.cpuC);
         if (s.ramTotal > 0) tRam.set(String.format(Locale.ROOT, "%.1f GB", s.ramUsed / 1073741824f),
-                String.format(Locale.ROOT, "of %.0f GB", s.ramTotal / 1073741824f), (float) s.ramUsed / s.ramTotal, -1);
+                String.format(Locale.ROOT, "of %.0f GB", s.ramTotal / 1073741824f) + (s.watts > 0 ? String.format(Locale.ROOT, " · %s%.1f W", s.charging ? "+" : "", s.watts) : ""), (float) s.ramUsed / s.ramTotal, -1);
     }
 
     static String deg(float t) { return t > 0 ? String.format(Locale.ROOT, " · %.0f°", t) : ""; }
