@@ -24,7 +24,7 @@ final class Stats {
 
     // latest values (-1: unknown)
     int gpuBusy = -1, gpuMhz = -1, gpuCapMhz = -1, gpuTopMhz = -1, gpuLevel = -1;
-    int cpuLoad = -1, cpuMhz = -1, cpuTopMhz = -1;
+    int cpuLoad = -1, cpuMhz = -1, cpuTopMhz = -1, cpuCapMhz = -1;
     float cpuC = -1, gpuC = -1, batC = -1;
     long ramUsed = -1, ramTotal = -1;
 
@@ -66,6 +66,9 @@ final class Stats {
         int mx = -1;
         for (int i = 0; i < ncpu; i++) mx = Math.max(mx, (int) (readLong("/sys/devices/system/cpu/cpu" + i + "/cpufreq/scaling_cur_freq") / 1000));
         cpuMhz = mx;
+        int cap = -1;
+        for (int i = 0; i < ncpu; i++) cap = Math.max(cap, (int) (readLong("/sys/devices/system/cpu/cpu" + i + "/cpufreq/scaling_max_freq") / 1000));
+        cpuCapMhz = cap;
         String stat = readLine("/proc/stat");
         if (stat != null) cpuLoad = loadFrom(stat); else cpuLoad = shellLoad;
         // temperatures: hottest CPU zone, hottest GPU zone (or kgsl's own), battery

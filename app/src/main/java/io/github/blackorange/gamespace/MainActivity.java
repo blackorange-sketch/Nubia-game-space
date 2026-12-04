@@ -65,7 +65,7 @@ public class MainActivity extends Activity {
     final Handler h = new Handler(Looper.getMainLooper());
     final List<App> apps = new ArrayList<>();
     LinearLayout root, gamesBox, addBox, permBox;
-    TextView status, gpuNum, gpuSub, gamesTitle, overlayNote;
+    TextView status, gpuNum, gpuSub, cpuCap, gamesTitle, overlayNote;
     Gauge gauge;
     Tile tGpu, tCpu, tRam;
     Toggle overlayToggle;
@@ -179,7 +179,9 @@ public class MainActivity extends Activity {
         col.setOrientation(LinearLayout.VERTICAL);
         gpuNum = text("-", 36, TEXT, true);
         gpuSub = text("", 12, DIM, false);
-        col.addView(gpuNum); col.addView(gpuSub);
+        cpuCap = text("", 12, DIM, false);
+        cpuCap.setPadding(0, dp(6), 0, 0);
+        col.addView(gpuNum); col.addView(gpuSub); col.addView(cpuCap);
         row.addView(col, new LinearLayout.LayoutParams(0, -2, 1f));
         gauge = new Gauge(this);
         row.addView(gauge, new LinearLayout.LayoutParams(dp(100), dp(100)));
@@ -217,6 +219,9 @@ public class MainActivity extends Activity {
         tgl.leftMargin = dp(12);
         orow.addView(overlayToggle, tgl);
         oc.addView(orow);
+        final android.content.SharedPreferences op = getSharedPreferences("overlay", MODE_PRIVATE);
+        oc.addView(slider("SIZE", 60, 160, Math.round(op.getFloat("scale", 1f) * 100), v -> op.edit().putFloat("scale", v / 100f).apply()), gap(12));
+        oc.addView(slider("OPACITY", 30, 100, Math.round(op.getFloat("alpha", 1f) * 100), v -> op.edit().putFloat("alpha", v / 100f).apply()), gap(4));
         View.OnClickListener ovl = v -> toggleOverlay();
         overlayToggle.setOnClickListener(ovl);
         oc.setOnClickListener(ovl);
@@ -317,6 +322,32 @@ public class MainActivity extends Activity {
         OverlayService.start(this);
         overlayToggle.set(true);
         h.postDelayed(this::updateOverlay, 400);
+    }
+
+    interface IntSink { void set(int v); }
+
+    // a labelled slider: NAME ───●─── 100%
+    View slider(String name, int min, int max, int val, IntSink sink) {
+        LinearLayout r = new LinearLayout(this);
+        r.setGravity(Gravity.CENTER_VERTICAL);
+        TextView l = label(name);
+        r.addView(l, new LinearLayout.LayoutParams(dp(74), -2));
+        android.widget.SeekBar sb = new android.widget.SeekBar(this);
+        sb.setMax(max - min);
+        sb.setProgress(Math.max(0, Math.min(max - min, val - min)));
+        sb.setProgressTintList(android.content.res.ColorStateList.valueOf(BLUE));
+        sb.setThumbTintList(android.content.res.ColorStateList.valueOf(0xffffffff));
+        sb.setProgressBackgroundTintList(android.content.res.ColorStateList.valueOf(LINE));
+        r.addView(sb, new LinearLayout.LayoutParams(0, -2, 1f));
+        TextView v = text(val + "%", 12, TEXT, true);
+        v.setGravity(Gravity.END);
+        r.addView(v, new LinearLayout.LayoutParams(dp(44), -2));
+        sb.setOnSeekBarChangeListener(new android.widget.SeekBar.OnSeekBarChangeListener() {
+            public void onProgressChanged(android.widget.SeekBar s, int p, boolean user) { v.setText((p + min) + "%"); if (user) sink.set(p + min); }
+            public void onStartTrackingTouch(android.widget.SeekBar s) {}
+            public void onStopTrackingTouch(android.widget.SeekBar s) {}
+        });
+        return r;
     }
 
     void updateOverlay() {
@@ -511,6 +542,10 @@ public class MainActivity extends Activity {
             gpuSub.setText(String.format(Locale.ROOT, "of %d MHz · level %d", top, s.gpuLevel));
             gauge.set(top > 0 ? (float) s.gpuCapMhz / top : 0, top > 0 && s.gpuMhz > 0 ? (float) s.gpuMhz / top : 0);
         }
+        if (s.cpuCapMhz > 0) {
+            cpuCap.setText(String.format(Locale.ROOT, "CPU limit %.2f of %.2f GHz", s.cpuCapMhz / 1000f, s.cpuTopMhz / 1000f));
+            cpuCap.setTextColor(s.cpuTopMhz > 0 && s.cpuCapMhz < s.cpuTopMhz * 0.9 ? YELLOW : DIM);
+        } else cpuCap.setText("CPU limit: not readable");
         tGpu.set(s.gpuBusy >= 0 ? s.gpuBusy + "%" : "--", (s.gpuMhz > 0 ? s.gpuMhz + " MHz" : "--") + deg(s.gpuC), s.gpuBusy / 100f, s.gpuC);
         String cpuClk = s.cpuMhz > 0 ? String.format(Locale.ROOT, "%.2f GHz", s.cpuMhz / 1000f) : "--";
         if (s.cpuLoad >= 0) tCpu.set(s.cpuLoad + "%", cpuClk + deg(s.cpuC), s.cpuLoad / 100f, s.cpuC);
@@ -573,7 +608,7 @@ public class MainActivity extends Activity {
         @Override public int getOpacity() { return PixelFormat.TRANSLUCENT; }
     }
 
-    // the moving backdrop: a drifting grid, two slow glows and a scan line
+    // the backdrop: a grid and two glows (still: no animation, nothing redrawn)
     static class Backdrop extends View {
         final Paint p = new Paint(Paint.ANTI_ALIAS_FLAG);
         final long t0 = SystemClock.uptimeMillis();
@@ -583,7 +618,7 @@ public class MainActivity extends Activity {
 
         @Override
         protected void onDraw(Canvas c) {
-            float w = getWidth(), hh = getHeight(), t = (SystemClock.uptimeMillis() - t0) / 1000f;
+            float w = getWidth(), hh = getHeight(), t = 0;
             c.drawColor(BG);
             float gx = w * (0.82f + 0.06f * (float) Math.sin(t * 0.4)), gy = hh * (0.06f + 0.03f * (float) Math.cos(t * 0.3));
             int a = (int) (0x38 + 0x14 * Math.sin(t * 1.1));
@@ -597,13 +632,6 @@ public class MainActivity extends Activity {
             p.setColor(0x0cffffff);
             for (float x = 0; x < w; x += step) c.drawLine(x, 0, x, hh, p);
             for (float y = off - step; y < hh; y += step) c.drawLine(0, y, w, y, p);
-            float sy = (t * 0.12f % 1.2f - 0.1f) * hh, band = 90 * d;
-            p.setShader(new LinearGradient(0, sy - band, 0, sy, 0, 0x16ff5a3c, Shader.TileMode.CLAMP));
-            c.drawRect(0, sy - band, w, sy, p);
-            p.setShader(null);
-            p.setColor(0x30ff5a3c);
-            c.drawRect(0, sy, w, sy + d, p);
-            postInvalidateDelayed(33);
         }
     }
 

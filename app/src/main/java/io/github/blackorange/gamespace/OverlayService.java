@@ -88,10 +88,17 @@ public class OverlayService extends Service {
         lp.gravity = Gravity.TOP | Gravity.START;
         lp.x = p.getInt("x", 40); lp.y = p.getInt("y", 120);
         if (Build.VERSION.SDK_INT >= 28) lp.layoutInDisplayCutoutMode = WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES;
+        panel.applyPrefs(p);
+        p.registerOnSharedPreferenceChangeListener(prefs);
         wm.addView(panel, lp);
         running = true;
         h.post(tick);
     }
+
+    // size / opacity changed in the app: applied at once
+    final SharedPreferences.OnSharedPreferenceChangeListener prefs = (sp, key) -> {
+        if (panel != null && ("scale".equals(key) || "alpha".equals(key))) panel.applyPrefs(sp);
+    };
 
     final Runnable tick = new Runnable() {
         public void run() {
@@ -106,13 +113,15 @@ public class OverlayService extends Service {
         h.removeCallbacks(tick);
         if (panel != null) { try { wm.removeView(panel); } catch (Exception ignored) {} panel = null; }
         if (stats != null) stats.stop();
+        getSharedPreferences("overlay", MODE_PRIVATE).unregisterOnSharedPreferenceChangeListener(prefs);
         super.onDestroy();
     }
 
     // the panel: three lines (GPU, CPU, RAM / battery) with small load bars, or one compact line
     class Panel extends View {
         final Paint p = new Paint(Paint.ANTI_ALIAS_FLAG);
-        final float d = getResources().getDisplayMetrics().density;
+        final float density = getResources().getDisplayMetrics().density;
+        float d = density;
         boolean compact;
         float downX, downY; int startX, startY; boolean moved;
 
@@ -121,9 +130,16 @@ public class OverlayService extends Service {
             p.setTypeface(Typeface.create("sans-serif-condensed", Typeface.BOLD));
         }
 
+        void applyPrefs(SharedPreferences sp) {
+            d = density * Math.max(0.5f, Math.min(2f, sp.getFloat("scale", 1f)));
+            setAlpha(Math.max(0.2f, Math.min(1f, sp.getFloat("alpha", 1f))));
+            requestLayout();
+            invalidate();
+        }
+
         @Override
         protected void onMeasure(int w, int h) {
-            setMeasuredDimension((int) ((compact ? 210 : 190) * d), (int) ((compact ? 26 : 70) * d));
+            setMeasuredDimension((int) ((compact ? 230 : 214) * d), (int) ((compact ? 26 : 70) * d));
         }
 
         int heat(float t) { return t >= 70 ? 0xffff4d3d : t >= 55 ? 0xffffc23a : 0xff7ee08f; }
@@ -151,7 +167,7 @@ public class OverlayService extends Service {
                 return;
             }
             line(c, 0, "GPU", s.gpuBusy, s.gpuMhz >= 0 ? s.gpuMhz + (s.gpuCapMhz > 0 ? "/" + s.gpuCapMhz : "") + " MHz" : "--", s.gpuC);
-            line(c, 1, "CPU", s.cpuLoad, mhz(s.cpuMhz), s.cpuC);
+            line(c, 1, "CPU", s.cpuLoad, s.cpuMhz > 0 && s.cpuCapMhz > 0 ? String.format(Locale.ROOT, "%.2f/%.2f GHz", s.cpuMhz / 1000f, s.cpuCapMhz / 1000f) : mhz(s.cpuMhz), s.cpuC);
             float y = 61 * d;
             p.setTextSize(11 * d);
             text(c, "RAM", 9 * d, y, 0xffe0322b);
