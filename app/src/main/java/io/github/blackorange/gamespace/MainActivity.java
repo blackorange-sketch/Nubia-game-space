@@ -1,27 +1,44 @@
 package io.github.blackorange.gamespace;
 
+import android.animation.ArgbEvaluator;
+import android.animation.ObjectAnimator;
+import android.animation.ValueAnimator;
 import android.app.Activity;
 import android.content.ClipData;
 import android.content.ClipboardManager;
 import android.content.Context;
+import android.content.Intent;
 import android.content.pm.PackageManager;
 import android.content.pm.ProviderInfo;
 import android.content.pm.ResolveInfo;
 import android.graphics.Canvas;
+import android.graphics.ColorFilter;
+import android.graphics.LinearGradient;
 import android.graphics.Paint;
+import android.graphics.Path;
+import android.graphics.PixelFormat;
+import android.graphics.RadialGradient;
+import android.graphics.Rect;
 import android.graphics.RectF;
+import android.graphics.Shader;
 import android.graphics.Typeface;
 import android.graphics.drawable.Drawable;
-import android.graphics.drawable.GradientDrawable;
+import android.net.Uri;
+import android.os.Build;
 import android.os.Bundle;
 import android.os.Handler;
 import android.os.Looper;
+import android.os.SystemClock;
+import android.provider.Settings;
 import android.text.Editable;
 import android.text.TextWatcher;
 import android.util.TypedValue;
 import android.view.Gravity;
 import android.view.HapticFeedbackConstants;
+import android.view.MotionEvent;
 import android.view.View;
+import android.view.animation.DecelerateInterpolator;
+import android.view.animation.OvershootInterpolator;
 import android.widget.EditText;
 import android.widget.FrameLayout;
 import android.widget.ImageView;
@@ -30,8 +47,6 @@ import android.widget.ScrollView;
 import android.widget.TextView;
 import android.widget.Toast;
 
-import java.io.BufferedReader;
-import java.io.FileReader;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.HashSet;
@@ -41,18 +56,22 @@ import java.util.Set;
 
 import rikka.shizuku.Shizuku;
 
-// One screen: the GPU limit right now, the permission for the performance modes, your games each with ECO / BALANCE /
-// MAX, and the other installed apps to add.
+// One screen over a moving HUD backdrop: the GPU limit and live load, the floating stats window, the permission for
+// the performance modes, your games each with ECO / BALANCE / MAX, and the other installed apps to add.
 public class MainActivity extends Activity {
-    static final int BG = 0xff0e1013, CARD = 0xff191c21, CARD2 = 0xff22262c, LINE = 0xff2c3138, TEXT = 0xffeef1f4, DIM = 0xff8d96a0,
-            RED = 0xffe0322b, GREEN = 0xff3fbf62, BLUE = 0xff3d8bfd, YELLOW = 0xffe8b23a;
+    static final int BG = 0xff0a0b0e, CARD = 0xff15181d, CARD2 = 0xff1f232a, LINE = 0xff2c3138, TEXT = 0xffeef1f4, DIM = 0xff8d96a0,
+            RED = 0xffe0322b, ORANGE = 0xffff7a2e, GREEN = 0xff3fbf62, BLUE = 0xff3d8bfd, YELLOW = 0xffe8b23a;
 
     final Handler h = new Handler(Looper.getMainLooper());
     final List<App> apps = new ArrayList<>();
-    LinearLayout gamesBox, addBox, permBox;
-    TextView status, gpuNum, gpuSub, gamesTitle;
+    LinearLayout root, gamesBox, addBox, permBox;
+    TextView status, gpuNum, gpuSub, gamesTitle, overlayNote;
     Gauge gauge;
+    Tile tGpu, tCpu, tRam;
+    Toggle overlayToggle;
+    Stats stats;
     String filter = "";
+    boolean wantOverlay;
 
     static class App { String label, pkg; Drawable icon; ResolveInfo ri; }
 
@@ -65,37 +84,52 @@ public class MainActivity extends Activity {
         return t;
     }
 
-    GradientDrawable round(int color, float r) { GradientDrawable g = new GradientDrawable(); g.setColor(color); g.setCornerRadius(dp(r)); return g; }
+    LinearLayout card() { return card(RED); }
 
-    LinearLayout card() {
+    LinearLayout card(int edge) {
         LinearLayout l = new LinearLayout(this);
         l.setOrientation(LinearLayout.VERTICAL);
         l.setPadding(dp(16), dp(14), dp(16), dp(14));
-        l.setBackground(round(CARD, 14));
+        l.setBackground(new Hud(getResources().getDisplayMetrics().density, edge));
         return l;
     }
 
     LinearLayout.LayoutParams gap(int top) { LinearLayout.LayoutParams p = new LinearLayout.LayoutParams(-1, -2); p.topMargin = dp(top); return p; }
 
     TextView section(String s) {
-        TextView t = text(s, 12, DIM, true);
-        t.setLetterSpacing(0.18f);
-        t.setPadding(dp(4), dp(22), 0, dp(8));
+        TextView t = text("▌" + s, 12, DIM, true);
+        t.setLetterSpacing(0.2f);
+        t.setPadding(dp(2), dp(24), 0, dp(8));
         return t;
     }
 
+    TextView label(String s) { TextView t = text(s, 11, DIM, true); t.setLetterSpacing(0.2f); return t; }
+
     TextView button(String s, int bg, int fg) {
         TextView b = text(s, 13, fg, true);
-        b.setLetterSpacing(0.08f);
+        b.setLetterSpacing(0.1f);
         b.setGravity(Gravity.CENTER);
-        b.setPadding(dp(14), dp(10), dp(14), dp(10));
-        b.setBackground(round(bg, 10));
+        b.setPadding(dp(14), dp(11), dp(14), dp(11));
+        Hud d = new Hud(getResources().getDisplayMetrics().density, bg);
+        d.fill1 = bg; d.fill2 = bg == RED ? 0xffb3211b : bg; d.cut = 7;
+        b.setBackground(d);
+        press(b);
+        return b;
+    }
+
+    void press(View b) {
         b.setOnTouchListener((v, e) -> {
-            if (e.getActionMasked() == android.view.MotionEvent.ACTION_DOWN) v.animate().scaleX(0.96f).scaleY(0.96f).setDuration(80).start();
-            else if (e.getActionMasked() != android.view.MotionEvent.ACTION_MOVE) v.animate().scaleX(1f).scaleY(1f).setDuration(120).start();
+            if (e.getActionMasked() == MotionEvent.ACTION_DOWN) v.animate().scaleX(0.95f).scaleY(0.95f).setDuration(80).start();
+            else if (e.getActionMasked() != MotionEvent.ACTION_MOVE) v.animate().scaleX(1f).scaleY(1f).setDuration(160).setInterpolator(new OvershootInterpolator(3f)).start();
             return false;
         });
-        return b;
+    }
+
+    // cards slide up and fade in one after another
+    void animateIn(View v, int i) {
+        v.setAlpha(0f);
+        v.setTranslationY(dp(28));
+        v.animate().alpha(1f).translationY(0).setStartDelay(60L * i).setDuration(420).setInterpolator(new DecelerateInterpolator(2.2f)).start();
     }
 
     @Override
@@ -103,41 +137,90 @@ public class MainActivity extends Activity {
         super.onCreate(b);
         getWindow().setStatusBarColor(BG);
         getWindow().setNavigationBarColor(BG);
+        FrameLayout frame = new FrameLayout(this);
+        frame.addView(new Backdrop(this), -1, -1);
         ScrollView sv = new ScrollView(this);
-        sv.setBackgroundColor(BG);
         sv.setFillViewport(true);
-        LinearLayout root = new LinearLayout(this);
+        sv.setVerticalScrollBarEnabled(false);
+        frame.addView(sv, -1, -1);
+        root = new LinearLayout(this);
         root.setOrientation(LinearLayout.VERTICAL);
         root.setPadding(dp(16), dp(22), dp(16), dp(28));
         sv.addView(root);
 
-        TextView title = text("GAME SPACE", 30, TEXT, true);
-        title.setLetterSpacing(0.06f);
-        root.addView(title);
-        TextView tag = text("for Nubia / ZTE global ROMs", 13, RED, true);
-        tag.setLetterSpacing(0.04f);
-        root.addView(tag);
+        // header: the title in a red-orange gradient and a pulsing "online" dot
+        LinearLayout head = new LinearLayout(this);
+        head.setOrientation(LinearLayout.VERTICAL);
+        TextView title = text("GAME SPACE", 32, TEXT, true);
+        title.setLetterSpacing(0.08f);
+        title.setShadowLayer(dp(14), 0, 0, 0x99e0322b);
+        float tw = title.getPaint().measureText("GAME SPACE") * 1.1f;
+        title.getPaint().setShader(new LinearGradient(0, 0, tw, 0, new int[]{0xffffffff, ORANGE, RED}, new float[]{0f, 0.55f, 1f}, Shader.TileMode.CLAMP));
+        head.addView(title);
+        LinearLayout tagRow = new LinearLayout(this);
+        tagRow.setGravity(Gravity.CENTER_VERTICAL);
+        TextView tag = text("FOR NUBIA / ZTE GLOBAL ROMS", 11, DIM, true);
+        tag.setLetterSpacing(0.22f);
+        tagRow.addView(tag);
+        TextView dot = text("  ● ONLINE", 11, GREEN, true);
+        dot.setLetterSpacing(0.18f);
+        tagRow.addView(dot);
+        ObjectAnimator pulse = ObjectAnimator.ofFloat(dot, "alpha", 1f, 0.25f);
+        pulse.setDuration(900); pulse.setRepeatMode(ValueAnimator.REVERSE); pulse.setRepeatCount(ValueAnimator.INFINITE); pulse.start();
+        head.addView(tagRow);
+        root.addView(head);
 
-        // GPU card: the limit the system allows now, as a gauge, and the clock
+        // live card: the GPU limit as a gauge, then GPU / CPU / RAM tiles
         LinearLayout gc = card();
-        TextView gl = text("GPU LIMIT NOW", 11, DIM, true);
-        gl.setLetterSpacing(0.18f);
-        gc.addView(gl);
+        gc.addView(label("GPU LIMIT NOW"));
         LinearLayout row = new LinearLayout(this);
         row.setGravity(Gravity.CENTER_VERTICAL);
         LinearLayout col = new LinearLayout(this);
         col.setOrientation(LinearLayout.VERTICAL);
-        gpuNum = text("-", 34, TEXT, true);
+        gpuNum = text("-", 36, TEXT, true);
         gpuSub = text("", 12, DIM, false);
         col.addView(gpuNum); col.addView(gpuSub);
         row.addView(col, new LinearLayout.LayoutParams(0, -2, 1f));
         gauge = new Gauge(this);
-        row.addView(gauge, new LinearLayout.LayoutParams(dp(92), dp(92)));
+        row.addView(gauge, new LinearLayout.LayoutParams(dp(100), dp(100)));
         gc.addView(row);
+        LinearLayout tiles = new LinearLayout(this);
+        tGpu = new Tile(this, "GPU"); tCpu = new Tile(this, "CPU"); tRam = new Tile(this, "RAM");
+        Tile[] ts = {tGpu, tCpu, tRam};
+        for (int i = 0; i < 3; i++) {
+            LinearLayout.LayoutParams tl = new LinearLayout.LayoutParams(0, dp(74), 1f);
+            if (i > 0) tl.leftMargin = dp(8);
+            tiles.addView(ts[i], tl);
+        }
+        gc.addView(tiles, gap(12));
         status = text("", 12, GREEN, false);
-        status.setPadding(0, dp(8), 0, 0);
+        status.setPadding(0, dp(10), 0, 0);
         gc.addView(status);
         root.addView(gc, gap(18));
+
+        // the floating stats window
+        LinearLayout oc = card(BLUE);
+        LinearLayout orow = new LinearLayout(this);
+        orow.setGravity(Gravity.CENTER_VERTICAL);
+        LinearLayout ocol = new LinearLayout(this);
+        ocol.setOrientation(LinearLayout.VERTICAL);
+        TextView ot = text("FLOATING STATS", 15, TEXT, true);
+        ot.setLetterSpacing(0.1f);
+        ocol.addView(ot);
+        ocol.addView(text("GPU and CPU load, clock and temperature, RAM - over any game. Drag it anywhere, tap it for the compact view.", 12, DIM, false));
+        overlayNote = text("", 11, YELLOW, false);
+        overlayNote.setPadding(0, dp(4), 0, 0);
+        ocol.addView(overlayNote);
+        orow.addView(ocol, new LinearLayout.LayoutParams(0, -2, 1f));
+        overlayToggle = new Toggle(this);
+        LinearLayout.LayoutParams tgl = new LinearLayout.LayoutParams(dp(54), dp(30));
+        tgl.leftMargin = dp(12);
+        orow.addView(overlayToggle, tgl);
+        oc.addView(orow);
+        View.OnClickListener ovl = v -> toggleOverlay();
+        overlayToggle.setOnClickListener(ovl);
+        oc.setOnClickListener(ovl);
+        root.addView(oc, gap(12));
 
         permBox = new LinearLayout(this);
         permBox.setOrientation(LinearLayout.VERTICAL);
@@ -159,7 +242,9 @@ public class MainActivity extends Activity {
         search.setTextColor(TEXT);
         search.setSingleLine(true);
         search.setTextSize(15);
-        search.setBackground(round(CARD, 12));
+        Hud sb = new Hud(getResources().getDisplayMetrics().density, LINE);
+        sb.cut = 8;
+        search.setBackground(sb);
         search.setPadding(dp(14), dp(12), dp(14), dp(12));
         root.addView(search);
         search.addTextChangedListener(new TextWatcher() {
@@ -174,8 +259,11 @@ public class MainActivity extends Activity {
         TextView foot = text("After the first install restart the phone once; after a change close the game fully and start it again.", 11, DIM, false);
         foot.setPadding(dp(4), dp(18), dp(4), 0);
         root.addView(foot);
-        setContentView(sv);
+        setContentView(frame);
 
+        for (int i = 0; i < Math.min(root.getChildCount(), 6); i++) animateIn(root.getChildAt(i), i);
+
+        stats = new Stats(this);
         Shizuku.addRequestPermissionResultListener(shizukuResult);
         Games.picked(this);
         Games.notifySystem(this);
@@ -183,19 +271,61 @@ public class MainActivity extends Activity {
     }
 
     @Override protected void onDestroy() { super.onDestroy(); Shizuku.removeRequestPermissionResultListener(shizukuResult); }
-    @Override protected void onResume() { super.onResume(); refresh(); h.post(tick); }
-    @Override protected void onPause() { super.onPause(); h.removeCallbacks(tick); }
 
-    final Runnable tick = new Runnable() { public void run() { updateGpu(); h.postDelayed(this, 1000); } };
+    @Override
+    protected void onResume() {
+        super.onResume();
+        // back from the "draw over other apps" screen: start the window if it was asked for and is now allowed
+        if (wantOverlay && OverlayService.allowed(this) && !OverlayService.running) OverlayService.start(this);
+        wantOverlay = false;
+        refresh();
+        stats.startShell();
+        h.post(tick);
+        h.postDelayed(this::updateOverlay, 400);
+    }
+
+    @Override protected void onPause() { super.onPause(); h.removeCallbacks(tick); stats.stop(); }
+
+    final Runnable tick = new Runnable() {
+        public void run() {
+            new Thread(() -> { stats.update(); h.post(MainActivity.this::updateLive); }).start();
+            h.postDelayed(this, 1000);
+        }
+    };
 
     final Shizuku.OnRequestPermissionResultListener shizukuResult = (code, result) -> {
-        if (code == Grant.REQ && result == PackageManager.PERMISSION_GRANTED) h.post(this::grantNow);
+        if (code == Grant.REQ && result == PackageManager.PERMISSION_GRANTED) h.post(() -> { grantNow(); stats.startShell(); });
         else if (code == Grant.REQ) toast("Shizuku: not allowed");
     };
 
     void toast(String s) { Toast.makeText(this, s, Toast.LENGTH_LONG).show(); }
 
-    void refresh() { updateStatus(); rebuildPerm(); rebuildGames(); rebuildAdd(); }
+    void refresh() { updateStatus(); rebuildPerm(); rebuildGames(); rebuildAdd(); updateOverlay(); }
+
+    // ---- the floating window
+    void toggleOverlay() {
+        if (OverlayService.running) { OverlayService.stop(this); overlayToggle.set(false); h.postDelayed(this::updateOverlay, 300); return; }
+        if (Build.VERSION.SDK_INT >= 33 && checkSelfPermission("android.permission.POST_NOTIFICATIONS") != PackageManager.PERMISSION_GRANTED)
+            requestPermissions(new String[]{"android.permission.POST_NOTIFICATIONS"}, 3);
+        if (!OverlayService.allowed(this)) {
+            wantOverlay = true;
+            toast("Allow \"Display over other apps\" for Game Space");
+            try { startActivity(new Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.parse("package:" + getPackageName()))); }
+            catch (Exception e) { startActivity(new Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION)); }
+            return;
+        }
+        OverlayService.start(this);
+        overlayToggle.set(true);
+        h.postDelayed(this::updateOverlay, 400);
+    }
+
+    void updateOverlay() {
+        overlayToggle.set(OverlayService.running);
+        if (!OverlayService.allowed(this)) overlayNote.setText("Needs \"Display over other apps\" (asked on the first tap)");
+        else if (!Grant.shizukuRunning() || !Grant.shizukuAllowed()) overlayNote.setText("CPU load and some temperatures need Shizuku running");
+        else overlayNote.setText("");
+        overlayNote.setVisibility(overlayNote.getText().length() == 0 ? View.GONE : View.VISIBLE);
+    }
 
     void loadApps() {
         new Thread(() -> {
@@ -230,10 +360,9 @@ public class MainActivity extends Activity {
     void rebuildPerm() {
         permBox.removeAllViews();
         if (PerfModes.canWrite(this)) return;
-        LinearLayout c = card();
-        c.setBackground(round(CARD2, 14));
-        TextView t = text("ONE PERMISSION FOR THE MODES", 13, YELLOW, true);
-        t.setLetterSpacing(0.08f);
+        LinearLayout c = card(YELLOW);
+        TextView t = text("⚠ ONE PERMISSION FOR THE MODES", 13, YELLOW, true);
+        t.setLetterSpacing(0.1f);
         c.addView(t);
         TextView d = text("ECO / BALANCE / MAX are a system setting of Nubia. Android lets only the shell grant an app the right to change it - once, with Shizuku or a computer (adb).", 13, TEXT, false);
         d.setPadding(0, dp(6), 0, dp(10));
@@ -261,7 +390,7 @@ public class MainActivity extends Activity {
         cmd.setPadding(0, dp(10), 0, 0);
         cmd.setTextIsSelectable(true);
         c.addView(cmd);
-        permBox.addView(c, gap(14));
+        permBox.addView(c, gap(12));
     }
 
     void grantNow() {
@@ -271,14 +400,14 @@ public class MainActivity extends Activity {
         }).start();
     }
 
-    void openUrl(String u) { try { startActivity(new android.content.Intent(android.content.Intent.ACTION_VIEW, android.net.Uri.parse(u))); } catch (Exception ignored) {} }
+    void openUrl(String u) { try { startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse(u))); } catch (Exception ignored) {} }
     void openPackage(String p) { try { startActivity(getPackageManager().getLaunchIntentForPackage(p)); } catch (Exception ignored) {} }
 
     // ---- your games: a card each with the mode switch
     void rebuildGames() {
         gamesBox.removeAllViews();
         Set<String> picked = Games.picked(this);
-        gamesTitle.setText("YOUR GAMES  ·  " + picked.size());
+        gamesTitle.setText("▌YOUR GAMES  ·  " + picked.size());
         if (picked.isEmpty()) {
             TextView e = text("No games yet: add them below.", 13, DIM, false);
             e.setPadding(dp(4), 0, 0, 0);
@@ -286,6 +415,7 @@ public class MainActivity extends Activity {
             return;
         }
         boolean can = PerfModes.canWrite(this);
+        int i = 0;
         for (String pkg : picked) {
             App a = find(pkg);
             LinearLayout c = card();
@@ -293,53 +423,38 @@ public class MainActivity extends Activity {
             top.setGravity(Gravity.CENTER_VERTICAL);
             ImageView ic = new ImageView(this);
             if (a != null) ic.setImageDrawable(a.icon);
-            top.addView(ic, new LinearLayout.LayoutParams(dp(44), dp(44)));
+            top.addView(ic, new LinearLayout.LayoutParams(dp(46), dp(46)));
             LinearLayout nc = new LinearLayout(this);
             nc.setOrientation(LinearLayout.VERTICAL);
             nc.setPadding(dp(12), 0, dp(8), 0);
-            nc.addView(text(a != null ? a.label : pkg, 16, TEXT, true));
+            nc.addView(text(a != null ? a.label : pkg, 17, TEXT, true));
             nc.addView(text(Games.installed(this, pkg) ? pkg : pkg + "  (not installed)", 11, DIM, false));
             top.addView(nc, new LinearLayout.LayoutParams(0, -2, 1f));
             TextView rm = text("✕", 18, DIM, true);
             rm.setPadding(dp(10), dp(4), dp(4), dp(4));
             rm.setOnClickListener(v -> {
                 v.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP);
-                Games.set(this, pkg, false);
-                if (PerfModes.canWrite(this)) PerfModes.set(this, pkg, 0);
-                rebuildGames(); rebuildAdd();
+                c.animate().alpha(0f).translationX(dp(60)).setDuration(220).withEndAction(() -> {
+                    Games.set(this, pkg, false);
+                    if (PerfModes.canWrite(this)) PerfModes.set(this, pkg, 0);
+                    rebuildGames(); rebuildAdd();
+                }).start();
             });
             top.addView(rm);
             c.addView(top);
-            c.addView(modeSwitch(pkg, can), gap(12));
+            ModeSwitch ms = new ModeSwitch(this, PerfModes.get(this, pkg) - 1, can);
+            ms.onPick = mode -> {
+                if (!PerfModes.canWrite(this)) { toast("Grant the permission first (the card above)"); return false; }
+                if (!PerfModes.set(this, pkg, mode + 1)) { toast("Could not change the setting"); return false; }
+                ms.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP);
+                return true;
+            };
+            LinearLayout.LayoutParams ml = new LinearLayout.LayoutParams(-1, dp(44));
+            ml.topMargin = dp(12);
+            c.addView(ms, ml);
             gamesBox.addView(c, gap(gamesBox.getChildCount() == 0 ? 0 : 10));
+            animateIn(c, i++);
         }
-    }
-
-    // ECO | BALANCE | MAX as one segmented control
-    View modeSwitch(final String pkg, boolean can) {
-        final int cur = PerfModes.get(this, pkg);
-        LinearLayout seg = new LinearLayout(this);
-        seg.setBackground(round(CARD2, 10));
-        seg.setPadding(dp(3), dp(3), dp(3), dp(3));
-        String[] names = {"ECO", "BALANCE", "MAX"};
-        int[] colors = {GREEN, BLUE, RED};
-        for (int i = 0; i < 3; i++) {
-            final int mode = i + 1;
-            boolean on = mode == cur;
-            TextView s = text(names[i], 13, on ? 0xffffffff : DIM, true);
-            s.setLetterSpacing(0.1f);
-            s.setGravity(Gravity.CENTER);
-            s.setPadding(0, dp(9), 0, dp(9));
-            if (on) s.setBackground(round(colors[i], 8));
-            s.setOnClickListener(v -> {
-                if (!PerfModes.canWrite(this)) { toast("Grant the permission first (the card above)"); return; }
-                v.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP);
-                if (PerfModes.set(this, pkg, mode)) rebuildGames(); else toast("Could not change the setting");
-            });
-            seg.addView(s, new LinearLayout.LayoutParams(0, -2, 1f));
-        }
-        seg.setAlpha(can ? 1f : 0.45f);
-        return seg;
     }
 
     // ---- other apps, to add
@@ -369,8 +484,10 @@ public class MainActivity extends Activity {
             final String pkg = a.pkg;
             View.OnClickListener go = v -> {
                 v.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP);
-                Games.set(this, pkg, true);
-                rebuildGames(); rebuildAdd();
+                r.animate().alpha(0f).translationX(-dp(60)).setDuration(200).withEndAction(() -> {
+                    Games.set(this, pkg, true);
+                    rebuildGames(); rebuildAdd();
+                }).start();
             };
             add.setOnClickListener(go);
             r.setOnClickListener(go);
@@ -383,56 +500,318 @@ public class MainActivity extends Activity {
         }
     }
 
-    // ---- the GPU limit now (Adreno: max_pwrlevel into the frequency table) and the clock
-    void updateGpu() {
-        String base = "/sys/class/kgsl/kgsl-3d0/";
-        long lvl = readLong(base + "max_pwrlevel"), cur = readLong(base + "devfreq/cur_freq");
-        String freqs = readLine(base + "devfreq/available_frequencies");
-        if (lvl < 0 || freqs == null) { gpuNum.setText("n/a"); gpuSub.setText("not readable on this phone"); return; }
-        List<Long> t = new ArrayList<>();
-        for (String s : freqs.trim().split("\\s+")) try { t.add(Long.parseLong(s)); } catch (NumberFormatException ignored) {}
-        Collections.sort(t, Collections.reverseOrder());
-        long cap = lvl < t.size() ? t.get((int) lvl) / 1000000 : -1, top = t.isEmpty() ? -1 : t.get(0) / 1000000;
-        gpuNum.setText(cap + " MHz");
-        gpuNum.setTextColor(cap >= top * 0.7 ? GREEN : cap >= top * 0.5 ? YELLOW : RED);
-        gpuSub.setText(String.format(Locale.ROOT, "of %d MHz · level %d%s", top, lvl, cur > 0 ? String.format(Locale.ROOT, " · clock %d MHz", cur / 1000000) : ""));
-        gauge.set(top > 0 ? (float) cap / top : 0, top > 0 && cur > 0 ? (float) (cur / 1000000) / top : 0);
+    // ---- live numbers: the GPU limit (Adreno: max_pwrlevel into the frequency table), the clocks, load, heat, memory
+    void updateLive() {
+        Stats s = stats;
+        if (s.gpuCapMhz < 0) { gpuNum.setText("n/a"); gpuSub.setText("not readable on this phone"); }
+        else {
+            int top = s.gpuTopMhz;
+            gpuNum.setText(s.gpuCapMhz + " MHz");
+            gpuNum.setTextColor(s.gpuCapMhz >= top * 0.7 ? GREEN : s.gpuCapMhz >= top * 0.5 ? YELLOW : RED);
+            gpuSub.setText(String.format(Locale.ROOT, "of %d MHz · level %d", top, s.gpuLevel));
+            gauge.set(top > 0 ? (float) s.gpuCapMhz / top : 0, top > 0 && s.gpuMhz > 0 ? (float) s.gpuMhz / top : 0);
+        }
+        tGpu.set(s.gpuBusy >= 0 ? s.gpuBusy + "%" : "--", (s.gpuMhz > 0 ? s.gpuMhz + " MHz" : "--") + deg(s.gpuC), s.gpuBusy / 100f, s.gpuC);
+        String cpuClk = s.cpuMhz > 0 ? String.format(Locale.ROOT, "%.2f GHz", s.cpuMhz / 1000f) : "--";
+        if (s.cpuLoad >= 0) tCpu.set(s.cpuLoad + "%", cpuClk + deg(s.cpuC), s.cpuLoad / 100f, s.cpuC);
+        else tCpu.set(cpuClk, "load: Shizuku" + deg(s.cpuC), s.cpuTopMhz > 0 ? (float) s.cpuMhz / s.cpuTopMhz : -1, s.cpuC);
+        if (s.ramTotal > 0) tRam.set(String.format(Locale.ROOT, "%.1f GB", s.ramUsed / 1073741824f),
+                String.format(Locale.ROOT, "of %.0f GB", s.ramTotal / 1073741824f), (float) s.ramUsed / s.ramTotal, -1);
     }
 
-    static long readLong(String p) {
-        String s = readLine(p);
-        try { return s == null ? -1 : Long.parseLong(s.trim().split("\\s+")[0]); } catch (NumberFormatException e) { return -1; }
+    static String deg(float t) { return t > 0 ? String.format(Locale.ROOT, " · %.0f°", t) : ""; }
+
+    static int heat(float t) { return t >= 70 ? 0xffff4d3d : t >= 55 ? YELLOW : GREEN; }
+
+    // ======== views
+
+    // a HUD frame: chamfered corners, a dark gradient, a thin neon edge with brighter corner brackets
+    static class Hud extends Drawable {
+        final Paint p = new Paint(Paint.ANTI_ALIAS_FLAG);
+        final float d;
+        int edge, fill1 = 0xf0171a20, fill2 = 0xf00f1115;
+        float cut = 12;
+
+        Hud(float density, int edge) { d = density; this.edge = edge; }
+
+        Path shape(RectF r, float c) {
+            Path pa = new Path();
+            pa.moveTo(r.left + c, r.top); pa.lineTo(r.right, r.top); pa.lineTo(r.right, r.bottom - c);
+            pa.lineTo(r.right - c, r.bottom); pa.lineTo(r.left, r.bottom); pa.lineTo(r.left, r.top + c); pa.close();
+            return pa;
+        }
+
+        @Override
+        public void draw(Canvas c) {
+            Rect b = getBounds();
+            float c0 = cut * d, s = d;
+            RectF r = new RectF(b.left + s / 2, b.top + s / 2, b.right - s / 2, b.bottom - s / 2);
+            Path pa = shape(r, c0);
+            p.setStyle(Paint.Style.FILL);
+            p.setShader(new LinearGradient(0, b.top, 0, b.bottom, fill1, fill2, Shader.TileMode.CLAMP));
+            c.drawPath(pa, p);
+            p.setShader(null);
+            p.setStyle(Paint.Style.STROKE);
+            p.setStrokeWidth(s);
+            p.setColor((edge & 0x00ffffff) | 0x55000000);
+            c.drawPath(pa, p);
+            // brackets on the cut corners
+            p.setStrokeWidth(2 * s);
+            p.setColor(edge);
+            p.setStrokeCap(Paint.Cap.SQUARE);
+            float k = 14 * d;
+            c.drawLine(r.left, r.top + c0 + k, r.left, r.top + c0, p);
+            c.drawLine(r.left, r.top + c0, r.left + c0, r.top, p);
+            c.drawLine(r.left + c0, r.top, r.left + c0 + k, r.top, p);
+            c.drawLine(r.right, r.bottom - c0 - k, r.right, r.bottom - c0, p);
+            c.drawLine(r.right, r.bottom - c0, r.right - c0, r.bottom, p);
+            c.drawLine(r.right - c0, r.bottom, r.right - c0 - k, r.bottom, p);
+        }
+
+        @Override public void setAlpha(int a) {}
+        @Override public void setColorFilter(ColorFilter f) {}
+        @Override public int getOpacity() { return PixelFormat.TRANSLUCENT; }
     }
 
-    static String readLine(String p) {
-        try (BufferedReader r = new BufferedReader(new FileReader(p))) { return r.readLine(); } catch (Exception e) { return null; }
+    // the moving backdrop: a drifting grid, two slow glows and a scan line
+    static class Backdrop extends View {
+        final Paint p = new Paint(Paint.ANTI_ALIAS_FLAG);
+        final long t0 = SystemClock.uptimeMillis();
+        final float d = getResources().getDisplayMetrics().density;
+
+        Backdrop(Context c) { super(c); }
+
+        @Override
+        protected void onDraw(Canvas c) {
+            float w = getWidth(), hh = getHeight(), t = (SystemClock.uptimeMillis() - t0) / 1000f;
+            c.drawColor(BG);
+            float gx = w * (0.82f + 0.06f * (float) Math.sin(t * 0.4)), gy = hh * (0.06f + 0.03f * (float) Math.cos(t * 0.3));
+            int a = (int) (0x38 + 0x14 * Math.sin(t * 1.1));
+            p.setShader(new RadialGradient(gx, gy, w * 0.95f, (a << 24) | 0xe0322b, 0, Shader.TileMode.CLAMP));
+            c.drawRect(0, 0, w, hh, p);
+            p.setShader(new RadialGradient(w * 0.1f, hh * (0.85f + 0.04f * (float) Math.sin(t * 0.25)), w * 0.8f, 0x1c3d8bfd, 0, Shader.TileMode.CLAMP));
+            c.drawRect(0, 0, w, hh, p);
+            p.setShader(null);
+            float step = 30 * d, off = (t * 10 * d) % step;
+            p.setStrokeWidth(1);
+            p.setColor(0x0cffffff);
+            for (float x = 0; x < w; x += step) c.drawLine(x, 0, x, hh, p);
+            for (float y = off - step; y < hh; y += step) c.drawLine(0, y, w, y, p);
+            float sy = (t * 0.12f % 1.2f - 0.1f) * hh, band = 90 * d;
+            p.setShader(new LinearGradient(0, sy - band, 0, sy, 0, 0x16ff5a3c, Shader.TileMode.CLAMP));
+            c.drawRect(0, sy - band, w, sy, p);
+            p.setShader(null);
+            p.setColor(0x30ff5a3c);
+            c.drawRect(0, sy, w, sy + d, p);
+            postInvalidateDelayed(33);
+        }
     }
 
-    // a ring: the allowed share (outer, coloured) and the clock now (inner, white)
+    // a ring: the allowed share (outer, coloured, glowing) with ticks, and the clock now (inner, white)
     static class Gauge extends View {
         final Paint p = new Paint(Paint.ANTI_ALIAS_FLAG);
         float limit, clock, shownLimit, shownClock;
 
-        Gauge(Context c) { super(c); p.setStyle(Paint.Style.STROKE); p.setStrokeCap(Paint.Cap.ROUND); }
+        Gauge(Context c) { super(c); p.setStrokeCap(Paint.Cap.ROUND); }
 
         void set(float l, float c) { limit = Math.max(0, Math.min(1, l)); clock = Math.max(0, Math.min(1, c)); invalidate(); }
 
         @Override
         protected void onDraw(Canvas c) {
-            shownLimit += (limit - shownLimit) * 0.25f;
-            shownClock += (clock - shownClock) * 0.25f;
-            float w = getWidth(), s = w * 0.1f;
-            RectF r = new RectF(s, s, w - s, getHeight() - s);
+            shownLimit += (limit - shownLimit) * 0.15f;
+            shownClock += (clock - shownClock) * 0.15f;
+            float w = getWidth(), s = w * 0.085f, cx = w / 2, cy = getHeight() / 2;
+            RectF r = new RectF(s * 1.4f, s * 1.4f, w - s * 1.4f, getHeight() - s * 1.4f);
+            p.setStyle(Paint.Style.STROKE);
+            // ticks
+            p.setStrokeWidth(s * 0.18f);
+            p.setColor(0x44ffffff);
+            float ro = w / 2 - s * 0.2f, ri = ro - s * 0.6f;
+            for (int i = 0; i <= 18; i++) {
+                double an = Math.toRadians(135 + 270 * i / 18.0);
+                c.drawLine(cx + (float) Math.cos(an) * ri, cy + (float) Math.sin(an) * ri, cx + (float) Math.cos(an) * ro, cy + (float) Math.sin(an) * ro, p);
+            }
             p.setStrokeWidth(s);
+            p.setShadowLayer(0, 0, 0, 0);
             p.setColor(LINE);
             c.drawArc(r, 135, 270, false, p);
-            p.setColor(shownLimit >= 0.7f ? GREEN : shownLimit >= 0.5f ? YELLOW : RED);
+            int col = shownLimit >= 0.7f ? GREEN : shownLimit >= 0.5f ? YELLOW : RED;
+            p.setColor(col);
+            p.setShadowLayer(s * 1.2f, 0, 0, col);
             c.drawArc(r, 135, 270 * shownLimit, false, p);
-            RectF r2 = new RectF(s * 2.6f, s * 2.6f, w - s * 2.6f, getHeight() - s * 2.6f);
-            p.setStrokeWidth(s * 0.5f);
-            p.setColor(0x55ffffff);
+            p.setShadowLayer(0, 0, 0, 0);
+            RectF r2 = new RectF(s * 3f, s * 3f, w - s * 3f, getHeight() - s * 3f);
+            p.setStrokeWidth(s * 0.45f);
+            p.setColor(0x66ffffff);
             c.drawArc(r2, 135, 270 * shownClock, false, p);
+            p.setStyle(Paint.Style.FILL);
+            p.setTextAlign(Paint.Align.CENTER);
+            p.setTypeface(Typeface.create("sans-serif-condensed", Typeface.BOLD));
+            p.setTextSize(w * 0.2f);
+            p.setColor(TEXT);
+            c.drawText(Math.round(shownLimit * 100) + "%", cx, cy + w * 0.07f, p);
             if (Math.abs(limit - shownLimit) > 0.002f || Math.abs(clock - shownClock) > 0.002f) postInvalidateOnAnimation();
+        }
+    }
+
+    // a stat tile: name, big value, a small line and an animated bar
+    static class Tile extends View {
+        final Paint p = new Paint(Paint.ANTI_ALIAS_FLAG);
+        final float d = getResources().getDisplayMetrics().density;
+        final String name;
+        String value = "--", sub = "";
+        float frac = -1, shown, temp = -1;
+
+        Tile(Context c, String n) {
+            super(c);
+            name = n;
+            Hud bg = new Hud(d, LINE);
+            bg.cut = 8; bg.fill1 = 0xc01d2128; bg.fill2 = 0xc0121418;
+            setBackground(bg);
+            p.setTypeface(Typeface.create("sans-serif-condensed", Typeface.BOLD));
+        }
+
+        void set(String v, String s, float f, float t) { value = v; sub = s; frac = f; temp = t; invalidate(); }
+
+        @Override
+        protected void onDraw(Canvas c) {
+            float w = getWidth(), pad = 10 * d;
+            p.setTextSize(10 * d); p.setLetterSpacing(0.2f); p.setColor(RED);
+            c.drawText(name, pad, 17 * d, p);
+            if (temp > 0) {
+                p.setTextAlign(Paint.Align.RIGHT); p.setColor(heat(temp));
+                c.drawText("●", w - pad, 17 * d, p);
+                p.setTextAlign(Paint.Align.LEFT);
+            }
+            p.setLetterSpacing(0);
+            p.setTextSize(20 * d); p.setColor(TEXT);
+            c.drawText(value, pad, 41 * d, p);
+            p.setTextSize(10 * d); p.setColor(DIM);
+            String s = sub;
+            while (s.length() > 3 && p.measureText(s) > w - 2 * pad) s = s.substring(0, s.length() - 2);
+            c.drawText(s, pad, 55 * d, p);
+            float by = getHeight() - 10 * d;
+            p.setColor(LINE);
+            c.drawRect(pad, by, w - pad, by + 3 * d, p);
+            if (frac >= 0) {
+                shown += (Math.min(1, frac) - shown) * 0.18f;
+                int col = shown >= 0.9f ? 0xffff4d3d : shown >= 0.6f ? YELLOW : GREEN;
+                p.setColor(col);
+                p.setShadowLayer(4 * d, 0, 0, col);
+                c.drawRect(pad, by, pad + (w - 2 * pad) * shown, by + 3 * d, p);
+                p.setShadowLayer(0, 0, 0, 0);
+                if (Math.abs(frac - shown) > 0.003f) postInvalidateOnAnimation();
+            }
+        }
+    }
+
+    // an on / off switch with a sliding knob
+    class Toggle extends View {
+        final Paint p = new Paint(Paint.ANTI_ALIAS_FLAG);
+        boolean on;
+        float pos;
+        ValueAnimator anim;
+
+        Toggle(Context c) { super(c); }
+
+        void set(boolean v) {
+            if (v == on && anim == null && pos == (v ? 1 : 0)) return;
+            on = v;
+            if (anim != null) anim.cancel();
+            anim = ValueAnimator.ofFloat(pos, v ? 1 : 0);
+            anim.setDuration(240);
+            anim.setInterpolator(new OvershootInterpolator(1.6f));
+            anim.addUpdateListener(a -> { pos = (float) a.getAnimatedValue(); invalidate(); });
+            anim.start();
+        }
+
+        @Override
+        protected void onDraw(Canvas c) {
+            float w = getWidth(), hh = getHeight(), r = hh / 2, m = 3 * getResources().getDisplayMetrics().density;
+            int col = (Integer) new ArgbEvaluator().evaluate(Math.max(0, Math.min(1, pos)), LINE, BLUE);
+            p.setColor(col);
+            if (pos > 0.5f) p.setShadowLayer(r * 0.7f, 0, 0, BLUE); else p.setShadowLayer(0, 0, 0, 0);
+            c.drawRoundRect(new RectF(m, m, w - m, hh - m), r, r, p);
+            p.setShadowLayer(0, 0, 0, 0);
+            p.setColor(0xffffffff);
+            float kx = m + (r - m) + pos * (w - 2 * r);
+            c.drawCircle(kx, hh / 2, r - m * 2, p);
+        }
+    }
+
+    interface Pick { boolean pick(int mode); }
+
+    // ECO | BALANCE | MAX with a glowing indicator that slides to the picked mode
+    class ModeSwitch extends View {
+        final Paint p = new Paint(Paint.ANTI_ALIAS_FLAG);
+        final String[] names = {"ECO", "BALANCE", "MAX"};
+        final int[] colors = {GREEN, BLUE, RED};
+        final float d = getResources().getDisplayMetrics().density;
+        final boolean enabled;
+        int sel;
+        float pos;
+        int col;
+        Pick onPick;
+
+        ModeSwitch(Context c, int sel, boolean enabled) {
+            super(c);
+            this.sel = Math.max(0, Math.min(2, sel));
+            this.enabled = enabled;
+            pos = this.sel;
+            col = colors[this.sel];
+            setAlpha(enabled ? 1f : 0.45f);
+            p.setTypeface(Typeface.create("sans-serif-condensed", Typeface.BOLD));
+        }
+
+        @Override
+        protected void onDraw(Canvas c) {
+            float w = getWidth(), hh = getHeight(), cw = w / 3, m = 3 * d;
+            p.setStyle(Paint.Style.FILL);
+            p.setColor(0xff111317);
+            c.drawRoundRect(new RectF(0, 0, w, hh), 10 * d, 10 * d, p);
+            p.setStyle(Paint.Style.STROKE); p.setStrokeWidth(d); p.setColor(LINE);
+            c.drawRoundRect(new RectF(d / 2, d / 2, w - d / 2, hh - d / 2), 10 * d, 10 * d, p);
+            p.setStyle(Paint.Style.FILL);
+            RectF ind = new RectF(pos * cw + m, m, pos * cw + cw - m, hh - m);
+            p.setShader(new LinearGradient(0, ind.top, 0, ind.bottom, lighten(col), col, Shader.TileMode.CLAMP));
+            p.setShadowLayer(8 * d, 0, 0, (col & 0x00ffffff) | 0xaa000000);
+            c.drawRoundRect(ind, 8 * d, 8 * d, p);
+            p.setShader(null);
+            p.setShadowLayer(0, 0, 0, 0);
+            p.setTextAlign(Paint.Align.CENTER);
+            p.setTextSize(13 * d);
+            p.setLetterSpacing(0.12f);
+            for (int i = 0; i < 3; i++) {
+                float near = Math.max(0, 1 - Math.abs(pos - i));
+                p.setColor((Integer) new ArgbEvaluator().evaluate(near, DIM, 0xffffffff));
+                c.drawText(names[i], cw * i + cw / 2, hh / 2 + 4.5f * d, p);
+            }
+        }
+
+        int lighten(int c) {
+            int r = Math.min(255, ((c >> 16) & 255) + 50), g = Math.min(255, ((c >> 8) & 255) + 50), b = Math.min(255, (c & 255) + 50);
+            return 0xff000000 | (r << 16) | (g << 8) | b;
+        }
+
+        @Override
+        public boolean onTouchEvent(MotionEvent e) {
+            if (e.getActionMasked() == MotionEvent.ACTION_DOWN) return true;
+            if (e.getActionMasked() != MotionEvent.ACTION_UP) return true;
+            int i = Math.max(0, Math.min(2, (int) (e.getX() / (getWidth() / 3f))));
+            if (i == sel) return true;
+            if (onPick != null && !onPick.pick(i)) return true;
+            final int from = col;
+            sel = i;
+            ValueAnimator a = ValueAnimator.ofFloat(pos, i);
+            a.setDuration(320);
+            a.setInterpolator(new OvershootInterpolator(1.3f));
+            a.addUpdateListener(v -> {
+                pos = (float) v.getAnimatedValue();
+                col = (Integer) new ArgbEvaluator().evaluate(v.getAnimatedFraction(), from, colors[sel]);
+                invalidate();
+            });
+            a.start();
+            return true;
         }
     }
 }
