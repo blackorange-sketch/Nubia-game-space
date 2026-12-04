@@ -67,7 +67,7 @@ public class MainActivity extends Activity {
     LinearLayout root, gamesBox, addBox, permBox;
     TextView status, gpuNum, gpuSub, cpuCap, gamesTitle, overlayNote;
     Gauge gauge;
-    Tile tGpu, tCpu, tRam;
+    Tile tGpu, tCpu, tRam, tBat;
     Toggle overlayToggle;
     Stats stats;
     String filter = "";
@@ -198,11 +198,11 @@ public class MainActivity extends Activity {
         row.addView(gauge, new LinearLayout.LayoutParams(dp(100), dp(100)));
         gc.addView(row);
         LinearLayout tiles = new LinearLayout(this);
-        tGpu = new Tile(this, "GPU"); tCpu = new Tile(this, "CPU"); tRam = new Tile(this, "RAM");
-        Tile[] ts = {tGpu, tCpu, tRam};
-        for (int i = 0; i < 3; i++) {
+        tGpu = new Tile(this, "GPU"); tCpu = new Tile(this, "CPU"); tRam = new Tile(this, "RAM"); tBat = new Tile(this, "BAT");
+        Tile[] ts = {tGpu, tCpu, tRam, tBat};
+        for (int i = 0; i < ts.length; i++) {
             LinearLayout.LayoutParams tl = new LinearLayout.LayoutParams(0, dp(74), 1f);
-            if (i > 0) tl.leftMargin = dp(8);
+            if (i > 0) tl.leftMargin = dp(6);
             tiles.addView(ts[i], tl);
         }
         gc.addView(tiles, gap(12));
@@ -663,7 +663,10 @@ public class MainActivity extends Activity {
         if (s.cpuLoad >= 0) tCpu.set(s.cpuLoad + "%", cpuClk + deg(s.cpuC), s.cpuLoad / 100f, s.cpuC);
         else tCpu.set(cpuClk, "load: Shizuku" + deg(s.cpuC), s.cpuTopMhz > 0 ? (float) s.cpuMhz / s.cpuTopMhz : -1, s.cpuC);
         if (s.ramTotal > 0) tRam.set(String.format(Locale.ROOT, "%.1f GB", s.ramUsed / 1073741824f),
-                String.format(Locale.ROOT, "of %.0f GB", s.ramTotal / 1073741824f) + (s.watts > 0 ? String.format(Locale.ROOT, " · %s%.1f W", s.charging ? "+" : "", s.watts) : ""), (float) s.ramUsed / s.ramTotal, -1);
+                String.format(Locale.ROOT, "of %.0f GB", s.ramTotal / 1073741824f), (float) s.ramUsed / s.ramTotal, -1);
+        // battery: power now (drawn, or "+" going in while charging), charge, temperature; the bar is the charge
+        tBat.set(s.watts > 0 ? String.format(Locale.ROOT, "%s%.1fW", s.charging ? "+" : "", s.watts) : "--",
+                (s.batPct >= 0 ? s.batPct + "%" : "") + deg(s.batC), s.batPct >= 0 ? 1f - s.batPct / 100f : -1, s.batC > 0 ? s.batC + 15 : -1);
     }
 
     static String deg(float t) { return t > 0 ? String.format(Locale.ROOT, " · %.0f°", t) : ""; }
@@ -815,7 +818,7 @@ public class MainActivity extends Activity {
 
         @Override
         protected void onDraw(Canvas c) {
-            float w = getWidth(), pad = 10 * d;
+            float w = getWidth(), pad = 8 * d;
             p.setTextSize(10 * d); p.setLetterSpacing(0.2f); p.setColor(RED);
             c.drawText(name, pad, 17 * d, p);
             if (temp > 0) {
@@ -824,7 +827,10 @@ public class MainActivity extends Activity {
                 p.setTextAlign(Paint.Align.LEFT);
             }
             p.setLetterSpacing(0);
-            p.setTextSize(20 * d); p.setColor(TEXT);
+            float vs = 20 * d;
+            p.setTextSize(vs);
+            while (vs > 11 * d && p.measureText(value) > w - 2 * pad) { vs -= d; p.setTextSize(vs); }
+            p.setColor(TEXT);
             c.drawText(value, pad, 41 * d, p);
             p.setTextSize(10 * d); p.setColor(DIM);
             String s = sub;

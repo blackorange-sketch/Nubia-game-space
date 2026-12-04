@@ -28,6 +28,7 @@ final class Stats {
     int cpuLoad = -1, cpuMhz = -1, cpuTopMhz = -1, cpuCapMhz = -1;
     float cpuC = -1, gpuC = -1, batC = -1, watts = -1;
     boolean charging;
+    int batPct = -1;
     long ramUsed = -1, ramTotal = -1;
 
     private final Context ctx;
@@ -111,6 +112,7 @@ final class Stats {
             long ua = ((BatteryManager) ctx.getSystemService(Context.BATTERY_SERVICE)).getLongProperty(BatteryManager.BATTERY_PROPERTY_CURRENT_NOW);
             int mv = b != null ? b.getIntExtra(BatteryManager.EXTRA_VOLTAGE, -1) : -1;
             charging = b != null && b.getIntExtra(BatteryManager.EXTRA_PLUGGED, 0) != 0;
+            if (b != null) { int lv = b.getIntExtra(BatteryManager.EXTRA_LEVEL, -1), sc = b.getIntExtra(BatteryManager.EXTRA_SCALE, 100); batPct = lv >= 0 && sc > 0 ? lv * 100 / sc : -1; }
             if (ua != Long.MIN_VALUE && ua != 0 && mv > 0) {
                 double a = Math.abs(ua) > 20000 ? Math.abs(ua) / 1e6 : Math.abs(ua) / 1e3;
                 watts = (float) (a * mv / 1000.0);
