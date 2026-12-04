@@ -56,6 +56,35 @@ final class Tweaks {
         } catch (Exception e) { return false; }
     }
 
+    // What the game's own Game Mode config (meta-data android.game_mode_config) forbids: Android drops our FPS cap /
+    // scale for a game that disallows them, and skips all interventions for a mode the game handles itself.
+    static final int NO_FPS = 1, NO_RES = 2;
+
+    static int forbidden(Context c, String pkg) {
+        int r = 0;
+        try {
+            android.content.pm.PackageManager pm = c.getPackageManager();
+            ApplicationInfo ai = pm.getApplicationInfo(pkg, android.content.pm.PackageManager.GET_META_DATA);
+            if (ai.metaData == null) return 0;
+            int id = ai.metaData.getInt("android.game_mode_config", 0);
+            if (id == 0) return 0;
+            android.content.res.XmlResourceParser x = pm.getXml(pkg, id, ai);
+            if (x == null) return 0;
+            String A = "http://schemas.android.com/apk/res/android";
+            int ev;
+            while ((ev = x.next()) != org.xmlpull.v1.XmlPullParser.END_DOCUMENT) {
+                if (ev != org.xmlpull.v1.XmlPullParser.START_TAG || !"game-mode-config".equals(x.getName())) continue;
+                boolean perf = x.getAttributeBooleanValue(A, "supportsPerformanceGameMode", false);
+                boolean batt = x.getAttributeBooleanValue(A, "supportsBatteryGameMode", false);
+                if (!x.getAttributeBooleanValue(A, "allowGameFpsOverride", true) || (perf && batt)) r |= NO_FPS;
+                if (!x.getAttributeBooleanValue(A, "allowGameDownscaling", true) || (perf && batt)) r |= NO_RES;
+                break;
+            }
+            x.close();
+        } catch (Exception ignored) {}
+        return r;
+    }
+
     // writes the game's FPS cap / scale to the system; returns the shell's output (empty when all went fine)
     static String applyInterventions(Context c, String pkg, int fps, int res) {
         prefs(c).edit().putInt("fps_" + pkg, fps).putInt("res_" + pkg, res).apply();

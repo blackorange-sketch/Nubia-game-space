@@ -562,8 +562,11 @@ public class MainActivity extends Activity {
             ch.setTextColor(z == 0 ? DIM : TEXT);
         };
         show.run();
-        cf.setOnClickListener(v -> intervene(pkg, Tweaks.next(Tweaks.FPS, Tweaks.fps(this, pkg)), Tweaks.res(this, pkg), show));
-        cr.setOnClickListener(v -> intervene(pkg, Tweaks.fps(this, pkg), Tweaks.next(Tweaks.RES, Tweaks.res(this, pkg)), show));
+        int no = Tweaks.forbidden(this, pkg);
+        if ((no & Tweaks.NO_FPS) != 0) { cf.setAlpha(0.4f); cf.setOnClickListener(v -> toast("This game forbids Android to cap its FPS: use the game's own setting")); }
+        else cf.setOnClickListener(v -> intervene(pkg, Tweaks.next(Tweaks.FPS, Tweaks.fps(this, pkg)), Tweaks.res(this, pkg), show));
+        if ((no & Tweaks.NO_RES) != 0) { cr.setAlpha(0.4f); cr.setOnClickListener(v -> toast("This game forbids Android to lower its resolution: use the game's own setting")); }
+        else cr.setOnClickListener(v -> intervene(pkg, Tweaks.fps(this, pkg), Tweaks.next(Tweaks.RES, Tweaks.res(this, pkg)), show));
         ch.setOnClickListener(v -> {
             v.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP);
             int z = Tweaks.next(Tweaks.rates(this), Tweaks.hz(this, pkg));
@@ -579,7 +582,11 @@ public class MainActivity extends Activity {
                 });
             }).start();
         });
-        if (!Tweaks.markedGame(this, pkg)) {
+        if (no != 0) {
+            TextView n = text("The game handles " + ((no & Tweaks.NO_FPS) != 0 && (no & Tweaks.NO_RES) != 0 ? "FPS and resolution" : (no & Tweaks.NO_FPS) != 0 ? "FPS" : "resolution") + " itself: use its own settings for that.", 11, DIM, false);
+            n.setPadding(dp(2), dp(6), 0, 0);
+            col.addView(n);
+        } else if (!Tweaks.markedGame(this, pkg)) {
             TextView n = text("Not marked as a game by its maker: Android may ignore FPS and RES for it.", 11, DIM, false);
             n.setPadding(dp(2), dp(6), 0, 0);
             col.addView(n);
