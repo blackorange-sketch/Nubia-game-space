@@ -18,7 +18,7 @@ final class Tweaks {
 
     private Tweaks() {}
 
-    static SharedPreferences prefs(Context c) { return c.getSharedPreferences("tweaks", Context.MODE_PRIVATE); }
+    static SharedPreferences prefs(Context c) { return c.getSharedPreferences("tweaks", Context.MODE_PRIVATE | Context.MODE_MULTI_PROCESS); }
 
     static int fps(Context c, String pkg) { return prefs(c).getInt("fps_" + pkg, 0); }
     static int res(Context c, String pkg) { return prefs(c).getInt("res_" + pkg, 100); }

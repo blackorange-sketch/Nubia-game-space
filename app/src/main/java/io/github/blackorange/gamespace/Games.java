@@ -24,7 +24,7 @@ final class Games {
 
     private Games() {}
 
-    static SharedPreferences prefs(Context c) { return c.getSharedPreferences("games", Context.MODE_PRIVATE); }
+    static SharedPreferences prefs(Context c) { return c.getSharedPreferences("games", Context.MODE_PRIVATE | Context.MODE_MULTI_PROCESS); }
 
     static Set<String> picked(Context c) {
         SharedPreferences p = prefs(c);

@@ -298,7 +298,14 @@ public class MainActivity extends Activity {
         loadApps();
     }
 
-    @Override protected void onDestroy() { super.onDestroy(); Shizuku.removeRequestPermissionResultListener(shizukuResult); }
+    @Override
+    protected void onDestroy() {
+        super.onDestroy();
+        Shizuku.removeRequestPermissionResultListener(shizukuResult);
+        apps.clear();
+        addBox.removeAllViews();
+        gamesBox.removeAllViews();
+    }
 
     @Override
     protected void onResume() {
@@ -395,12 +402,24 @@ public class MainActivity extends Activity {
                 App a = new App();
                 a.pkg = pkg; a.ri = ri;
                 a.label = String.valueOf(ri.loadLabel(pm));
-                a.icon = ri.loadIcon(pm);
+                a.icon = small(ri.loadIcon(pm));
                 l.add(a);
             }
             Collections.sort(l, (x, y) -> x.label.compareToIgnoreCase(y.label));
             h.post(() -> { apps.clear(); apps.addAll(l); rebuildGames(); rebuildAdd(); });
         }).start();
+    }
+
+    // icons at the size they are shown: full-size adaptive icons of a few hundred apps took hundreds of MB
+    Drawable small(Drawable d) {
+        int px = dp(46);
+        try {
+            android.graphics.Bitmap b = android.graphics.Bitmap.createBitmap(px, px, android.graphics.Bitmap.Config.ARGB_8888);
+            Canvas c = new Canvas(b);
+            d.setBounds(0, 0, px, px);
+            d.draw(c);
+            return new android.graphics.drawable.BitmapDrawable(getResources(), b);
+        } catch (Throwable t) { return d; }
     }
 
     App find(String pkg) { for (App a : apps) if (a.pkg.equals(pkg)) return a; return null; }

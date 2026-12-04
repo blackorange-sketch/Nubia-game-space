@@ -84,7 +84,7 @@ public class GameWatcher extends AccessibilityService {
     // the screen rate: Nubia's refresh_rate_mode (index in all_refresh_rate: "auto,60,90,120,144"), stock Android's
     // peak / min rate on other ROMs; the user's values are kept and written back
     static final class Screen {
-        static SharedPreferences saved(Context c) { return c.getSharedPreferences("watch", MODE_PRIVATE); }
+        static SharedPreferences saved(Context c) { return c.getSharedPreferences("watch", Context.MODE_PRIVATE | Context.MODE_MULTI_PROCESS); }
 
         static int nubiaIndex(Context c, int hz) {
             String all = Settings.System.getString(c.getContentResolver(), "all_refresh_rate");
