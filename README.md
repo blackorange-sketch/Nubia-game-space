@@ -35,7 +35,10 @@ list, or in the Game Space list. Nobody checks which app answers at the address.
 
 Each game gets **ECO / BALANCE / MAX**: Nubia's own per-game setting (`Settings.Global` `NubiaperformanceMode`,
 `pkg+100/200/300`), read by the ROM's `ZPerfGameModeObserver` for the app in front - ZPerf profiles 1025 (Eco), 1026
-(Balance, the default for unlisted apps) and 1027 (Rise). Changing it needs `WRITE_SECURE_SETTINGS`, which only the shell
+(Balance, the default for unlisted apps) and 1027 (Rise). Measured on the Z50S Pro with RA3 Native in battle: **ECO** kept the GPU at 348 MHz at most, **MAX** lifted the limit to
+719 MHz (the game, capped at 30 fps, pulled up to 550 MHz when it needed it).
+
+Changing it needs `WRITE_SECURE_SETTINGS`, which only the shell
 can grant: the app does it itself through [Shizuku](https://shizuku.rikka.app/), or run once
 
 ```
