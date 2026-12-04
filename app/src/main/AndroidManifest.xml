@@ -1,5 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
-<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools">
 
     <!-- the launcher's apps: listed so you can pick your games (no permission needed for launchable apps) -->
     <queries>
@@ -7,6 +8,7 @@
             <action android:name="android.intent.action.MAIN" />
             <category android:name="android.intent.category.LAUNCHER" />
         </intent>
+        <package android:name="moe.shizuku.privileged.api" />
     </queries>
 
     <application
@@ -32,6 +34,15 @@
             android:authorities="cn.nubia.gamelauncher.db.AppAddProvider"
             android:exported="true" />
 
+        <!-- Shizuku's handshake (the app asks for "pm grant" of its one permission) -->
+        <provider
+            android:name="rikka.shizuku.ShizukuProvider"
+            android:authorities="${applicationId}.shizuku"
+            android:multiprocess="false"
+            android:enabled="true"
+            android:exported="true"
+            android:permission="android.permission.INTERACT_ACROSS_USERS_FULL" />
+
         <!-- after a reboot: tell the system the list is there again -->
         <receiver
             android:name=".BootReceiver"
@@ -44,4 +55,6 @@
     </application>
 
     <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
+    <!-- Nubia's per-game performance mode is a Settings.Global value; granted once by the shell (Shizuku or adb) -->
+    <uses-permission android:name="android.permission.WRITE_SECURE_SETTINGS" tools:ignore="ProtectedPermissions" />
 </manifest>

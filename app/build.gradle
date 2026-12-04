@@ -28,3 +28,9 @@ android {
         release { signingConfig signingConfigs.main; minifyEnabled false }
     }
 }
+
+dependencies {
+    // Shizuku: lets the app grant itself the permission to change Nubia's per-game performance setting (no PC needed)
+    implementation 'dev.rikka.shizuku:api:13.1.5'
+    implementation 'dev.rikka.shizuku:provider:13.1.5'
+}

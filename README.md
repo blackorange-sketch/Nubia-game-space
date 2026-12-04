@@ -31,6 +31,17 @@ list, or in the Game Space list. Nobody checks which app answers at the address.
 3. Close the game fully and start it again (after the first install, restart the phone once).
 4. The app shows the GPU clock limit live, so you can see whether it rose while a game runs.
 
+## Performance modes
+
+Each game gets **ECO / BALANCE / MAX**: Nubia's own per-game setting (`Settings.Global` `NubiaperformanceMode`,
+`pkg+100/200/300`), read by the ROM's `ZPerfGameModeObserver` for the app in front - ZPerf profiles 1025 (Eco), 1026
+(Balance, the default for unlisted apps) and 1027 (Rise). Changing it needs `WRITE_SECURE_SETTINGS`, which only the shell
+can grant: the app does it itself through [Shizuku](https://shizuku.rikka.app/), or run once
+
+```
+adb shell pm grant io.github.blackorange.gamespace android.permission.WRITE_SECURE_SETTINGS
+```
+
 ## What else turns on for a listed game
 
 Nubia's game features: protection against accidental navigation gestures, notifications shown as bubbles, calls held
