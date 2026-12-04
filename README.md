@@ -7,8 +7,10 @@ or niche title - runs with an ordinary app's profile. On the Z50S Pro that profi
 719 MHz** (kgsl `max_pwrlevel 7`) while recognised games get 550 MHz and more.
 
 This app answers at Nubia's address instead (`content://cn.nubia.gamelauncher.db.AppAddProvider`) with the games you
-tick. No root needed. *Status: the system's game detection reads this list (see below); whether a listed game then
-also gets the full GPU clock is being tested.*
+tick. No root needed.
+
+**Result on the Z50S Pro:** with RA3 Native ticked, its GPU limit went from 295 MHz (`max_pwrlevel 7`) to the full
+**719 MHz** (`max_pwrlevel 0`) from the first second of the game, after one restart of the phone.
 
 ## How the ROM reads the list
 
