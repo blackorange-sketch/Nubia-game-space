@@ -69,11 +69,17 @@ public class MainActivity extends Activity {
     Gauge gauge;
     Tile tGpu, tCpu, tRam, tBat;
     Toggle overlayToggle;
-    Stats stats;
     String filter = "";
     boolean wantOverlay;
     Set<String> shownGames;
     EditText searchBox;
+    final android.os.HandlerThread workThread = new android.os.HandlerThread("gs-stats");
+    Handler work;
+    volatile Stats stats;
+    final java.util.concurrent.ExecutorService iconLoader = java.util.concurrent.Executors.newSingleThreadExecutor();
+    final java.util.HashMap<String, App> gameCache = new java.util.HashMap<>();
+    android.app.Dialog pickerDlg;
+    Picker picker;
     boolean imeShown;
 
     void hideKeyboard(View v) {
@@ -251,29 +257,9 @@ public class MainActivity extends Activity {
         modesHint.setPadding(dp(4), dp(8), dp(4), 0);
         root.addView(modesHint);
 
-        root.addView(section("ADD GAMES"));
-        EditText search = new EditText(this);
-        search.setHint("Search installed apps");
-        search.setHintTextColor(DIM);
-        search.setTextColor(TEXT);
-        search.setSingleLine(true);
-        search.setTextSize(15 * S);
-        Hud sb = new Hud(getResources().getDisplayMetrics().density * S, LINE);
-        sb.cut = 8;
-        search.setBackground(sb);
-        search.setPadding(dp(14), dp(12), dp(14), dp(12));
-        root.addView(search);
-        search.setImeOptions(android.view.inputmethod.EditorInfo.IME_ACTION_SEARCH | android.view.inputmethod.EditorInfo.IME_FLAG_NO_EXTRACT_UI);
-        search.setOnEditorActionListener((v, act, ev) -> { hideKeyboard(v); return true; });
-        searchBox = search;
-        search.addTextChangedListener(new TextWatcher() {
-            public void beforeTextChanged(CharSequence s, int a, int b2, int c2) {}
-            public void onTextChanged(CharSequence s, int a, int b2, int c2) {}
-            public void afterTextChanged(Editable e) { filter = e.toString().toLowerCase(Locale.ROOT).trim(); rebuildAdd(); }
-        });
-        addBox = new LinearLayout(this);
-        addBox.setOrientation(LinearLayout.VERTICAL);
-        root.addView(addBox, gap(6));
+        TextView addBtn = button("+  ADD GAMES", RED, 0xffffffff);
+        addBtn.setOnClickListener(v -> openPicker());
+        root.addView(addBtn, gap(16));
 
         TextView foot = text("After the first install restart the phone once; after a change close the game fully and start it again.", 11, DIM, false);
         foot.setPadding(dp(4), dp(18), dp(4), 0);
@@ -284,27 +270,30 @@ public class MainActivity extends Activity {
         getWindow().setSoftInputMode(android.view.WindowManager.LayoutParams.SOFT_INPUT_STATE_ALWAYS_HIDDEN | android.view.WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE);
         if (Build.VERSION.SDK_INT >= 30) frame.setOnApplyWindowInsetsListener((v, in) -> {
             boolean ime = in.isVisible(android.view.WindowInsets.Type.ime());
-            if (imeShown && !ime && searchBox.hasFocus()) { searchBox.clearFocus(); root.requestFocus(); }
+            if (imeShown && !ime && searchBox != null && searchBox.hasFocus()) { searchBox.clearFocus(); root.requestFocus(); }
             imeShown = ime;
             return v.onApplyWindowInsets(in);
         });
 
         for (int i = 0; i < Math.min(root.getChildCount(), 6); i++) animateIn(root.getChildAt(i), i);
 
-        stats = new Stats(this);
+        workThread.start();
+        work = new Handler(workThread.getLooper());
+        work.post(() -> stats = new Stats(this));
         Shizuku.addRequestPermissionResultListener(shizukuResult);
         Games.picked(this);
         Games.notifySystem(this);
-        loadApps();
     }
 
     @Override
     protected void onDestroy() {
         super.onDestroy();
         Shizuku.removeRequestPermissionResultListener(shizukuResult);
+        if (pickerDlg != null) pickerDlg.dismiss();
         apps.clear();
-        addBox.removeAllViews();
         gamesBox.removeAllViews();
+        workThread.quitSafely();
+        iconLoader.shutdownNow();
     }
 
     @Override
@@ -315,22 +304,23 @@ public class MainActivity extends Activity {
         wantOverlay = false;
         refresh();
         GameWatcher.sync(this);
-        stats.startShell();
-        h.post(tick);
+        work.post(() -> stats.startShell());
+        work.post(tick);
         h.postDelayed(this::updateOverlay, 400);
     }
 
-    @Override protected void onPause() { super.onPause(); if (searchBox != null && searchBox.hasFocus()) hideKeyboard(searchBox); h.removeCallbacks(tick); stats.stop(); }
+    @Override protected void onPause() { super.onPause(); if (searchBox != null && searchBox.hasFocus()) hideKeyboard(searchBox); work.removeCallbacks(tick); work.post(() -> stats.stop()); }
 
     final Runnable tick = new Runnable() {
         public void run() {
-            new Thread(() -> { stats.update(); h.post(MainActivity.this::updateLive); }).start();
-            h.postDelayed(this, 1000);
+            stats.update();
+            h.post(MainActivity.this::updateLive);
+            work.postDelayed(this, 1000);
         }
     };
 
     final Shizuku.OnRequestPermissionResultListener shizukuResult = (code, result) -> {
-        if (code == Grant.REQ && result == PackageManager.PERMISSION_GRANTED) h.post(() -> { grantNow(); stats.startShell(); });
+        if (code == Grant.REQ && result == PackageManager.PERMISSION_GRANTED) h.post(() -> { grantNow(); work.post(() -> stats.startShell()); });
         else if (code == Grant.REQ) toast("Shizuku: not allowed");
     };
 
@@ -402,11 +392,10 @@ public class MainActivity extends Activity {
                 App a = new App();
                 a.pkg = pkg; a.ri = ri;
                 a.label = String.valueOf(ri.loadLabel(pm));
-                a.icon = small(ri.loadIcon(pm));
                 l.add(a);
             }
             Collections.sort(l, (x, y) -> x.label.compareToIgnoreCase(y.label));
-            h.post(() -> { apps.clear(); apps.addAll(l); rebuildGames(); rebuildAdd(); });
+            h.post(() -> { if (picker == null) return; apps.clear(); apps.addAll(l); picker.refilter(); });
         }).start();
     }
 
@@ -422,7 +411,20 @@ public class MainActivity extends Activity {
         } catch (Throwable t) { return d; }
     }
 
-    App find(String pkg) { for (App a : apps) if (a.pkg.equals(pkg)) return a; return null; }
+    App game(String pkg) {
+        App a = gameCache.get(pkg);
+        if (a != null) return a;
+        try {
+            PackageManager pm = getPackageManager();
+            android.content.pm.ApplicationInfo ai = pm.getApplicationInfo(pkg, 0);
+            a = new App();
+            a.pkg = pkg;
+            a.label = String.valueOf(pm.getApplicationLabel(ai));
+            a.icon = small(pm.getApplicationIcon(ai));
+            gameCache.put(pkg, a);
+            return a;
+        } catch (Exception e) { return null; }
+    }
 
     void updateStatus() {
         ProviderInfo pi = getPackageManager().resolveContentProvider(Games.AUTHORITY, 0);
@@ -495,7 +497,7 @@ public class MainActivity extends Activity {
         Set<String> before = shownGames;
         shownGames = new HashSet<>(picked);
         for (String pkg : picked) {
-            App a = find(pkg);
+            App a = game(pkg);
             LinearLayout c = card();
             LinearLayout top = new LinearLayout(this);
             top.setGravity(Gravity.CENTER_VERTICAL);
@@ -619,47 +621,147 @@ public class MainActivity extends Activity {
         }).start();
     }
 
-    // ---- other apps, to add
-    void rebuildAdd() {
-        addBox.removeAllViews();
-        Set<String> picked = Games.picked(this);
-        int shown = 0;
-        for (App a : apps) {
-            if (picked.contains(a.pkg)) continue;
-            if (!filter.isEmpty() && !a.label.toLowerCase(Locale.ROOT).contains(filter) && !a.pkg.contains(filter)) continue;
-            shown++;
-            LinearLayout r = new LinearLayout(this);
-            r.setGravity(Gravity.CENTER_VERTICAL);
-            r.setPadding(dp(8), dp(8), dp(8), dp(8));
-            ImageView ic = new ImageView(this);
-            ic.setImageDrawable(a.icon);
-            r.addView(ic, new LinearLayout.LayoutParams(dp(36), dp(36)));
-            LinearLayout nc = new LinearLayout(this);
+    // ---- other apps, to add: their own screen with a list that only builds the rows on screen
+    void rebuildAdd() { if (picker != null) picker.refilter(); }
+
+    void openPicker() {
+        if (pickerDlg != null) return;
+        android.app.Dialog d = new android.app.Dialog(this, android.R.style.Theme_DeviceDefault_NoActionBar);
+        LinearLayout col = new LinearLayout(this);
+        col.setOrientation(LinearLayout.VERTICAL);
+        col.setBackgroundColor(BG);
+        col.setPadding(dp(16), dp(18), dp(16), 0);
+        LinearLayout head = new LinearLayout(this);
+        head.setGravity(Gravity.CENTER_VERTICAL);
+        TextView t = text("ADD GAMES", 22, TEXT, true);
+        t.setLetterSpacing(0.1f);
+        head.addView(t, new LinearLayout.LayoutParams(0, -2, 1f));
+        TextView close = text("✕", 22, DIM, true);
+        close.setPadding(dp(12), dp(6), dp(6), dp(6));
+        close.setOnClickListener(v -> d.dismiss());
+        head.addView(close);
+        col.addView(head);
+        EditText search = new EditText(this);
+        search.setHint("Search installed apps");
+        search.setHintTextColor(DIM);
+        search.setTextColor(TEXT);
+        search.setSingleLine(true);
+        search.setTextSize(15 * S);
+        Hud sb = new Hud(getResources().getDisplayMetrics().density * S, LINE);
+        sb.cut = 8;
+        search.setBackground(sb);
+        search.setPadding(dp(14), dp(12), dp(14), dp(12));
+        search.setImeOptions(android.view.inputmethod.EditorInfo.IME_ACTION_SEARCH | android.view.inputmethod.EditorInfo.IME_FLAG_NO_EXTRACT_UI);
+        search.setOnEditorActionListener((v, act, ev) -> { hideKeyboard(v); return true; });
+        search.addTextChangedListener(new TextWatcher() {
+            public void beforeTextChanged(CharSequence x, int a, int b2, int c2) {}
+            public void onTextChanged(CharSequence x, int a, int b2, int c2) {}
+            public void afterTextChanged(Editable e) { filter = e.toString().toLowerCase(Locale.ROOT).trim(); rebuildAdd(); }
+        });
+        col.addView(search, gap(12));
+        android.widget.ListView lv = new android.widget.ListView(this);
+        lv.setDivider(null);
+        lv.setVerticalScrollBarEnabled(false);
+        lv.setSelector(new android.graphics.drawable.ColorDrawable(0));
+        picker = new Picker();
+        lv.setAdapter(picker);
+        LinearLayout.LayoutParams ll = new LinearLayout.LayoutParams(-1, 0, 1f);
+        ll.topMargin = dp(6);
+        col.addView(lv, ll);
+        col.setFocusableInTouchMode(true);
+        d.setContentView(col);
+        android.view.Window w = d.getWindow();
+        if (w != null) {
+            w.setStatusBarColor(BG);
+            w.setNavigationBarColor(BG);
+            w.setSoftInputMode(android.view.WindowManager.LayoutParams.SOFT_INPUT_STATE_ALWAYS_HIDDEN | android.view.WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE);
+        }
+        searchBox = search;
+        d.setOnDismissListener(x -> { pickerDlg = null; picker = null; searchBox = null; filter = ""; apps.clear(); });
+        pickerDlg = d;
+        d.show();
+        col.requestFocus();
+        loadApps();
+    }
+
+    class Picker extends android.widget.BaseAdapter {
+        final List<App> rows = new ArrayList<>();
+
+        void refilter() {
+            rows.clear();
+            Set<String> picked = Games.picked(MainActivity.this);
+            for (App a : apps) {
+                if (picked.contains(a.pkg)) continue;
+                if (!filter.isEmpty() && !a.label.toLowerCase(Locale.ROOT).contains(filter) && !a.pkg.contains(filter)) continue;
+                rows.add(a);
+            }
+            notifyDataSetChanged();
+        }
+
+        public int getCount() { return Math.max(1, rows.size()); }
+        public Object getItem(int i) { return rows.isEmpty() ? null : rows.get(i); }
+        public long getItemId(int i) { return i; }
+        @Override public int getViewTypeCount() { return 2; }
+        @Override public int getItemViewType(int i) { return rows.isEmpty() ? 1 : 0; }
+
+        public View getView(int i, View cv, android.view.ViewGroup parent) {
+            if (rows.isEmpty()) {
+                TextView e = cv instanceof TextView ? (TextView) cv : text("", 13, DIM, false);
+                e.setText(apps.isEmpty() ? "Loading apps…" : "Nothing found");
+                e.setPadding(dp(8), dp(12), 0, 0);
+                return e;
+            }
+            Row r = cv != null && cv.getTag() instanceof Row ? (Row) cv.getTag() : new Row();
+            r.bind(rows.get(i));
+            return r.view;
+        }
+    }
+
+    // one row of the list; its icon is made when the row first shows (and kept while the list is open)
+    class Row {
+        final LinearLayout view = new LinearLayout(MainActivity.this);
+        final ImageView ic = new ImageView(MainActivity.this);
+        final TextView name = text("", 15, TEXT, false), sub = text("", 11, DIM, false);
+        final TextView add = button("+ ADD", CARD2, TEXT);
+        App app;
+
+        Row() {
+            view.setGravity(Gravity.CENTER_VERTICAL);
+            view.setPadding(dp(8), dp(8), dp(8), dp(8));
+            view.addView(ic, new LinearLayout.LayoutParams(dp(36), dp(36)));
+            LinearLayout nc = new LinearLayout(MainActivity.this);
             nc.setOrientation(LinearLayout.VERTICAL);
             nc.setPadding(dp(12), 0, dp(8), 0);
-            nc.addView(text(a.label, 15, TEXT, false));
-            nc.addView(text(a.pkg, 11, DIM, false));
-            r.addView(nc, new LinearLayout.LayoutParams(0, -2, 1f));
-            TextView add = button("+ ADD", CARD2, TEXT);
+            name.setSingleLine(true);
+            sub.setSingleLine(true);
+            nc.addView(name);
+            nc.addView(sub);
+            view.addView(nc, new LinearLayout.LayoutParams(0, -2, 1f));
             add.setPadding(dp(12), dp(6), dp(12), dp(6));
-            r.addView(add);
-            final String pkg = a.pkg;
+            view.addView(add);
             View.OnClickListener go = v -> {
+                if (app == null || picker == null) return;
                 v.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP);
-                r.animate().alpha(0f).translationX(-dp(60)).setDuration(110).withEndAction(() -> {
-                    Games.set(this, pkg, true);
-                    addBox.removeView(r);
-                    rebuildGames();
-                }).start();
+                Games.set(MainActivity.this, app.pkg, true);
+                picker.rows.remove(app);
+                picker.notifyDataSetChanged();
+                rebuildGames();
             };
             add.setOnClickListener(go);
-            r.setOnClickListener(go);
-            addBox.addView(r);
+            view.setOnClickListener(go);
+            view.setTag(this);
         }
-        if (shown == 0) {
-            TextView e = text(apps.isEmpty() ? "Loading apps…" : "Nothing found", 13, DIM, false);
-            e.setPadding(dp(8), dp(8), 0, 0);
-            addBox.addView(e);
+
+        void bind(App a) {
+            app = a;
+            name.setText(a.label);
+            sub.setText(a.pkg);
+            if (a.icon != null) { ic.setImageDrawable(a.icon); return; }
+            ic.setImageDrawable(null);
+            iconLoader.execute(() -> {
+                if (a.icon == null) a.icon = small(a.ri.loadIcon(getPackageManager()));
+                h.post(() -> { if (app == a) ic.setImageDrawable(a.icon); });
+            });
         }
     }
 

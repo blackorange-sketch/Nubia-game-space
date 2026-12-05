@@ -39,6 +39,8 @@ public class OverlayService extends Service {
     WindowManager.LayoutParams lp;
     Stats stats;
     final Handler h = new Handler(Looper.getMainLooper());
+    android.os.HandlerThread workThread;
+    Handler work;
 
     static boolean allowed(Context c) { return Settings.canDrawOverlays(c); }
 
@@ -92,7 +94,10 @@ public class OverlayService extends Service {
         p.registerOnSharedPreferenceChangeListener(prefs);
         wm.addView(panel, lp);
         running = true;
-        h.post(tick);
+        workThread = new android.os.HandlerThread("gs-overlay");
+        workThread.start();
+        work = new Handler(workThread.getLooper());
+        work.post(tick);
     }
 
     // a position of its own for portrait and for landscape, always kept on the screen
@@ -141,15 +146,16 @@ public class OverlayService extends Service {
 
     final Runnable tick = new Runnable() {
         public void run() {
-            new Thread(() -> { stats.update(); h.post(() -> { if (panel != null) panel.invalidate(); }); }).start();
-            h.postDelayed(this, 1000);
+            stats.update();
+            h.post(() -> { if (panel != null) panel.invalidate(); });
+            work.postDelayed(this, 1000);
         }
     };
 
     @Override
     public void onDestroy() {
         running = false;
-        h.removeCallbacks(tick);
+        if (work != null) { work.removeCallbacks(tick); workThread.quitSafely(); }
         if (panel != null) { try { wm.removeView(panel); } catch (Exception ignored) {} panel = null; }
         if (stats != null) stats.stop();
         getSharedPreferences("overlay", MODE_PRIVATE).unregisterOnSharedPreferenceChangeListener(prefs);
@@ -162,6 +168,9 @@ public class OverlayService extends Service {
         final float density = getResources().getDisplayMetrics().density;
         float d = density;
         boolean compact;
+        LinearGradient bg;
+        float bgH;
+        final RectF rc = new RectF();
         float downX, downY; int startX, startY; boolean moved;
 
         Panel(Context c) {
@@ -190,14 +199,17 @@ public class OverlayService extends Service {
         @Override
         protected void onDraw(Canvas c) {
             float w = getWidth(), hh = getHeight(), r = 8 * d;
-            p.setShader(new LinearGradient(0, 0, 0, hh, 0xe0181b20, 0xe00c0e11, Shader.TileMode.CLAMP));
+            if (bg == null || bgH != hh) { bg = new LinearGradient(0, 0, 0, hh, 0xe0181b20, 0xe00c0e11, Shader.TileMode.CLAMP); bgH = hh; }
+            p.setShader(bg);
             p.setStyle(Paint.Style.FILL);
-            c.drawRoundRect(new RectF(0, 0, w, hh), r, r, p);
+            rc.set(0, 0, w, hh);
+            c.drawRoundRect(rc, r, r, p);
             p.setShader(null);
             p.setStyle(Paint.Style.STROKE);
             p.setStrokeWidth(1 * d);
             p.setColor(0x88e0322b);
-            c.drawRoundRect(new RectF(0.5f * d, 0.5f * d, w - 0.5f * d, hh - 0.5f * d), r, r, p);
+            rc.set(0.5f * d, 0.5f * d, w - 0.5f * d, hh - 0.5f * d);
+            c.drawRoundRect(rc, r, r, p);
             p.setStyle(Paint.Style.FILL);
             p.setColor(0xffe0322b);
             c.drawRect(0, r, 2.5f * d, hh - r, p);
@@ -228,10 +240,12 @@ public class OverlayService extends Service {
             // load bar
             float bx = 38 * d, bw = 34 * d, by = y - 7 * d;
             p.setColor(0xff2c3138);
-            c.drawRoundRect(new RectF(bx, by, bx + bw, by + 6 * d), 3 * d, 3 * d, p);
+            rc.set(bx, by, bx + bw, by + 6 * d);
+            c.drawRoundRect(rc, 3 * d, 3 * d, p);
             if (load >= 0) {
                 p.setColor(load >= 90 ? 0xffff4d3d : load >= 60 ? 0xffffc23a : 0xff7ee08f);
-                c.drawRoundRect(new RectF(bx, by, bx + bw * Math.min(100, load) / 100f, by + 6 * d), 3 * d, 3 * d, p);
+                rc.set(bx, by, bx + bw * Math.min(100, load) / 100f, by + 6 * d);
+                c.drawRoundRect(rc, 3 * d, 3 * d, p);
             }
             text(c, load >= 0 ? load + "%" : (name.equals("CPU") && stats.cpuLoadNeedsShizuku() ? "·" : "--"), 76 * d, y, 0xffeef1f4);
             text(c, clk, 104 * d, y, 0xffb8c0c8);

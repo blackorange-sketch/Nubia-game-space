@@ -25,7 +25,13 @@ android {
     }
     buildTypes {
         debug { signingConfig signingConfigs.main }
-        release { signingConfig signingConfigs.main; minifyEnabled false }
+        // R8: smaller APK, faster start; the rules keep what Shizuku reaches by reflection
+        release {
+            signingConfig signingConfigs.main
+            minifyEnabled true
+            shrinkResources true
+            proguardFiles getDefaultProguardFile('proguard-android-optimize.txt'), 'proguard-rules.pro'
+        }
     }
 }
 
