@@ -594,9 +594,28 @@ public class MainActivity extends Activity {
         showTouch.run();
         Runnable readDriver = () -> new Thread(() -> {
             String now = TouchRate.driverNow();
-            h.post(() -> tpNow.setText(now == null ? "driver: not readable" : "driver now: " + now));
+            String why = now == null ? TouchRate.whyNot() : null;
+            h.post(() -> tpNow.setText(now == null ? "driver: " + why : "driver now: " + now));
         }).start();
         readDriver.run();
+        // tap the driver line: a scan of the touch driver's controls, copied for a report
+        tpNow.setOnClickListener(v -> {
+            toast("Scanning the touch driver…");
+            new Thread(() -> {
+                String r = TouchRate.scan(this, pkg);
+                h.post(() -> {
+                    ((ClipboardManager) getSystemService(Context.CLIPBOARD_SERVICE)).setPrimaryClip(ClipData.newPlainText("touch scan", r));
+                    android.widget.ScrollView sv = new android.widget.ScrollView(this);
+                    TextView tv = text(r, 11, TEXT, false);
+                    tv.setTextIsSelectable(true);
+                    tv.setTypeface(android.graphics.Typeface.MONOSPACE);
+                    tv.setPadding(dp(16), dp(12), dp(16), dp(12));
+                    sv.addView(tv);
+                    new android.app.AlertDialog.Builder(this).setTitle("Touch scan (copied)").setView(sv)
+                            .setPositiveButton("OK", null).show();
+                });
+            }).start();
+        });
         ct.setOnClickListener(v -> {
             if (!PerfModes.canWrite(this)) { toast("Grant the permission first (the card above)"); return; }
             int t = Tweaks.next(TouchRate.RATES, TouchRate.get(this, pkg));
