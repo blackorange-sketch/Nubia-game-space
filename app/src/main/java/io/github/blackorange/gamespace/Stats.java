@@ -150,28 +150,31 @@ final class Stats {
             if (!Shizuku.pingBinder() || Shizuku.checkSelfPermission() != android.content.pm.PackageManager.PERMISSION_GRANTED) return;
             Method m = Shizuku.class.getDeclaredMethod("newProcess", String[].class, String[].class, String.class);
             m.setAccessible(true);
-            String script = "# thermal zone names once; then each second: CPU load, the game's frames, every 2 s the temperatures\n" 
+            String script = "# thermal zone names once; then twice a second: CPU load and the game's frames, every 2 s the temperatures\n" 
                     + "echo Y $(cat /sys/class/thermal/thermal_zone*/type)\n" 
-                    + "n=0; L=\n" 
+                    + "n=0; L=; P=\n" 
                     + "# frames a layer showed in the last second and its newest present time (ns)\n" 
                     + "fr() { dumpsys SurfaceFlinger --latency \"$1\" 2>/dev/null | awk 'NR>1 && $2>0 && $2<9e18 {t[k++]=$2} END {if (k<2) {print -1, 0; exit} x=t[k-1]; c=0; for (i=0;i<k;i++) if (t[i]>x-1e9) c++; printf \"%d %.0f\\n\", c, x}'; }\n" 
+                    + "# the app in front and, of its layers, the one that shows the most frames (a game's SurfaceView, not its\n" 
+                    + "# \"Background for ...\" layer; else the app's own window). The costly part: only every 5 s, or when the layer is gone\n" 
+                    + "scan() {\n" 
+                    + "  P=$(dumpsys activity activities 2>/dev/null | grep -m1 -E 'topResumedActivity|mResumedActivity' | sed -E 's/.* ([a-zA-Z0-9_.]+)\\/.*/\\1/')\n" 
+                    + "  L=; best=0\n" 
+                    + "  [ -z \"$P\" ] && return\n" 
+                    + "  dumpsys SurfaceFlinger --list 2>/dev/null | grep -F \"$P\" | grep -v -E 'Background for|ActivityRecord|InputSink|Splash|Task=' > /data/local/tmp/gs_layers 2>/dev/null\n" 
+                    + "  while IFS= read -r c; do\n" 
+                    + "    set -- $(fr \"$c\"); [ \"${1:--1}\" -gt \"$best\" ] && { best=$1; L=$c; }\n" 
+                    + "  done < /data/local/tmp/gs_layers\n" 
+                    + "}\n" 
                     + "while true; do\n" 
                     + "  echo S $(head -1 /proc/stat)\n" 
-                    + "  # every 4 s: the app in front and, of its layers, the one that shows the most frames (a game's SurfaceView,\n" 
-                    + "  # not its \"Background for ...\" layer; else the app's own window)\n" 
-                    + "  if [ $((n % 4)) -eq 0 ]; then\n" 
-                    + "    P=$(dumpsys activity activities 2>/dev/null | grep -m1 -E 'topResumedActivity|mResumedActivity' | sed -E 's/.* ([a-zA-Z0-9_.]+)\\/.*/\\1/')\n" 
-                    + "    L=; best=0\n" 
-                    + "    if [ -n \"$P\" ]; then\n" 
-                    + "      dumpsys SurfaceFlinger --list 2>/dev/null | grep -F \"$P\" | grep -v -E 'Background for|ActivityRecord|InputSink|Splash|Task=' > /data/local/tmp/gs_layers 2>/dev/null\n" 
-                    + "      while IFS= read -r c; do\n" 
-                    + "        set -- $(fr \"$c\"); [ \"${1:--1}\" -gt \"$best\" ] && { best=$1; L=$c; }\n" 
-                    + "      done < /data/local/tmp/gs_layers\n" 
-                    + "    fi\n" 
-                    + "  fi\n" 
-                    + "  if [ -n \"$L\" ]; then echo G $(fr \"$L\") \"$P\"; else echo G -1 0 \"$P\"; fi\n" 
-                    + "  if [ $((n % 2)) -eq 0 ]; then echo T $(cat /sys/class/thermal/thermal_zone*/temp 2>/dev/null); fi\n" 
-                    + "  n=$((n+1)); sleep 1\n" 
+                    + "  [ $((n % 10)) -eq 0 ] && scan\n" 
+                    + "  if [ -n \"$L\" ]; then\n" 
+                    + "    g=$(fr \"$L\"); [ \"${g%% *}\" = \"-1\" ] && { scan; [ -n \"$L\" ] && g=$(fr \"$L\"); }\n" 
+                    + "    echo G ${g:--1 0} \"$P\"\n" 
+                    + "  else echo G -1 0 \"$P\"; fi\n" 
+                    + "  [ $((n % 4)) -eq 0 ] && echo T $(cat /sys/class/thermal/thermal_zone*/temp 2>/dev/null)\n" 
+                    + "  n=$((n+1)); sleep 0.5\n" 
                     + "done\n";
             shell = (Process) m.invoke(null, new String[]{"sh", "-c", script}, null, null);
             final Process p = shell;
@@ -198,6 +201,7 @@ final class Stats {
 
     volatile String fpsApp;     // the app the frames are counted for
     private double lastPresent;
+    private int still;
 
     // "G <frames in the last second> <newest present time, ns> <package>"; no new frame since the last line: 0
     private void frames(String l) {
@@ -207,7 +211,9 @@ final class Stats {
             double x = Double.parseDouble(v[2]);
             fpsApp = v.length > 3 ? v[3] : null;
             if (c < 0) { fps = -1; return; }
-            fps = x == lastPresent ? 0 : c;
+            // no new frame for a whole second (two lines): the game is paused
+            if (x == lastPresent) { if (++still >= 2) fps = 0; }
+            else { still = 0; fps = c; }
             lastPresent = x;
         } catch (Exception e) { fps = -1; }
     }

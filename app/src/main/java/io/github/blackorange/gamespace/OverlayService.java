@@ -147,10 +147,10 @@ public class OverlayService extends Service {
     int retry;
     final Runnable tick = new Runnable() {
         public void run() {
-            if (!stats.shellRunning() && ++retry % 5 == 0) stats.startShell();   // Shizuku came up after the window
+            if (!stats.shellRunning() && ++retry % 10 == 0) stats.startShell();   // Shizuku came up after the window
             stats.update();
             h.post(() -> { if (panel != null) panel.invalidate(); });
-            work.postDelayed(this, 1000);
+            work.postDelayed(this, 500);   // twice a second, like the shell loop
         }
     };
 
