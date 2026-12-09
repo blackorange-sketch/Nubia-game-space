@@ -107,12 +107,27 @@ public class ExtrasActivity extends Activity {
             col.addView(row(t[1], t[2] + "  ·  " + t[0], on ? "REMOVE" : "ADD", on, v -> {
                 if (!can) { toast("Grant the permission first (main screen)"); return; }
                 List<String> l = tiles();
-                if (l.contains(t[0])) l.remove(t[0]); else l.add(t[0]);
-                try {
-                    Settings.Secure.putString(getContentResolver(), TILES, String.join(",", l));
-                    toast(l.contains(t[0]) ? t[1] + " added: pull down the panel" : t[1] + " removed");
-                } catch (SecurityException e) { toast("Could not change the panel"); }
-                build();
+                boolean add = !l.contains(t[0]);
+                if (add) l.add(t[0]); else l.remove(t[0]);
+                String v2 = String.join(",", l);
+                new Thread(() -> {
+                    String err = null;
+                    try { Settings.Secure.putString(getContentResolver(), TILES, v2); }
+                    catch (Exception e) { err = e.toString(); }
+                    // the shell as a second way in
+                    if (Grant.shizukuRunning() && Grant.shizukuAllowed()) Grant.sh("settings put secure " + TILES + " '" + v2 + "'");
+                    try { Thread.sleep(1500); } catch (InterruptedException ignored) {}
+                    String now = tilesRaw();
+                    String log = Grant.shizukuRunning() && Grant.shizukuAllowed()
+                            ? Grant.sh("logcat -d -t 600 2>/dev/null | grep -iE 'QSTileHost|tile spec|QSFactory|" + t[0] + "Tile|ChargeSeparation' | tail -12").trim() : "(start Shizuku for the log)";
+                    String rep = (err != null ? "Write failed: " + err + "\n\n" : "") + "Panel tiles now:\n" + now + "\n\nSystemUI log:\n" + log;
+                    runOnUiThread(() -> {
+                        build();
+                        ((android.content.ClipboardManager) getSystemService(CLIPBOARD_SERVICE)).setPrimaryClip(android.content.ClipData.newPlainText("tiles", rep));
+                        new android.app.AlertDialog.Builder(this).setTitle((add ? "Added " : "Removed ") + t[1] + " (report copied)")
+                                .setMessage(rep).setPositiveButton("OK", null).show();
+                    });
+                }).start();
             }));
         }
 
@@ -127,8 +142,16 @@ public class ExtrasActivity extends Activity {
         }
     }
 
+    String tilesRaw() {
+        try { String v = Settings.Secure.getString(getContentResolver(), TILES); if (v != null) return v; }
+        catch (Exception ignored) {}
+        if (Grant.shizukuRunning() && Grant.shizukuAllowed()) return Grant.sh("settings get secure " + TILES).trim();
+        return "";
+    }
+
     List<String> tiles() {
-        String v = Settings.Secure.getString(getContentResolver(), TILES);
+        String v = tilesRaw();
+        if ("null".equals(v)) v = null;
         List<String> l = new ArrayList<>();
         if (v != null && !v.isEmpty()) l.addAll(Arrays.asList(v.split(",")));
         return l;
