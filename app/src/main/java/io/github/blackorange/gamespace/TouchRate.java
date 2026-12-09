@@ -9,11 +9,11 @@ import java.util.Map;
 // Nubia's per-game touch sampling rate: Settings.Global "NubiaperformanceTouchSampleRate" = "pkg+960,pkg2+480,", the
 // same "pkg+value" list as NubiaperformanceMode. Game Space writes it; the ROM's performance service puts the rate on
 // the touch driver (/proc/touchscreen/tp_report_rate, with play_game) while that game is in front. Not listed: the
-// system's own rate. Seen on Red Magic ROMs; whether a given phone's ROM reads it shows in the live driver value.
+// system's own rate. The driver's nodes are closed to apps and the shell (SELinux syna_proc), so the rate is checked by
+// measuring the touch reports themselves (TouchTestActivity).
 final class TouchRate {
     static final String KEY = "NubiaperformanceTouchSampleRate";
     static final int[] RATES = {0, 240, 360, 480, 960};     // 0: the system's own choice
-    static final String TP = "/proc/touchscreen/";
 
     private TouchRate() {}
 
@@ -34,13 +34,6 @@ final class TouchRate {
         } catch (SecurityException e) { return false; }
     }
 
-    // why the driver level is not shown, for the card
-    static String whyNot() {
-        if (!Grant.shizukuRunning()) return "start Shizuku to read the driver";
-        if (!Grant.shizukuAllowed()) return "allow Game Space in Shizuku";
-        return "closed by the system: tap for a scan";
-    }
-
     // everything on this phone that looks like the touch driver's controls and Nubia's touch settings, for a report
     static String scan(Context c, String pkg) {
         StringBuilder b = new StringBuilder();
@@ -54,22 +47,8 @@ final class TouchRate {
               + "echo '## settings'; for n in global system secure; do settings list $n 2>/dev/null | grep -iE 'touch|tp_|sample|report|Nubiaperformance|game' | sed \"s/^/$n: /\"; done; "
               + "echo '## props'; getprop | grep -iE 'touch|tp\\.|_tp|tpd|report|game' | head -30; "
               + "echo '## services'; service list 2>/dev/null | grep -iE 'touch|nubia|zte|scene|perf|game' | head -30; "
-              + "echo '## log'; logcat -d -b main,system,events 2>/dev/null | grep -iE 'touch.?sample|samplerate|report_?rate|play_?game|tp_|TouchSampleRate|touchscreen' | tail -60";
+              + "echo '## log'; logcat -d -b main,system,events 2>/dev/null | grep -iE 'touch.?sample|samplerate|report_?rate|play_?game|TouchSampleRate|touchscreen|tp_report' | grep -v 'avc: denied' | tail -60";
         return b.append(Grant.sh(script)).toString();
     }
 
-    // what the touch driver runs at now: "level N" (+ " game" when its game mode is on); null when not readable
-    static String driverNow() {
-        long lvl = Stats.readLong(TP + "tp_report_rate");
-        if (lvl < 0) {
-            // the node may be closed to apps: the shell can usually read it
-            String out = Grant.sh("cat " + TP + "tp_report_rate " + TP + "play_game 2>/dev/null");
-            String[] p = out.trim().split("\\s+");
-            try {
-                lvl = Long.parseLong(p[0]);
-                return "level " + lvl + (p.length > 1 && "1".equals(p[1]) ? " · game" : "");
-            } catch (Exception e) { return null; }
-        }
-        return "level " + lvl + (Stats.readLong(TP + "play_game") == 1 ? " · game" : "");
-    }
 }

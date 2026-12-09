@@ -28,6 +28,12 @@
             </intent-filter>
         </activity>
 
+        <!-- measures the touch report rate (the driver's own nodes are closed to apps) -->
+        <activity
+            android:name=".TouchTestActivity"
+            android:exported="false"
+            android:screenOrientation="portrait" />
+
         <!-- The address Nubia's own Game Space app ("cn.nubia.gamelauncher") answers at; global ROMs ship without that
              app, so the system's game detection finds no list at all. This provider gives it the games picked here. -->
         <provider

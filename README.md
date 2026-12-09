@@ -47,11 +47,13 @@ adb shell pm grant io.github.blackorange.gamespace android.permission.WRITE_SECU
 
 ## Touch sampling rate
 
-Each game also gets **TOUCH AUTO / 240 / 480 / 960 Hz**: Nubia's per-game touch rate (`Settings.Global`
-`NubiaperformanceTouchSampleRate`, `pkg+960`), the same kind of list as the performance mode, which the ROM puts on the
-touch driver (`/proc/touchscreen/tp_report_rate`, `play_game`) while that game is in front. The key comes from Red Magic
-ROMs; whether the Z50S Pro's ROM reads it shows in the driver level the app and the overlay display (**TCH** line):
-it should change while the game runs. Same permission as the modes.
+Each game also gets **TOUCH AUTO / 240 / 360 / 480 / 960 Hz**: Nubia's per-game touch rate (`Settings.Global`
+`NubiaperformanceTouchSampleRate`, `pkg+960`), the same kind of list as the performance mode; the Z50S Pro's ROM keeps
+it too (with `NubiaperformanceTouchSen`, `…TouchFollow`, `…TouchMicroSensitive`). The ROM puts the rate on the touch
+driver (`/proc/touchscreen/tp_report_rate`, `play_game`) while that game is in front. Those nodes are closed to apps
+and the shell (SELinux `syna_proc`), so **TEST TOUCH** measures the rate instead: while it runs, Game Space counts as a
+game with the rate you pick there, and the pad shows how many touch reports a second arrive. Long press on it: a scan of
+the touch setup, copied for a report.
 
 ## What else turns on for a listed game
 

@@ -58,7 +58,14 @@ final class Games {
     static List<String> components(Context c) {
         List<String> l = new ArrayList<>();
         for (String pkg : picked(c)) if (installed(c, pkg)) l.add(component(c, pkg));
+        // the touch test: this app counts as a game while it runs, so the ROM puts its touch rate on the driver
+        if (prefs(c).getBoolean("self_test", false)) l.add(component(c, c.getPackageName()));
         return l;
+    }
+
+    static void selfTest(Context c, boolean on) {
+        prefs(c).edit().putBoolean("self_test", on).commit();
+        notifySystem(c);
     }
 
     // the system's services watch the list's address: a change makes them read it again

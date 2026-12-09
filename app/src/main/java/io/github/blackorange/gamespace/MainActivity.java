@@ -580,9 +580,12 @@ public class MainActivity extends Activity {
         row2.setGravity(Gravity.CENTER_VERTICAL);
         TextView ct = chip();
         row2.addView(ct, new LinearLayout.LayoutParams(0, -2, 1f));
-        TextView tpNow = text("", 11, DIM, false);
-        tpNow.setPadding(dp(10), 0, 0, 0);
-        row2.addView(tpNow, new LinearLayout.LayoutParams(0, -2, 1f));
+        TextView test = chip();
+        test.setText("TEST TOUCH");
+        test.setTextColor(DIM);
+        LinearLayout.LayoutParams tl = new LinearLayout.LayoutParams(0, -2, 1f);
+        tl.leftMargin = dp(6);
+        row2.addView(test, tl);
         LinearLayout.LayoutParams r2 = new LinearLayout.LayoutParams(-1, -2);
         r2.topMargin = dp(6);
         col.addView(row2, r2);
@@ -592,15 +595,10 @@ public class MainActivity extends Activity {
             ct.setTextColor(t == 0 ? DIM : TEXT);
         };
         showTouch.run();
-        Runnable readDriver = () -> new Thread(() -> {
-            String now = TouchRate.driverNow();
-            String why = now == null ? TouchRate.whyNot() : null;
-            h.post(() -> tpNow.setText(now == null ? "driver: " + why : "driver now: " + now));
-        }).start();
-        readDriver.run();
-        // tap the driver line: a scan of the touch driver's controls, copied for a report
-        tpNow.setOnClickListener(v -> {
-            toast("Scanning the touch driver…");
+        // measures the rate the screen reports touches at; long press: a scan of the touch setup, copied
+        test.setOnClickListener(v -> startActivity(new Intent(this, TouchTestActivity.class)));
+        test.setOnLongClickListener(v -> {
+            toast("Scanning the touch setup…");
             new Thread(() -> {
                 String r = TouchRate.scan(this, pkg);
                 h.post(() -> {
@@ -615,6 +613,7 @@ public class MainActivity extends Activity {
                             .setPositiveButton("OK", null).show();
                 });
             }).start();
+            return true;
         });
         ct.setOnClickListener(v -> {
             if (!PerfModes.canWrite(this)) { toast("Grant the permission first (the card above)"); return; }
@@ -622,7 +621,6 @@ public class MainActivity extends Activity {
             if (!TouchRate.set(this, pkg, t)) { toast("Could not change the setting"); return; }
             v.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP);
             showTouch.run();
-            readDriver.run();
         });
         Runnable show = () -> {
             int f = Tweaks.fps(this, pkg), r = Tweaks.res(this, pkg), z = Tweaks.hz(this, pkg);
@@ -830,7 +828,6 @@ public class MainActivity extends Activity {
             cpuCap.setText(String.format(Locale.ROOT, "CPU limit %.2f of %.2f GHz", s.cpuCapMhz / 1000f, s.cpuTopMhz / 1000f));
             cpuCap.setTextColor(s.cpuTopMhz > 0 && s.cpuCapMhz < s.cpuTopMhz * 0.9 ? YELLOW : DIM);
         } else cpuCap.setText("CPU limit: not readable");
-        if (s.tpLevel >= 0) cpuCap.append("  ·  touch level " + s.tpLevel + (s.tpGame == 1 ? " (game)" : ""));
         tGpu.set(s.gpuBusy >= 0 ? s.gpuBusy + "%" : "--", (s.gpuMhz > 0 ? s.gpuMhz + " MHz" : "--") + deg(s.gpuC), s.gpuBusy / 100f, s.gpuC);
         String cpuClk = s.cpuMhz > 0 ? String.format(Locale.ROOT, "%.2f GHz", s.cpuMhz / 1000f) : "--";
         if (s.cpuLoad >= 0) tCpu.set(s.cpuLoad + "%", cpuClk + deg(s.cpuC), s.cpuLoad / 100f, s.cpuC);
