@@ -12,7 +12,7 @@ import java.util.Map;
 // system's own rate. Seen on Red Magic ROMs; whether a given phone's ROM reads it shows in the live driver value.
 final class TouchRate {
     static final String KEY = "NubiaperformanceTouchSampleRate";
-    static final int[] RATES = {0, 240, 480, 960};     // 0: the system's own choice
+    static final int[] RATES = {0, 240, 360, 480, 960};     // 0: the system's own choice
     static final String TP = "/proc/touchscreen/";
 
     private TouchRate() {}
@@ -38,7 +38,7 @@ final class TouchRate {
     static String whyNot() {
         if (!Grant.shizukuRunning()) return "start Shizuku to read the driver";
         if (!Grant.shizukuAllowed()) return "allow Game Space in Shizuku";
-        return "no /proc/touchscreen: tap for a scan";
+        return "closed by the system: tap for a scan";
     }
 
     // everything on this phone that looks like the touch driver's controls and Nubia's touch settings, for a report
@@ -49,17 +49,12 @@ final class TouchRate {
         b.append("game ").append(pkg).append('\n');
         if (!Grant.shizukuRunning() || !Grant.shizukuAllowed()) return b.append("(Shizuku off: no shell scan)").toString();
         String script =
-                "echo '## proc/sys touch nodes'; "
-              + "for d in /proc/touchscreen /proc/touchpanel /proc/tp /proc/nubia_tp /sys/class/touchscreen /sys/class/touch /sys/touchscreen "
-              + "/sys/kernel/touchscreen /sys/devices/virtual/touch /sys/devices/virtual/touchscreen /sys/class/sec/tsp; do "
-              + "[ -e $d ] && { echo \"$d:\"; ls -la $d 2>&1 | head -40; }; done; "
-              + "echo '## search'; ls -d /proc/*touch* /proc/*tp* /sys/class/*touch* /sys/devices/platform/*touch* /sys/devices/platform/*ts* "
-              + "/sys/bus/i2c/devices/*/*rate* /sys/bus/spi/devices/*/*rate* 2>/dev/null | head -30; "
-              + "find /sys/devices -maxdepth 6 \\( -iname '*report_rate*' -o -iname '*sample_rate*' -o -iname '*play_game*' -o -iname '*game_mode*' \\) 2>/dev/null | grep -iv 'sound\\|audio\\|iio' | head -30; "
-              + "echo '## settings'; for n in global system secure; do settings list $n 2>/dev/null | grep -i 'touch\\|tp_\\|sample\\|report_rate\\|Nubiaperformance' | sed \"s/^/$n: /\"; done; "
-              + "echo '## props'; getprop | grep -i 'touch\\|tp\\.\\|_tp\\|tpd\\|report' | head -30; "
-              + "echo '## input'; getevent -pl 2>/dev/null | grep -i 'name' | head -10; "
-              + "echo '## services'; service list 2>/dev/null | grep -i 'touch\\|nubia\\|zte\\|scene\\|perf' | head -30";
+                "echo '## nodes'; ls -d /proc/touchscreen /sys/devices/platform/goodix_ts.0 /sys/devices/platform/zte_touch 2>/dev/null; "
+              + "ls /sys/devices/platform/zte_touch /sys/devices/platform/goodix_ts.0 2>&1 | head -60; "
+              + "echo '## settings'; for n in global system secure; do settings list $n 2>/dev/null | grep -iE 'touch|tp_|sample|report|Nubiaperformance|game' | sed \"s/^/$n: /\"; done; "
+              + "echo '## props'; getprop | grep -iE 'touch|tp\\.|_tp|tpd|report|game' | head -30; "
+              + "echo '## services'; service list 2>/dev/null | grep -iE 'touch|nubia|zte|scene|perf|game' | head -30; "
+              + "echo '## log'; logcat -d -b main,system,events 2>/dev/null | grep -iE 'touch.?sample|samplerate|report_?rate|play_?game|tp_|TouchSampleRate|touchscreen' | tail -60";
         return b.append(Grant.sh(script)).toString();
     }
 
