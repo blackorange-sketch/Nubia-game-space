@@ -590,23 +590,23 @@ public class MainActivity extends Activity {
         row2.addView(test, tl);
         // the game mode's other touch params: sensitivity, follow-hand speed, edge protection (Nubia's own per-game keys)
         LinearLayout row3 = new LinearLayout(this);
-        TextView cs = chip(), cf = chip(), ce = chip();
-        row3.addView(cs, new LinearLayout.LayoutParams(0, -2, 1f));
+        TextView tSen = chip(), tFol = chip(), tEdge = chip();
+        row3.addView(tSen, new LinearLayout.LayoutParams(0, -2, 1f));
         LinearLayout.LayoutParams l3 = new LinearLayout.LayoutParams(0, -2, 1f);
         l3.leftMargin = dp(6);
-        row3.addView(cf, l3);
+        row3.addView(tFol, l3);
         LinearLayout.LayoutParams l4 = new LinearLayout.LayoutParams(0, -2, 1f);
         l4.leftMargin = dp(6);
-        row3.addView(ce, l4);
+        row3.addView(tEdge, l4);
         Runnable showParams = () -> {
             String sv = TouchRate.getStr(this, TouchRate.SEN, pkg), fv = TouchRate.getStr(this, TouchRate.FOLLOW, pkg);
             int e = TouchRate.edge(this, pkg);
-            cs.setText("SENS  " + (sv == null ? "AUTO" : signed(TouchRate.level(this, TouchRate.SEN, pkg))));
-            cs.setTextColor(sv == null ? DIM : TEXT);
-            cf.setText("FOLLOW  " + (fv == null ? "AUTO" : signed(TouchRate.level(this, TouchRate.FOLLOW, pkg))));
-            cf.setTextColor(fv == null ? DIM : TEXT);
-            ce.setText("EDGE  " + TouchRate.EDGE_NAMES[e]);
-            ce.setTextColor(e == 0 ? DIM : TEXT);
+            tSen.setText("SENS  " + (sv == null ? "AUTO" : signed(TouchRate.level(this, TouchRate.SEN, pkg))));
+            tSen.setTextColor(sv == null ? DIM : TEXT);
+            tFol.setText("FOLLOW  " + (fv == null ? "AUTO" : signed(TouchRate.level(this, TouchRate.FOLLOW, pkg))));
+            tFol.setTextColor(fv == null ? DIM : TEXT);
+            tEdge.setText("EDGE  " + TouchRate.EDGE_NAMES[e]);
+            tEdge.setTextColor(e == 0 ? DIM : TEXT);
         };
         showParams.run();
         // AUTO -> -2 -> -1 -> 0 -> +1 -> +2 -> AUTO
@@ -620,9 +620,9 @@ public class MainActivity extends Activity {
             if (err != null) toast(err);
             showParams.run();
         };
-        cs.setOnClickListener(v -> step.accept(v, TouchRate.SEN));
-        cf.setOnClickListener(v -> step.accept(v, TouchRate.FOLLOW));
-        ce.setOnClickListener(v -> {
+        tSen.setOnClickListener(v -> step.accept(v, TouchRate.SEN));
+        tFol.setOnClickListener(v -> step.accept(v, TouchRate.FOLLOW));
+        tEdge.setOnClickListener(v -> {
             if (!PerfModes.canWrite(this)) { toast("Grant the permission first (the card above)"); return; }
             int e = (TouchRate.edge(this, pkg) + 1) % TouchRate.EDGES.length;
             if (!TouchRate.setStr(this, TouchRate.EDGE, pkg, TouchRate.EDGES[e])) { toast("Could not change the setting"); return; }
