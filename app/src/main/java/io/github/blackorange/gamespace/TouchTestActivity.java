@@ -57,7 +57,7 @@ public class TouchTestActivity extends Activity {
         rateBtn.setBackgroundColor(0xff1a1d22);
         rateBtn.setOnClickListener(v -> {
             if (!PerfModes.canWrite(this)) { hint.setText("Grant the permission first (main screen)"); return; }
-            rate = Tweaks.next(TouchRate.RATES, rate);
+            rate = rate > 0 ? 0 : 960;
             TouchRate.set(this, getPackageName(), rate);
             showRate();
             hint.setText("Saved. Now press Home and open Game Space again (the ROM sets the rate when a game comes to the front), then move a finger on the pad.");
@@ -103,7 +103,7 @@ public class TouchTestActivity extends Activity {
         hint.setText("Pick a rate, press Home, open Game Space again, then keep a finger moving on the pad: it shows how many reports a second arrive. Compare AUTO with the others.");
     }
 
-    void showRate() { rateBtn.setText("RATE  " + (rate == 0 ? "AUTO" : rate + " Hz") + "  ▸"); }
+    void showRate() { rateBtn.setText("RATE  " + (rate == 0 ? "AUTO" : "MAX") + "  ▸"); }
 
     @Override
     protected void onDestroy() {

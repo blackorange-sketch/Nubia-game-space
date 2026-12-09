@@ -50,12 +50,14 @@ adb shell pm grant io.github.blackorange.gamespace android.permission.WRITE_SECU
 
 ## Touch sampling rate
 
-Each game also gets **TOUCH AUTO / 240 / 360 / 480 / 960 Hz**: Nubia's per-game touch rate (`Settings.Global`
+Each game also gets **TOUCH AUTO / MAX** (MAX writes `960`; on the Z50S Pro the panel then reports ~700 Hz in games instead of ~240, and 480 measured the same): Nubia's per-game touch rate (`Settings.Global`
 `NubiaperformanceTouchSampleRate`, `pkg+960`), the same kind of list as the performance mode; the Z50S Pro's ROM keeps
 it too (with `NubiaperformanceTouchSen`, `…TouchFollow`, `…TouchMicroSensitive`). The ROM puts the rate on the touch
 driver (`/proc/touchscreen/tp_report_rate`, `play_game`) while that game is in front. Those nodes are closed to apps
 and the shell (SELinux `syna_proc`), so **TEST TOUCH** measures the rate instead: while it runs, Game Space counts as a
-game with the rate you pick there, and the pad shows how many touch reports a second arrive. **MEASURE IN A GAME** reads the panel's own kernel events (`getevent`, through Shizuku) for 20 s while you play, so it shows the real report rate inside any game. Long press on it: a scan of
+game with the rate you pick there (the pad itself stays near 240 Hz: Android hands apps events at most that often), and the pad shows how many touch reports a second arrive. What raises the rate is Nubia's **game scene**: while a game with TOUCH MAX is in front, Game Space sets
+`Settings.Global nubia_game_scene = 1` (Nubia's own Game Space does this; the global ROM has nobody to), and the ROM's
+`GameModeController` → `LcdTouchController` puts the game's touch params on the driver. **MEASURE IN A GAME** reads the panel's own kernel events (`getevent`, through Shizuku) for 20 s while you play, so it shows the real report rate inside any game. Long press on it: a scan of
 the touch setup, copied for a report.
 
 ## What else turns on for a listed game

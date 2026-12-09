@@ -13,7 +13,9 @@ import java.util.Map;
 // measuring the touch reports themselves (TouchTestActivity).
 final class TouchRate {
     static final String KEY = "NubiaperformanceTouchSampleRate";
-    static final int[] RATES = {0, 240, 360, 480, 960};     // 0: the system's own choice
+    // 0: the system's own choice. Measured on the Z50S Pro (getevent in a game): 480 and 960 both give ~700 Hz in the
+    // game scene (238 Hz without), so one step is enough
+    static final int[] RATES = {0, 960};
 
     private TouchRate() {}
 
