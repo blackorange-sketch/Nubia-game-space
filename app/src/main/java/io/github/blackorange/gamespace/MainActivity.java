@@ -207,6 +207,15 @@ public class MainActivity extends Activity {
         gc.addView(row);
         LinearLayout tiles = new LinearLayout(this);
         tGpu = new Tile(this, "GPU"); tCpu = new Tile(this, "CPU"); tRam = new Tile(this, "RAM"); tBat = new Tile(this, "BAT");
+        // tap the battery tile: the bypass charging test
+        tBat.setOnClickListener(v -> {
+            toast("Bypass test: 20 s, keep the charger plugged in");
+            new Thread(() -> {
+                String r = Bypass.test(this);
+                h.post(() -> new android.app.AlertDialog.Builder(this).setTitle("Bypass charging").setMessage(r)
+                        .setPositiveButton("OK", null).show());
+            }).start();
+        });
         Tile[] ts = {tGpu, tCpu, tRam, tBat};
         for (int i = 0; i < ts.length; i++) {
             LinearLayout.LayoutParams tl = new LinearLayout.LayoutParams(0, dp(74), 1f);
