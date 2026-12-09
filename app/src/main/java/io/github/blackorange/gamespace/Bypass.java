@@ -31,6 +31,19 @@ final class Bypass {
         return ok;
     }
 
+    // charging back on for sure: the ROM writes the driver only when the switch changes, so 1 then 0 makes it write
+    // battery_charging_enabled = 1 even if the switch already reads 0
+    static boolean restore(Context c) {
+        try {
+            ContentResolver cr = c.getContentResolver();
+            Settings.Global.putInt(cr, KEY, 1);
+            try { Thread.sleep(700); } catch (InterruptedException ignored) {}
+            Settings.Global.putInt(cr, KEY, 0);
+            clearNote(c);
+            return true;
+        } catch (SecurityException e) { return false; }
+    }
+
     static final String CH = "bypass";
     static final int NOTE = 71;
 

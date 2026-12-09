@@ -1033,6 +1033,13 @@ public class MainActivity extends Activity {
             cpuCap.setText(String.format(Locale.ROOT, "CPU limit %.2f of %.2f GHz", s.cpuCapMhz / 1000f, s.cpuTopMhz / 1000f));
             cpuCap.setTextColor(s.cpuTopMhz > 0 && s.cpuCapMhz < s.cpuTopMhz * 0.9 ? YELLOW : DIM);
         } else cpuCap.setText("CPU limit: not readable");
+        // bypass charging left on is the one setting that can stop the phone charging: say so where it is seen
+        try {
+            if (Bypass.on(this)) {
+                cpuCap.setText("⚠ Bypass charging is ON: the battery is not charging. Tap BAT tile → or EXTRAS → RESTORE");
+                cpuCap.setTextColor(RED);
+            }
+        } catch (Exception ignored) {}
         tGpu.set(s.gpuBusy >= 0 ? s.gpuBusy + "%" : "--", (s.gpuMhz > 0 ? s.gpuMhz + " MHz" : "--") + deg(s.gpuC), s.gpuBusy / 100f, s.gpuC);
         String cpuClk = s.cpuMhz > 0 ? String.format(Locale.ROOT, "%.2f GHz", s.cpuMhz / 1000f) : "--";
         if (s.cpuLoad >= 0) tCpu.set(s.cpuLoad + "%", cpuClk + deg(s.cpuC), s.cpuLoad / 100f, s.cpuC);

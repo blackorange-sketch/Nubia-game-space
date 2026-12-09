@@ -101,6 +101,18 @@ public class ExtrasActivity extends Activity {
         intro.setPadding(0, dp(6), 0, dp(14));
         col.addView(intro);
 
+        boolean byOn = Bypass.on(this);
+        col.addView(row("Restore normal charging", byOn ? "Bypass charging is ON now: the battery does not charge" : "If the phone stops charging: turns charging back on in the driver",
+                "RESTORE", false, v -> {
+            if (!PerfModes.canWrite(this)) { toast("Grant the permission first (main screen)"); return; }
+            for (String g : Games.picked(this)) Bypass.setForGame(this, g, false);
+            new Thread(() -> {
+                boolean ok = Bypass.restore(this);
+                runOnUiThread(() -> { toast(ok ? "Charging restored: unplug and plug the cable in again" : "Could not change it"); build(); });
+            }).start();
+        }));
+        TextView sp = text("", 4, DIM, false);
+        col.addView(sp);
         col.addView(text("QUICK SETTINGS TILES", 13, RED, true));
         boolean can = PerfModes.canWrite(this);
         List<String> tiles = tiles();
