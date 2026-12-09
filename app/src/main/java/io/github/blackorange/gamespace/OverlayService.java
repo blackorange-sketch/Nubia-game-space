@@ -146,8 +146,10 @@ public class OverlayService extends Service {
 
     final Runnable tick = new Runnable() {
         public void run() {
+            boolean was = panel != null && panel.touchLine();
             stats.update();
-            h.post(() -> { if (panel != null) panel.invalidate(); });
+            boolean now = panel != null && panel.touchLine();
+            h.post(() -> { if (panel != null) { if (was != now) { panel.requestLayout(); relayout(); } panel.invalidate(); } });
             work.postDelayed(this, 1000);
         }
     };
@@ -186,7 +188,8 @@ public class OverlayService extends Service {
         }
 
         int pw() { return (int) ((compact ? 230 : 214) * d); }
-        int ph() { return (int) ((compact ? 26 : 70) * d); }
+        int ph() { return (int) ((compact ? 26 : touchLine() ? 84 : 70) * d); }
+        boolean touchLine() { return stats != null && stats.tpLevel >= 0; }
 
         @Override
         protected void onMeasure(int w, int h) {
@@ -228,6 +231,11 @@ public class OverlayService extends Service {
             text(c, ram(s), 38 * d, y, 0xffeef1f4);
             String pw = s.watts > 0 ? String.format(Locale.ROOT, "%s%.1fW ", s.charging ? "+" : "", s.watts) : "";
             text(c, "BAT " + pw + deg(s.batC), 116 * d, y, s.batC > 0 ? heat(s.batC + 15) : 0xff8d96a0);
+            if (touchLine()) {
+                y = 76 * d;
+                text(c, "TCH", 9 * d, y, 0xffe0322b);
+                text(c, "level " + s.tpLevel + (s.tpGame == 1 ? "  · game mode" : ""), 38 * d, y, s.tpGame == 1 ? 0xff7ee08f : 0xffeef1f4);
+            }
         }
 
         String mhz(int m) { return m > 0 ? (m >= 1000 ? String.format(Locale.ROOT, "%.2f GHz", m / 1000f) : m + " MHz") : "--"; }

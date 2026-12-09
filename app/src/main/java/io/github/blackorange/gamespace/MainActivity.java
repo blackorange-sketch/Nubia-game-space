@@ -516,7 +516,7 @@ public class MainActivity extends Activity {
                 v.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP);
                 c.animate().alpha(0f).translationX(dp(60)).setDuration(110).withEndAction(() -> {
                     Games.set(this, pkg, false);
-                    if (PerfModes.canWrite(this)) PerfModes.set(this, pkg, 0);
+                    if (PerfModes.canWrite(this)) { PerfModes.set(this, pkg, 0); TouchRate.set(this, pkg, 0); }
                     rebuildGames(); rebuildAdd();
                 }).start();
             });
@@ -575,6 +575,36 @@ public class MainActivity extends Activity {
             row.addView(cs[i], l);
         }
         col.addView(row);
+        // touch sampling rate: Nubia's own per-game setting, put on the touch driver by the ROM while the game runs
+        LinearLayout row2 = new LinearLayout(this);
+        row2.setGravity(Gravity.CENTER_VERTICAL);
+        TextView ct = chip();
+        row2.addView(ct, new LinearLayout.LayoutParams(0, -2, 1f));
+        TextView tpNow = text("", 11, DIM, false);
+        tpNow.setPadding(dp(10), 0, 0, 0);
+        row2.addView(tpNow, new LinearLayout.LayoutParams(0, -2, 1f));
+        LinearLayout.LayoutParams r2 = new LinearLayout.LayoutParams(-1, -2);
+        r2.topMargin = dp(6);
+        col.addView(row2, r2);
+        Runnable showTouch = () -> {
+            int t = TouchRate.get(this, pkg);
+            ct.setText("TOUCH  " + (t == 0 ? "AUTO" : t + "Hz"));
+            ct.setTextColor(t == 0 ? DIM : TEXT);
+        };
+        showTouch.run();
+        Runnable readDriver = () -> new Thread(() -> {
+            String now = TouchRate.driverNow();
+            h.post(() -> tpNow.setText(now == null ? "driver: not readable" : "driver now: " + now));
+        }).start();
+        readDriver.run();
+        ct.setOnClickListener(v -> {
+            if (!PerfModes.canWrite(this)) { toast("Grant the permission first (the card above)"); return; }
+            int t = Tweaks.next(TouchRate.RATES, TouchRate.get(this, pkg));
+            if (!TouchRate.set(this, pkg, t)) { toast("Could not change the setting"); return; }
+            v.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP);
+            showTouch.run();
+            readDriver.run();
+        });
         Runnable show = () -> {
             int f = Tweaks.fps(this, pkg), r = Tweaks.res(this, pkg), z = Tweaks.hz(this, pkg);
             cf.setText("FPS  " + (f == 0 ? "OFF" : f));
@@ -781,6 +811,7 @@ public class MainActivity extends Activity {
             cpuCap.setText(String.format(Locale.ROOT, "CPU limit %.2f of %.2f GHz", s.cpuCapMhz / 1000f, s.cpuTopMhz / 1000f));
             cpuCap.setTextColor(s.cpuTopMhz > 0 && s.cpuCapMhz < s.cpuTopMhz * 0.9 ? YELLOW : DIM);
         } else cpuCap.setText("CPU limit: not readable");
+        if (s.tpLevel >= 0) cpuCap.append("  ·  touch level " + s.tpLevel + (s.tpGame == 1 ? " (game)" : ""));
         tGpu.set(s.gpuBusy >= 0 ? s.gpuBusy + "%" : "--", (s.gpuMhz > 0 ? s.gpuMhz + " MHz" : "--") + deg(s.gpuC), s.gpuBusy / 100f, s.gpuC);
         String cpuClk = s.cpuMhz > 0 ? String.format(Locale.ROOT, "%.2f GHz", s.cpuMhz / 1000f) : "--";
         if (s.cpuLoad >= 0) tCpu.set(s.cpuLoad + "%", cpuClk + deg(s.cpuC), s.cpuLoad / 100f, s.cpuC);

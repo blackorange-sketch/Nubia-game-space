@@ -30,6 +30,8 @@ final class Stats {
     boolean charging;
     int batPct = -1;
     long ramUsed = -1, ramTotal = -1;
+    // the touch driver: its report-rate level and whether its game mode is on (Nubia's /proc/touchscreen)
+    volatile int tpLevel = -1, tpGame = -1;
 
     private final Context ctx;
     private final List<Long> gpuTable = new ArrayList<>();
@@ -58,6 +60,9 @@ final class Stats {
     }
 
     void update() {
+        // touch: straight from the driver when apps may read it, else the shell loop fills these in
+        long tl = readLong(TouchRate.TP + "tp_report_rate");
+        if (tl >= 0) { tpLevel = (int) tl; tpGame = (int) readLong(TouchRate.TP + "play_game"); }
         // GPU
         gpuBusy = (int) readLong(KGSL + "gpu_busy_percentage");
         long cur = readLong(KGSL + "devfreq/cur_freq");
@@ -149,7 +154,8 @@ final class Stats {
             Method m = Shizuku.class.getDeclaredMethod("newProcess", String[].class, String[].class, String.class);
             m.setAccessible(true);
             String script = "echo Y $(cat /sys/class/thermal/thermal_zone*/type); n=0; while true; do echo S $(head -1 /proc/stat); "
-                    + "if [ $((n % 2)) -eq 0 ]; then echo T $(cat /sys/class/thermal/thermal_zone*/temp 2>/dev/null); fi; n=$((n+1)); sleep 1; done";
+                    + "if [ $((n % 2)) -eq 0 ]; then echo T $(cat /sys/class/thermal/thermal_zone*/temp 2>/dev/null); fi; "
+                    + "echo P $(cat /proc/touchscreen/tp_report_rate 2>/dev/null) $(cat /proc/touchscreen/play_game 2>/dev/null); n=$((n+1)); sleep 1; done";
             shell = (Process) m.invoke(null, new String[]{"sh", "-c", script}, null, null);
             final Process p = shell;
             Thread t = new Thread(() -> {
@@ -157,6 +163,10 @@ final class Stats {
                     String l;
                     while ((l = r.readLine()) != null) {
                         if (l.startsWith("S ")) shellLoad = loadFrom(l.substring(2));
+                        else if (l.startsWith("P ")) {
+                            String[] v = l.substring(2).trim().split("\\s+");
+                            try { tpLevel = Integer.parseInt(v[0]); tpGame = v.length > 1 ? Integer.parseInt(v[1]) : -1; } catch (NumberFormatException e) { /* node not there */ }
+                        }
                         else if (l.startsWith("Y ")) zoneTypes = l.substring(2).trim().split("\\s+");
                         else if (l.startsWith("T ")) {
                             String[] v = l.substring(2).trim().split("\\s+");

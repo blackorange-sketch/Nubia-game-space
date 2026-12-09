@@ -45,6 +45,14 @@ can grant: the app does it itself through [Shizuku](https://shizuku.rikka.app/),
 adb shell pm grant io.github.blackorange.gamespace android.permission.WRITE_SECURE_SETTINGS
 ```
 
+## Touch sampling rate
+
+Each game also gets **TOUCH AUTO / 240 / 480 / 960 Hz**: Nubia's per-game touch rate (`Settings.Global`
+`NubiaperformanceTouchSampleRate`, `pkg+960`), the same kind of list as the performance mode, which the ROM puts on the
+touch driver (`/proc/touchscreen/tp_report_rate`, `play_game`) while that game is in front. The key comes from Red Magic
+ROMs; whether the Z50S Pro's ROM reads it shows in the driver level the app and the overlay display (**TCH** line):
+it should change while the game runs. Same permission as the modes.
+
 ## What else turns on for a listed game
 
 Nubia's game features: protection against accidental navigation gestures, notifications shown as bubbles, calls held
