@@ -489,6 +489,23 @@ public class MainActivity extends Activity {
     void openPackage(String p) { try { startActivity(getPackageManager().getLaunchIntentForPackage(p)); } catch (Exception ignored) {} }
 
     // ---- your games: a card each with the mode switch
+    // the games whose settings are unfolded (kept across rebuilds)
+    final Set<String> expanded = new HashSet<>();
+
+    // what is set for the game, for the folded card: "MAX · FPS 60 · 120 Hz · TOUCH MAX"
+    String summary(String pkg) {
+        java.util.List<String> l = new java.util.ArrayList<>();
+        int m = PerfModes.get(this, pkg);
+        l.add(m == 1 ? "ECO" : m == 3 ? "MAX" : "BALANCE");
+        int f = Tweaks.fps(this, pkg), r = Tweaks.res(this, pkg), z = Tweaks.hz(this, pkg);
+        if (f > 0) l.add("FPS " + f);
+        if (r != 100) l.add("RES " + r + "%");
+        if (z > 0) l.add(z + " Hz");
+        if (TouchRate.get(this, pkg) > 0) l.add("TOUCH MAX");
+        else if (TouchRate.active(this, pkg)) l.add("TOUCH");
+        return String.join("  ·  ", l);
+    }
+
     void rebuildGames() {
         gamesBox.removeAllViews();
         Set<String> picked = Games.picked(this);
@@ -515,18 +532,12 @@ public class MainActivity extends Activity {
             nc.setOrientation(LinearLayout.VERTICAL);
             nc.setPadding(dp(12), 0, dp(8), 0);
             nc.addView(text(a != null ? a.label : pkg, 17, TEXT, true));
-            nc.addView(text(Games.installed(this, pkg) ? pkg : pkg + "  (not installed)", 11, DIM, false));
+            // folded: one line with what is set for the game; tap the name for the settings
+            TextView sum = text("", 11, DIM, false);
+            nc.addView(sum);
             top.addView(nc, new LinearLayout.LayoutParams(0, -2, 1f));
-            TextView rm = text("✕", 18, DIM, true);
-            rm.setPadding(dp(10), dp(4), dp(4), dp(4));
-            rm.setOnClickListener(v -> {
-                v.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP);
-                c.animate().alpha(0f).translationX(dp(60)).setDuration(110).withEndAction(() -> {
-                    Games.set(this, pkg, false);
-                    if (PerfModes.canWrite(this)) { PerfModes.set(this, pkg, 0); TouchRate.clear(this, pkg); }
-                    rebuildGames(); rebuildAdd();
-                }).start();
-            });
+            Runnable summary = () -> sum.setText(Games.installed(this, pkg) ? summary(pkg) : "not installed");
+            summary.run();
             if (Games.installed(this, pkg)) {
                 TextView play = button("▶ PLAY", RED, 0xffffffff);
                 play.setPadding(dp(14), dp(8), dp(14), dp(8));
@@ -539,8 +550,14 @@ public class MainActivity extends Activity {
                 });
                 top.addView(play);
             }
-            top.addView(rm);
+            TextView chev = text("▾", 18, DIM, true);
+            chev.setPadding(dp(12), dp(4), dp(4), dp(4));
+            top.addView(chev);
             c.addView(top);
+
+            // the settings, folded away until the name is tapped
+            LinearLayout more = new LinearLayout(this);
+            more.setOrientation(LinearLayout.VERTICAL);
             ModeSwitch ms = new ModeSwitch(this, PerfModes.get(this, pkg) - 1, can);
             ms.onPick = mode -> {
                 if (!PerfModes.canWrite(this)) { toast("Grant the permission first (the card above)"); return false; }
@@ -550,8 +567,48 @@ public class MainActivity extends Activity {
             };
             LinearLayout.LayoutParams ml = new LinearLayout.LayoutParams(-1, dp(44));
             ml.topMargin = dp(12);
-            c.addView(ms, ml);
-            c.addView(tweakRow(pkg), gap(8));
+            more.addView(ms, ml);
+            more.addView(tweakRow(pkg), gap(8));
+            LinearLayout foot = new LinearLayout(this);
+            foot.setGravity(Gravity.CENTER_VERTICAL);
+            foot.setPadding(dp(2), dp(10), 0, 0);
+            foot.addView(text(pkg, 11, DIM, false), new LinearLayout.LayoutParams(0, -2, 1f));
+            TextView rm = text("REMOVE", 12, DIM, true);
+            rm.setLetterSpacing(0.08f);
+            rm.setPadding(dp(10), dp(6), dp(4), dp(6));
+            rm.setOnClickListener(v -> {
+                v.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP);
+                c.animate().alpha(0f).translationX(dp(60)).setDuration(110).withEndAction(() -> {
+                    Games.set(this, pkg, false);
+                    if (PerfModes.canWrite(this)) { PerfModes.set(this, pkg, 0); TouchRate.clear(this, pkg); }
+                    expanded.remove(pkg);
+                    rebuildGames(); rebuildAdd();
+                }).start();
+            });
+            foot.addView(rm);
+            more.addView(foot);
+            c.addView(more);
+            boolean open = expanded.contains(pkg);
+            more.setVisibility(open ? View.VISIBLE : View.GONE);
+            chev.setRotation(open ? 180 : 0);
+            View.OnClickListener fold = v -> {
+                v.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP);
+                boolean show = more.getVisibility() != View.VISIBLE;
+                if (show) {
+                    expanded.add(pkg);
+                    more.setVisibility(View.VISIBLE);
+                    more.setAlpha(0f);
+                    more.setTranslationY(-dp(8));
+                    more.animate().alpha(1f).translationY(0).setDuration(160).setInterpolator(new DecelerateInterpolator()).start();
+                } else {
+                    expanded.remove(pkg);
+                    more.setVisibility(View.GONE);
+                    summary.run();
+                }
+                chev.animate().rotation(show ? 180 : 0).setDuration(160).start();
+            };
+            top.setOnClickListener(fold);
+            press(top);
             gamesBox.addView(c, gap(gamesBox.getChildCount() == 0 ? 0 : 10));
             if (before == null || !before.contains(pkg)) animateIn(c, i++);
         }
