@@ -96,6 +96,21 @@ public class TouchTestActivity extends Activity {
                 });
             }).start();
         });
+        TextView fc = text("FPS CHECK (switch to the game within 8 s)", 13, TEXT, true);
+        fc.setGravity(Gravity.CENTER);
+        fc.setPadding(dp(14), dp(10), dp(14), dp(10));
+        fc.setBackgroundColor(0xff1a1d22);
+        LinearLayout.LayoutParams fl = new LinearLayout.LayoutParams(-1, -2);
+        fl.topMargin = dp(8);
+        col.addView(fc, fl);
+        fc.setOnClickListener(v -> new Thread(() -> {
+            String r = TouchProbe.fpsCheck();
+            runOnUiThread(() -> {
+                hint.setText(r);
+                hint.setTextIsSelectable(true);
+                ((android.content.ClipboardManager) getSystemService(CLIPBOARD_SERVICE)).setPrimaryClip(android.content.ClipData.newPlainText("fps", r));
+            });
+        }).start());
         pad = new Pad(this);
         LinearLayout.LayoutParams pl = new LinearLayout.LayoutParams(-1, 0, 1f);
         pl.topMargin = dp(12);

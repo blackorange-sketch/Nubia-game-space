@@ -63,4 +63,17 @@ final class TouchProbe {
         r.append("\nSystem log:\n").append(log.isEmpty() ? "(nothing about the touch rate)" : log);
         return r.toString();
     }
+
+    // what the overlay's FPS counter sees, 8 s from now (switch to the game meanwhile): the app in front, its layers,
+    // the start of their frame times
+    static String fpsCheck() {
+        if (!Grant.shizukuRunning() || !Grant.shizukuAllowed()) return "Start Shizuku and allow Game Space.";
+        return Grant.sh("sleep 8; "
+                + "echo '## front'; dumpsys activity activities 2>/dev/null | grep -m2 -E 'topResumedActivity|mResumedActivity'; "
+                + "P=$(dumpsys activity activities 2>/dev/null | grep -m1 -E 'topResumedActivity|mResumedActivity' | sed -E 's/.* ([a-zA-Z0-9_.]+)\\/.*/\\1/'); echo \"P=$P\"; "
+                + "echo '## layers'; dumpsys SurfaceFlinger --list 2>/dev/null | grep -F \"$P\" | head -8; "
+                + "L=$(dumpsys SurfaceFlinger --list 2>/dev/null | grep -F \"$P\" | grep -m1 SurfaceView); echo \"L=$L\"; "
+                + "echo '## latency'; dumpsys SurfaceFlinger --latency \"$L\" 2>&1 | head -5; "
+                + "echo '## awk'; which awk; echo '## 1013'; service call SurfaceFlinger 1013 2>&1 | head -2");
+    }
 }
