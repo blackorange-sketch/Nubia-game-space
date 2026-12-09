@@ -30,6 +30,11 @@
 
         <!-- measures the touch report rate (the driver's own nodes are closed to apps) -->
         <activity
+            android:name=".ExtrasActivity"
+            android:exported="false"
+            android:screenOrientation="portrait" />
+
+        <activity
             android:name=".TouchTestActivity"
             android:exported="false"
             android:screenOrientation="portrait" />
@@ -90,6 +95,11 @@
     <!-- Nubia's per-game performance mode is a Settings.Global value; granted once by the shell (Shizuku or adb) -->
     <uses-permission android:name="android.permission.WRITE_SECURE_SETTINGS" tools:ignore="ProtectedPermissions" />
     <uses-permission android:name="android.permission.SYSTEM_ALERT_WINDOW" />
+    <!-- normal-level permissions the ROM's Settings asks for before opening a few of its screens -->
+    <uses-permission android:name="mfvsettings.permission.NAVIGATION" />
+    <uses-permission android:name="mfvsettings.permission.ONEHAND" />
+    <uses-permission android:name="mfvsettings.permission.REPLY_IN_POPUP" />
+    <uses-permission android:name="mfvsettings.permission.FEATURE_SETTINGS" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_SPECIAL_USE" />
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />

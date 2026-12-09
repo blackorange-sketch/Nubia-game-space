@@ -1,0 +1,159 @@
+package io.github.blackorange.gamespace;
+
+import android.app.Activity;
+import android.content.ComponentName;
+import android.content.Intent;
+import android.graphics.Typeface;
+import android.os.Bundle;
+import android.provider.Settings;
+import android.view.Gravity;
+import android.view.View;
+import android.widget.LinearLayout;
+import android.widget.ScrollView;
+import android.widget.TextView;
+import android.widget.Toast;
+
+import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.List;
+
+// What the global ROM ships but does not show.
+// Quick Settings tiles: SystemUI's QSFactoryImplAdapt makes these ZTE tiles from their specs, the global ROM just leaves
+// them out of the panel; Settings.Secure sysui_qs_tiles lists the panel's tiles, so adding a spec there shows the tile
+// (if the tile itself says it is available on this phone).
+// Settings screens: exported activities of com.android.settings that need no permission (or one any app may hold),
+// some of them not linked from the global ROM's menus.
+public class ExtrasActivity extends Activity {
+    static final int BG = 0xff0b0c0f, TEXT = 0xffeef1f4, DIM = 0xff8d96a0, RED = 0xffe0322b, CARD = 0xff15171b;
+    static final String TILES = "sysui_qs_tiles";
+
+    // spec, name, what it does
+    static final String[][] TILE_LIST = {
+            {"charge", "Bypass charging", "ChargeSeparationTile: while plugged in, power the phone and stop charging the battery (charge_separation_switch)"},
+            {"refreshRate", "Refresh rate", "Switch the screen rate from the panel"},
+            {"readMode", "Reading mode", "Grey / paper-like colours"},
+            {"superpower", "Super power saving", "ZTE's extreme battery saver"},
+            {"screenshot", "Screenshot", "Take a screenshot from the panel"},
+            {"splitscreen", "Split screen", "Start split screen from the panel"},
+            {"gamespace", "Game space", "ZTE's game space tile"},
+            {"dolby", "Dolby Atmos", "Dolby audio on / off"},
+            {"dts", "DTS audio", "DTS audio on / off"},
+            {"hifi", "Hi-Fi", "Hi-Fi audio on / off"},
+            {"lamp", "Lamp", "Charge / notification light"},
+            {"keyGuard", "Lock screen", "Lock the phone from the panel"},
+            {"systemswitch", "System switch", "ZTE system switch"},
+    };
+
+    // class in com.android.settings, name
+    static final String[][] SCREEN_LIST = {
+            {"com.android.settings.Settings$ScreenRefreshRateSettingsActivity", "Screen refresh rate"},
+            {"com.android.settings.Settings$AiEngineDashboardActivity", "AI engine"},
+            {"com.android.settings.Settings$RamByRomReplaceSettingsActivity", "RAM expansion (storage as RAM)"},
+            {"com.android.settings.Settings$GloveModeActivity", "Glove mode"},
+            {"com.android.settings.Settings$OneHandSettingsActivity", "One-hand mode (ZTE)"},
+            {"com.android.settings.Settings$ReplyInPopupActivity", "Reply in pop-up"},
+            {"com.android.settings.Settings$FullScreenNotificationSettingsActivity", "Full-screen notifications"},
+            {"com.android.settings.Settings$SmallScreenActivity", "Small screen"},
+            {"com.android.settings.Settings$AnimationSpeedSettingsActivity", "Animation speed"},
+            {"com.android.settings.Settings$PureAppInstallActivity", "Pure app install"},
+            {"com.android.settings.Settings$PowerMenuSettingsActivity", "Power menu"},
+            {"com.android.settings.Settings$SystemControlsActivity", "System controls"},
+            {"com.android.settings.Settings$NotificationStationActivity", "Notification log"},
+            {"com.android.settings.Settings$RunningServicesActivity", "Running services"},
+            {"com.zte.settings.utility.navigation.NavigationSettings", "Navigation (ZTE)"},
+            {"com.zte.settings.recoverapps.RecoverUninstalledApplications", "Restore removed system apps"},
+            {"com.zte.settings.development.trackeractivity.TrackerActivity", "Tracker"},
+    };
+
+    int dp(float v) { return Math.round(v * getResources().getDisplayMetrics().density); }
+
+    TextView text(String s, float sp, int color, boolean bold) {
+        TextView t = new TextView(this);
+        t.setText(s);
+        t.setTextSize(sp);
+        t.setTextColor(color);
+        if (bold) t.setTypeface(Typeface.create("sans-serif-condensed", Typeface.BOLD));
+        return t;
+    }
+
+    LinearLayout col;
+
+    @Override
+    protected void onCreate(Bundle b) {
+        super.onCreate(b);
+        ScrollView sv = new ScrollView(this);
+        sv.setBackgroundColor(BG);
+        col = new LinearLayout(this);
+        col.setOrientation(LinearLayout.VERTICAL);
+        col.setPadding(dp(16), dp(28), dp(16), dp(24));
+        sv.addView(col);
+        setContentView(sv);
+        build();
+    }
+
+    void build() {
+        col.removeAllViews();
+        col.addView(text("▌EXTRAS", 20, TEXT, true));
+        TextView intro = text("Hidden parts of the ROM. Tiles appear in the quick settings panel (pull down twice); "
+                + "a tile this phone does not support may not show or may do nothing.", 12, DIM, false);
+        intro.setPadding(0, dp(6), 0, dp(14));
+        col.addView(intro);
+
+        col.addView(text("QUICK SETTINGS TILES", 13, RED, true));
+        boolean can = PerfModes.canWrite(this);
+        List<String> tiles = tiles();
+        for (String[] t : TILE_LIST) {
+            boolean on = tiles.contains(t[0]);
+            col.addView(row(t[1], t[2] + "  ·  " + t[0], on ? "REMOVE" : "ADD", on, v -> {
+                if (!can) { toast("Grant the permission first (main screen)"); return; }
+                List<String> l = tiles();
+                if (l.contains(t[0])) l.remove(t[0]); else l.add(t[0]);
+                try {
+                    Settings.Secure.putString(getContentResolver(), TILES, String.join(",", l));
+                    toast(l.contains(t[0]) ? t[1] + " added: pull down the panel" : t[1] + " removed");
+                } catch (SecurityException e) { toast("Could not change the panel"); }
+                build();
+            }));
+        }
+
+        TextView h2 = text("SETTINGS SCREENS", 13, RED, true);
+        h2.setPadding(0, dp(18), 0, 0);
+        col.addView(h2);
+        for (String[] s : SCREEN_LIST) {
+            col.addView(row(s[1], s[0].replace("com.android.settings.Settings$", "").replace("com.zte.settings.", "zte."), "OPEN", false, v -> {
+                Intent i = new Intent().setComponent(new ComponentName("com.android.settings", s[0])).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+                try { startActivity(i); } catch (Exception e) { toast("Not available on this phone"); }
+            }));
+        }
+    }
+
+    List<String> tiles() {
+        String v = Settings.Secure.getString(getContentResolver(), TILES);
+        List<String> l = new ArrayList<>();
+        if (v != null && !v.isEmpty()) l.addAll(Arrays.asList(v.split(",")));
+        return l;
+    }
+
+    View row(String title, String sub, String action, boolean active, View.OnClickListener go) {
+        LinearLayout r = new LinearLayout(this);
+        r.setGravity(Gravity.CENTER_VERTICAL);
+        r.setBackgroundColor(CARD);
+        r.setPadding(dp(12), dp(10), dp(10), dp(10));
+        LinearLayout tc = new LinearLayout(this);
+        tc.setOrientation(LinearLayout.VERTICAL);
+        tc.addView(text(title, 15, TEXT, true));
+        tc.addView(text(sub, 11, DIM, false));
+        r.addView(tc, new LinearLayout.LayoutParams(0, -2, 1f));
+        TextView a = text(action, 13, active ? DIM : 0xffffffff, true);
+        a.setPadding(dp(12), dp(8), dp(12), dp(8));
+        a.setBackgroundColor(active ? 0xff22252b : RED);
+        a.setOnClickListener(go);
+        r.addView(a);
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-1, -2);
+        lp.topMargin = dp(6);
+        r.setLayoutParams(lp);
+        return r;
+    }
+
+    void toast(String s) { Toast.makeText(this, s, Toast.LENGTH_SHORT).show(); }
+}

@@ -271,6 +271,9 @@ public class MainActivity extends Activity {
         TextView addBtn = button("+  ADD GAMES", RED, 0xffffffff);
         addBtn.setOnClickListener(v -> openPicker());
         root.addView(addBtn, gap(16));
+        TextView extras = button("EXTRAS  ·  HIDDEN ROM FEATURES", 0xff1a1d22, 0xffeef1f4);
+        extras.setOnClickListener(v -> startActivity(new Intent(this, ExtrasActivity.class)));
+        root.addView(extras, gap(10));
 
         TextView foot = text("After the first install restart the phone once; after a change close the game fully and start it again.", 11, DIM, false);
         foot.setPadding(dp(4), dp(18), dp(4), 0);
