@@ -209,7 +209,7 @@ public class MainActivity extends Activity {
         tGpu = new Tile(this, "GPU"); tCpu = new Tile(this, "CPU"); tRam = new Tile(this, "RAM"); tBat = new Tile(this, "BAT");
         // tap the battery tile: the bypass charging test
         tBat.setOnClickListener(v -> {
-            toast("Bypass test: 20 s, keep the charger plugged in");
+            toast("Bypass test: about 75 s, keep the charger plugged in and the phone idle");
             new Thread(() -> {
                 String r = Bypass.test(this);
                 h.post(() -> new android.app.AlertDialog.Builder(this).setTitle("Bypass charging").setMessage(r)

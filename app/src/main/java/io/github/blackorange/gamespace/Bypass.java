@@ -86,7 +86,22 @@ final class Bypass {
         return ma;
     }
 
-    // 8 s plugged as usual, 12 s with the switch on, then off again; the report shows whether charging stopped
+    // µAh in the battery (fuel gauge's charge counter); Long.MIN_VALUE when not given
+    static long counter(Context c) {
+        BatteryManager bm = (BatteryManager) c.getSystemService(Context.BATTERY_SERVICE);
+        return bm.getLongProperty(BatteryManager.BATTERY_PROPERTY_CHARGE_COUNTER);
+    }
+
+    // mA from the change of the charge counter over `ms` (what really went in or out of the battery); NaN without it
+    static float counterRate(Context c, long ms) {
+        long a = counter(c), t0 = System.currentTimeMillis();
+        try { Thread.sleep(ms); } catch (InterruptedException ignored) {}
+        long b = counter(c), t1 = System.currentTimeMillis();
+        if (a == Long.MIN_VALUE || b == Long.MIN_VALUE || a <= 0 || b <= 0) return Float.NaN;
+        return (b - a) / 1000f * 3600000f / (t1 - t0);   // µAh -> mAh, per hour -> mA
+    }
+
+    // 34 s plugged as usual, 39 s with the switch on, then off again
     static String test(Context c) {
         if (!PerfModes.canWrite(c)) return "Grant the permission first (main screen).";
         if (!plugged(c)) return "Plug the charger in first: the test watches whether the battery stops charging.";
@@ -95,18 +110,23 @@ final class Bypass {
         String nodes = Grant.shizukuRunning() && Grant.shizukuAllowed()
                 ? Grant.sh("ls /sys/class/qcom-battery/ 2>&1 | grep -iE 'charging_enabled|charge_mode|denied'").trim() : "";
         if (!nodes.isEmpty()) r.append("Driver: ").append(nodes.replace('\n', ' ')).append('\n');
-        float before = current(c, 8000);
+        // what the battery gauge says (current) and what really changes in the battery (charge counter, 30 s each)
+        float before = current(c, 4000);
+        float beforeQ = counterRate(c, 30000);
         String stBefore = status(c);
         set(c, true);
-        try { Thread.sleep(4000); } catch (InterruptedException ignored) {}
-        float during = current(c, 12000);
+        try { Thread.sleep(5000); } catch (InterruptedException ignored) {}
+        float during = current(c, 4000);
+        float duringQ = counterRate(c, 30000);
         String stDuring = status(c);
         set(c, false);
-        r.append(String.format(Locale.ROOT, "Battery current: %+.0f mA normally (%s), %+.0f mA with bypass (%s)\n", before, stBefore, during, stDuring));
-        boolean worked = !Float.isNaN(before) && !Float.isNaN(during) && before > 150 && during < before * 0.3f;
-        r.append(worked ? "Bypass works: the battery stopped charging while plugged in."
-                : "No change: this phone's ROM does not stop charging this way.");
-        if (worked && during < -1500) r.append("\nThe battery gives a lot of current with bypass: the phone may be running on it, not on the charger. Watch the battery %.");
+        r.append(String.format(Locale.ROOT, "Normal: gauge %+.0f mA, charge counter %+.0f mA (%s)\n", before, beforeQ, stBefore));
+        r.append(String.format(Locale.ROOT, "Bypass: gauge %+.0f mA, charge counter %+.0f mA (%s)\n\n", during, duringQ, stDuring));
+        if (Float.isNaN(duringQ) || Float.isNaN(beforeQ)) r.append("The battery gives no charge counter: watch the battery % with the tile on instead.");
+        else if (beforeQ > 150 && Math.abs(duringQ) < Math.max(150, beforeQ * 0.15f)) r.append("Bypass works: the battery neither charges nor drains, the phone runs on the charger.");
+        else if (beforeQ > 150 && duringQ < -150) r.append("Charging stops, but the phone then runs on the battery: this is not bypass, it would drain the battery while plugged in.");
+        else if (beforeQ > 150 && duringQ < beforeQ * 0.5f) r.append("The battery charges slower with it on; not a clear bypass.");
+        else r.append("No clear change: plug a charger that charges fast, then try again.");
         if (Grant.shizukuRunning() && Grant.shizukuAllowed()) {
             String log = Grant.sh("logcat -d -t 2000 2>/dev/null | grep -iE 'charge separation|battery_charging_enabled|File is not exist|Write node success' | tail -6").trim();
             if (!log.isEmpty()) r.append("\n\nSystem log:\n").append(log);
