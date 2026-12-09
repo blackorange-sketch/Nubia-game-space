@@ -28,20 +28,22 @@ public class ExtrasActivity extends Activity {
     static final String TILES = "sysui_qs_tiles";
 
     // spec, name, what it does
+    // Only specs in SystemUI's allow-list for this ROM (string mifavor_quick_settings_tiles_possible_abroad) are
+    // created (QSPanelLayoutFeature.shouldCreateTile); "charge", "refreshRate", "gamespace", "lamp", "coolingFan" are on
+    // the China / Red Magic lists only and get dropped. custom(...) tiles of apps are always allowed.
     static final String[][] TILE_LIST = {
-            {"charge", "Bypass charging", "ChargeSeparationTile: while plugged in, power the phone and stop charging the battery (charge_separation_switch)"},
-            {"refreshRate", "Refresh rate", "Switch the screen rate from the panel"},
             {"readMode", "Reading mode", "Grey / paper-like colours"},
             {"superpower", "Super power saving", "ZTE's extreme battery saver"},
-            {"screenshot", "Screenshot", "Take a screenshot from the panel"},
             {"splitscreen", "Split screen", "Start split screen from the panel"},
-            {"gamespace", "Game space", "ZTE's game space tile"},
-            {"dolby", "Dolby Atmos", "Dolby audio on / off"},
+            {"screenpinning", "Screen pinning", "Pin the app on screen"},
             {"dts", "DTS audio", "DTS audio on / off"},
             {"hifi", "Hi-Fi", "Hi-Fi audio on / off"},
-            {"lamp", "Lamp", "Charge / notification light"},
+            {"pop", "Pop-up assistant", "ZTE's floating assistant"},
             {"keyGuard", "Lock screen", "Lock the phone from the panel"},
-            {"systemswitch", "System switch", "ZTE system switch"},
+            {"sync", "Sync", "Account sync on / off"},
+            {"fgsmanager", "Active apps", "Apps running in the foreground"},
+            {"qr_code_scanner", "QR scanner", "Scan a QR code"},
+            {"reduce_brightness", "Extra dim", "Dim the screen below the minimum"},
     };
 
     // class in com.android.settings, name
