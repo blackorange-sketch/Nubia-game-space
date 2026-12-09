@@ -26,7 +26,7 @@ public class GameWatcher extends AccessibilityService {
     // bypass charging never stays on without a charger: the battery would not charge next time it is plugged in
     final android.content.BroadcastReceiver power = new android.content.BroadcastReceiver() {
         @Override public void onReceive(android.content.Context c, android.content.Intent i) {
-            if (android.content.Intent.ACTION_POWER_DISCONNECTED.equals(i.getAction())) { bypass = false; new Thread(() -> Bypass.set(c, false)).start(); }
+            if (android.content.Intent.ACTION_POWER_DISCONNECTED.equals(i.getAction())) { bypass = false; new Thread(() -> { Bypass.set(c, false); Bypass.clearNote(c); }).start(); }
             else if (android.content.Intent.ACTION_BATTERY_LOW.equals(i.getAction())) { bypass = false; new Thread(() -> Bypass.set(c, false)).start(); }
         }
     };

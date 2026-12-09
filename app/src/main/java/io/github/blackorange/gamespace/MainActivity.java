@@ -713,7 +713,7 @@ public class MainActivity extends Activity {
             Bypass.setForGame(this, pkg, on);
             v.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP);
             showByp.run();
-            if (on) toast("While this game is in front and the phone is plugged in, power goes to the phone, not the battery (off below " + Bypass.MIN_LEVEL + " %)");
+            if (on) toast("Experimental: charging slows down while this game is in front. Afterwards replug the cable for fast charging");
             String err = GameWatcher.sync(this);
             if (err != null) toast(err);
         });

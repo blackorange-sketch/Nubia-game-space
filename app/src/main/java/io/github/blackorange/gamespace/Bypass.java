@@ -19,8 +19,36 @@ final class Bypass {
     private Bypass() {}
 
     static boolean set(Context c, boolean on) {
-        try { return Settings.Global.putInt(c.getContentResolver(), KEY, on ? 1 : 0); }
+        boolean was = false;
+        try { was = on(c); } catch (Exception ignored) {}
+        boolean ok;
+        try { ok = Settings.Global.putInt(c.getContentResolver(), KEY, on ? 1 : 0); }
         catch (SecurityException e) { return false; }
+        // On this phone turning charging back on leaves the charger at normal speed (the fast-charge handshake is gone
+        // until the cable is plugged in again); no app can redo that handshake, so say so.
+        if (ok && was && !on && plugged(c)) replugNote(c);
+        else if (ok && on) clearNote(c);
+        return ok;
+    }
+
+    static final String CH = "bypass";
+    static final int NOTE = 71;
+
+    static void replugNote(Context c) {
+        try {
+            android.app.NotificationManager nm = c.getSystemService(android.app.NotificationManager.class);
+            nm.createNotificationChannel(new android.app.NotificationChannel(CH, "Bypass charging", android.app.NotificationManager.IMPORTANCE_DEFAULT));
+            nm.notify(NOTE, new android.app.Notification.Builder(c, CH)
+                    .setSmallIcon(R.drawable.ic_stat)
+                    .setContentTitle("Bypass charging is off")
+                    .setContentText("Unplug the cable and plug it in again for fast charging")
+                    .setTimeoutAfter(10 * 60 * 1000)
+                    .setAutoCancel(true).build());
+        } catch (Exception ignored) {}
+    }
+
+    static void clearNote(Context c) {
+        try { c.getSystemService(android.app.NotificationManager.class).cancel(NOTE); } catch (Exception ignored) {}
     }
 
     static boolean on(Context c) { return Settings.Global.getInt(c.getContentResolver(), KEY, 0) == 1; }

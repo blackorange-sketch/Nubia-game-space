@@ -107,7 +107,7 @@ public class ExtrasActivity extends Activity {
         // Game Space's own tile: app tiles (custom(...)) pass SystemUI's allow-list
         String mine = "custom(" + getPackageName() + "/.BypassTile)";
         boolean mineOn = tiles.contains(mine);
-        col.addView(row("Bypass charging (Game Space)", "Game Space's own tile: power from the charger, battery not charging",
+        col.addView(row("Bypass charging (Game Space)", "Experimental: slows charging a lot; afterwards replug the cable for fast charging",
                 mineOn ? "REMOVE" : "ADD", mineOn, v -> {
             if (!can) { toast("Grant the permission first (main screen)"); return; }
             List<String> l = tiles();
