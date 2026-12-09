@@ -19,13 +19,14 @@ import java.util.Set;
 public class GameWatcher extends AccessibilityService {
     static volatile boolean running;
     String applied;          // the game whose rate is set now (null: the user's own setting)
+    boolean scene;           // nubia_game_scene is on (a game with its own touch rate is in front)
     final Set<String> ignore = new HashSet<>();
 
     static ComponentName me(Context c) { return new ComponentName(c, GameWatcher.class); }
 
     // on when a game has a rate, off otherwise (the rate the user had comes back)
     static String sync(Context c) {
-        boolean want = Tweaks.anyHz(c);
+        boolean want = Tweaks.anyHz(c) || TouchRate.any(c);
         try {
             String cur = Settings.Secure.getString(c.getContentResolver(), Settings.Secure.ENABLED_ACCESSIBILITY_SERVICES);
             String id = me(c).flattenToString();
@@ -37,7 +38,7 @@ public class GameWatcher extends AccessibilityService {
             if (want) s.add(id); else s.remove(id);
             Settings.Secure.putString(c.getContentResolver(), Settings.Secure.ENABLED_ACCESSIBILITY_SERVICES, String.join(":", s));
             if (want) Settings.Secure.putString(c.getContentResolver(), Settings.Secure.ACCESSIBILITY_ENABLED, "1");
-            if (!want) Screen.restore(c);
+            if (!want) { Screen.restore(c); TouchRate.scene(c, false); }
             return null;
         } catch (SecurityException e) {
             return "grant the permission first (the card above)";
@@ -65,7 +66,11 @@ public class GameWatcher extends AccessibilityService {
         if (e.getEventType() != AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED || e.getPackageName() == null) return;
         String pkg = e.getPackageName().toString();
         if (ignore.contains(pkg)) return;   // the shade, the keyboard, our own window: not a change of app
-        int hz = Games.picked(this).contains(pkg) ? Tweaks.hz(this, pkg) : 0;
+        boolean picked = Games.picked(this).contains(pkg);
+        // Nubia's game scene for a game with its own touch rate: the ROM then puts the game's touch params on the driver
+        boolean sc = picked && TouchRate.get(this, pkg) > 0;
+        if (sc != scene) { scene = sc; new Thread(() -> TouchRate.scene(this, sc)).start(); }
+        int hz = picked ? Tweaks.hz(this, pkg) : 0;
         String want = hz > 0 ? pkg : null;
         if (want == null ? applied == null : want.equals(applied)) return;
         applied = want;
@@ -77,7 +82,7 @@ public class GameWatcher extends AccessibilityService {
     @Override
     public void onDestroy() {
         running = false;
-        new Thread(() -> Screen.restore(this)).start();
+        new Thread(() -> { Screen.restore(this); TouchRate.scene(this, false); }).start();
         super.onDestroy();
     }
 

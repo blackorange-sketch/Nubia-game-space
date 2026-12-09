@@ -619,6 +619,8 @@ public class MainActivity extends Activity {
             if (!PerfModes.canWrite(this)) { toast("Grant the permission first (the card above)"); return; }
             int t = Tweaks.next(TouchRate.RATES, TouchRate.get(this, pkg));
             if (!TouchRate.set(this, pkg, t)) { toast("Could not change the setting"); return; }
+            String err = GameWatcher.sync(this);   // the watcher turns Nubia's game scene on for this game
+            if (err != null) toast(err);
             v.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP);
             showTouch.run();
         });

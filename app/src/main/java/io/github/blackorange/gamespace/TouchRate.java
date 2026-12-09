@@ -17,6 +17,25 @@ final class TouchRate {
 
     private TouchRate() {}
 
+    // Nubia's "game scene": Game Space sets Settings.Global nubia_game_scene = 1 while a game is in front. The ROM's
+    // GameModeController watches it and tells LcdTouchController (feature ZTE_FEATURE_ANTI_MISOPERATE_NUBIA, on here)
+    // to enter its game mode: it then loads this game's NubiaperformanceTouchSampleRate / TouchSen / TouchFollow /
+    // PerformanceTouchProtectLev and writes them to the touch driver from system_server. Without it the driver gets only
+    // ScreenRefreshRateController's coarse level (3 or 4).
+    static final String SCENE = "nubia_game_scene";
+
+    static void scene(Context c, boolean on) {
+        try {
+            ContentResolver cr = c.getContentResolver();
+            if (Settings.Global.getInt(cr, SCENE, 0) != (on ? 1 : 0)) Settings.Global.putInt(cr, SCENE, on ? 1 : 0);
+        } catch (Exception e) { Grant.sh("settings put global " + SCENE + " " + (on ? 1 : 0)); }
+    }
+
+    static boolean any(Context c) {
+        for (String pkg : Games.picked(c)) if (get(c, pkg) > 0) return true;
+        return false;
+    }
+
     static int get(Context c, String pkg) {
         Integer v = PerfModes.parse(Settings.Global.getString(c.getContentResolver(), KEY)).get(pkg);
         return v == null ? 0 : v;

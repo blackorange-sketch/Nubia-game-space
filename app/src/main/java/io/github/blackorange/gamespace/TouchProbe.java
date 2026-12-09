@@ -57,7 +57,7 @@ final class TouchProbe {
             double med = gaps.get(gaps.size() / 2), fast = gaps.get(gaps.size() / 10);
             r.append(String.format(Locale.ROOT, "Touch reports: %.0f Hz (typical), %.0f Hz (fastest 10%%), %d reports\n", 1 / med, 1 / fast, syn.size()));
         }
-        String log = Grant.sh("logcat -d -t 3000 2>/dev/null | grep -E 'skip to set tp|writeReportRate|LcdTouchController|TPReportRate|tp_report' | grep -v 'avc: denied' | tail -12");
+        String log = Grant.sh("logcat -d -t 3000 2>/dev/null | grep -E 'skip to set tp|writeReportRate|LcdTouchController|tp_report_rate|Nubia Game Scene|initTPParam|setTPParmNode' | grep -v 'avc: denied' | tail -25");
         r.append("\nSystem log:\n").append(log.isEmpty() ? "(nothing about the touch rate)" : log);
         return r.toString();
     }
