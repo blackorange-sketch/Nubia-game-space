@@ -36,6 +36,8 @@ final class TouchProbe {
         if (!Grant.shizukuRunning() || !Grant.shizukuAllowed()) return "Start Shizuku and allow Game Space: the measurement reads the panel through the shell.";
         String dev = device();
         if (dev == null) return "Touch panel not found (getevent).";
+        // the log from 5 s before the start: the game's switch to the front comes just after the tap
+        String since = new java.text.SimpleDateFormat("MM-dd HH:mm:ss.SSS", Locale.ROOT).format(new java.util.Date(System.currentTimeMillis() - 5000));
         String out = Grant.sh("timeout " + secs + " getevent -t " + dev);
         // one report = one SYN_REPORT; only while a finger is down and moving (gaps over 40 ms end a stroke)
         List<Double> syn = new ArrayList<>();
@@ -57,7 +59,7 @@ final class TouchProbe {
             double med = gaps.get(gaps.size() / 2), fast = gaps.get(gaps.size() / 10);
             r.append(String.format(Locale.ROOT, "Touch reports: %.0f Hz (typical), %.0f Hz (fastest 10%%), %d reports\n", 1 / med, 1 / fast, syn.size()));
         }
-        String log = Grant.sh("logcat -d -t 3000 2>/dev/null | grep -E 'skip to set tp|writeReportRate|LcdTouchController|tp_report_rate|Nubia Game Scene|initTPParam|setTPParmNode' | grep -v 'avc: denied' | tail -25");
+        String log = Grant.sh("logcat -d -b main,system -T '" + since + "' 2>/dev/null | grep -E 'skip to set tp|writeReportRate|LcdTouchController|tp_report_rate|Nubia Game Scene|initTPParam|setTPParmNode|TpParmInfor|setTP' | grep -v 'avc: denied' | tail -30");
         r.append("\nSystem log:\n").append(log.isEmpty() ? "(nothing about the touch rate)" : log);
         return r.toString();
     }
