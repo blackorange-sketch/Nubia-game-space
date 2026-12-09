@@ -37,6 +37,10 @@ final class Stats {
     private String[] zoneTypes;              // thermal zone types (direct read or from the shell)
     private volatile float[] shellTemps;     // from the shell loop
     private volatile int shellLoad = -1;
+    // frames on screen a second: SurfaceFlinger's page-flip count (transaction 1013, the shell may call it) per second.
+    // It counts every composed frame, so a game's own rate plus whatever else changes on screen (this window: 1 a second)
+    volatile float fps = -1;
+    private long flipN = -1, flipT;
     private Process shell;
     private long lastIdle = -1, lastTotal = -1;
 
@@ -148,7 +152,7 @@ final class Stats {
             if (!Shizuku.pingBinder() || Shizuku.checkSelfPermission() != android.content.pm.PackageManager.PERMISSION_GRANTED) return;
             Method m = Shizuku.class.getDeclaredMethod("newProcess", String[].class, String[].class, String.class);
             m.setAccessible(true);
-            String script = "echo Y $(cat /sys/class/thermal/thermal_zone*/type); n=0; while true; do echo S $(head -1 /proc/stat); "
+            String script = "echo Y $(cat /sys/class/thermal/thermal_zone*/type); n=0; while true; do echo S $(head -1 /proc/stat); echo F $(service call SurfaceFlinger 1013 2>/dev/null); "
                     + "if [ $((n % 2)) -eq 0 ]; then echo T $(cat /sys/class/thermal/thermal_zone*/temp 2>/dev/null); fi; n=$((n+1)); sleep 1; done";
             shell = (Process) m.invoke(null, new String[]{"sh", "-c", script}, null, null);
             final Process p = shell;
@@ -157,6 +161,7 @@ final class Stats {
                     String l;
                     while ((l = r.readLine()) != null) {
                         if (l.startsWith("S ")) shellLoad = loadFrom(l.substring(2));
+                        else if (l.startsWith("F ")) flip(l);
                         else if (l.startsWith("Y ")) zoneTypes = l.substring(2).trim().split("\\s+");
                         else if (l.startsWith("T ")) {
                             String[] v = l.substring(2).trim().split("\\s+");
@@ -170,6 +175,18 @@ final class Stats {
             t.setDaemon(true);
             t.start();
         } catch (Throwable t) { shell = null; }
+    }
+
+    // "F Result: Parcel(000a3c1f '....')"; timed on arrival (the shell writes each line at once)
+    private void flip(String l) {
+        try {
+            long t = System.nanoTime();
+            int i = l.indexOf("Parcel(");
+            if (i < 0) { fps = -1; return; }
+            long n = Long.parseLong(l.substring(i + 7, i + 15), 16);
+            if (flipN >= 0 && n >= flipN && t > flipT) fps = (n - flipN) * 1e9f / (t - flipT);
+            flipN = n; flipT = t;
+        } catch (Exception e) { /* no count from this ROM */ }
     }
 
     void stop() { if (shell != null) { shell.destroy(); shell = null; } }

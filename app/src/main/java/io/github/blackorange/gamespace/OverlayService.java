@@ -185,8 +185,8 @@ public class OverlayService extends Service {
             invalidate();
         }
 
-        int pw() { return (int) ((compact ? 230 : 214) * d); }
-        int ph() { return (int) ((compact ? 26 : 70) * d); }
+        int pw() { return (int) ((compact ? 280 : 214) * d); }
+        int ph() { return (int) ((compact ? 26 : 86) * d); }
 
         @Override
         protected void onMeasure(int w, int h) {
@@ -216,7 +216,7 @@ public class OverlayService extends Service {
             Stats s = stats;
             p.setTextSize(11.5f * d);
             if (compact) {
-                text(c, String.format(Locale.ROOT, "GPU %s %s  CPU %s %s  RAM %s",
+                text(c, String.format(Locale.ROOT, (s.fps >= 0 ? "FPS " + Math.round(s.fps) + "  " : "") + "GPU %s %s  CPU %s %s  RAM %s",
                         s.gpuBusy >= 0 ? s.gpuBusy + "%" : "--", deg(s.gpuC), s.cpuLoad >= 0 ? s.cpuLoad + "%" : mhz(s.cpuMhz), deg(s.cpuC), ram(s)), 9 * d, 17.5f * d, 0xffeef1f4);
                 return;
             }
@@ -228,6 +228,9 @@ public class OverlayService extends Service {
             text(c, ram(s), 38 * d, y, 0xffeef1f4);
             String pw = s.watts > 0 ? String.format(Locale.ROOT, "%s%.1fW ", s.charging ? "+" : "", s.watts) : "";
             text(c, "BAT " + pw + deg(s.batC), 116 * d, y, s.batC > 0 ? heat(s.batC + 15) : 0xff8d96a0);
+            y = 77 * d;
+            text(c, "FPS", 9 * d, y, 0xffe0322b);
+            text(c, s.fps >= 0 ? String.valueOf(Math.round(s.fps)) : "-- (needs Shizuku)", 38 * d, y, 0xffeef1f4);
         }
 
         String mhz(int m) { return m > 0 ? (m >= 1000 ? String.format(Locale.ROOT, "%.2f GHz", m / 1000f) : m + " MHz") : "--"; }

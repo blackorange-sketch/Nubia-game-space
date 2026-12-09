@@ -65,6 +65,11 @@ What raises the rate is Nubia's **game scene**: while a game with TOUCH MAX is i
 `GameModeController` → `LcdTouchController` puts the game's touch params on the driver. **MEASURE IN A GAME** reads the panel's own kernel events (`getevent`, through Shizuku) for 20 s while you play, so it shows the real report rate inside any game. Long press on it: a scan of
 the touch setup, copied for a report.
 
+## FPS on the overlay
+
+With Shizuku the overlay shows **FPS**: SurfaceFlinger's page-flip count (`service call SurfaceFlinger 1013`) per
+second, so every frame the screen composes - the game's own rate, plus anything else that changes on screen.
+
 ## What else turns on for a listed game
 
 Nubia's game features: protection against accidental navigation gestures, notifications shown as bubbles, calls held
