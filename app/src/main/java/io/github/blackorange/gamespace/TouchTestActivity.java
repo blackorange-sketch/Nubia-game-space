@@ -25,6 +25,7 @@ public class TouchTestActivity extends Activity {
     TextView hint, rateBtn;
     Pad pad;
     int rate;
+    static volatile boolean open;
 
     int dp(float v) { return Math.round(v * getResources().getDisplayMetrics().density); }
 
@@ -40,6 +41,7 @@ public class TouchTestActivity extends Activity {
     @Override
     protected void onCreate(Bundle b) {
         super.onCreate(b);
+        open = true;
         Games.selfTest(this, true);
         rate = TouchRate.get(this, getPackageName());
         LinearLayout col = new LinearLayout(this);
@@ -107,6 +109,7 @@ public class TouchTestActivity extends Activity {
 
     @Override
     protected void onDestroy() {
+        open = false;
         if (isFinishing()) {
             // leave nothing behind: this app is no game and has no rate of its own
             if (PerfModes.canWrite(this)) TouchRate.set(this, getPackageName(), 0);

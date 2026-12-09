@@ -301,6 +301,11 @@ public class MainActivity extends Activity {
     @Override
     protected void onResume() {
         super.onResume();
+        // a touch test left behind (the app was closed from recents while it ran): this app is no game again
+        if (!TouchTestActivity.open) new Thread(() -> {
+            if (Games.prefs(this).getBoolean("self_test", false)) Games.selfTest(this, false);
+            if (PerfModes.canWrite(this) && TouchRate.get(this, getPackageName()) > 0) TouchRate.set(this, getPackageName(), 0);
+        }).start();
         // back from the "draw over other apps" screen: start the window if it was asked for and is now allowed
         if (wantOverlay && OverlayService.allowed(this) && !OverlayService.running) OverlayService.start(this);
         wantOverlay = false;
