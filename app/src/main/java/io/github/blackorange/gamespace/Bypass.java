@@ -25,6 +25,46 @@ final class Bypass {
 
     static boolean on(Context c) { return Settings.Global.getInt(c.getContentResolver(), KEY, 0) == 1; }
 
+    // never with the battery below this: while bypassing it does not charge (ZTE's own tile uses 20 %)
+    static final int MIN_LEVEL = 20;
+
+    static int level(Context c) {
+        Intent b = c.registerReceiver(null, new IntentFilter(Intent.ACTION_BATTERY_CHANGED));
+        if (b == null) return -1;
+        int l = b.getIntExtra(BatteryManager.EXTRA_LEVEL, -1), sc = b.getIntExtra(BatteryManager.EXTRA_SCALE, 100);
+        return l < 0 ? -1 : l * 100 / Math.max(1, sc);
+    }
+
+    // may it go on now: plugged in and enough battery
+    static String blocked(Context c) {
+        if (!plugged(c)) return "plug the charger in";
+        int l = level(c);
+        if (l >= 0 && l < MIN_LEVEL) return "battery below " + MIN_LEVEL + " %: let it charge first";
+        return null;
+    }
+
+    // per game: on while the game is in front (and the phone is plugged in)
+    static boolean forGame(Context c, String pkg) { return Games.prefs(c).getBoolean("bypass_" + pkg, false); }
+
+    static void setForGame(Context c, String pkg, boolean on) { Games.prefs(c).edit().putBoolean("bypass_" + pkg, on).apply(); }
+
+    static boolean anyGame(Context c) {
+        for (String pkg : Games.picked(c)) if (forGame(c, pkg)) return true;
+        return false;
+    }
+
+    static String status(Context c) {
+        Intent b = c.registerReceiver(null, new IntentFilter(Intent.ACTION_BATTERY_CHANGED));
+        int st = b == null ? -1 : b.getIntExtra(BatteryManager.EXTRA_STATUS, -1);
+        switch (st) {
+            case BatteryManager.BATTERY_STATUS_CHARGING: return "charging";
+            case BatteryManager.BATTERY_STATUS_NOT_CHARGING: return "not charging";
+            case BatteryManager.BATTERY_STATUS_DISCHARGING: return "discharging";
+            case BatteryManager.BATTERY_STATUS_FULL: return "full";
+            default: return "unknown";
+        }
+    }
+
     static boolean plugged(Context c) {
         Intent b = c.registerReceiver(null, new IntentFilter(Intent.ACTION_BATTERY_CHANGED));
         return b != null && b.getIntExtra(BatteryManager.EXTRA_PLUGGED, 0) != 0;
@@ -50,19 +90,23 @@ final class Bypass {
     static String test(Context c) {
         if (!PerfModes.canWrite(c)) return "Grant the permission first (main screen).";
         if (!plugged(c)) return "Plug the charger in first: the test watches whether the battery stops charging.";
+        if (level(c) >= 0 && level(c) < MIN_LEVEL) return "Battery below " + MIN_LEVEL + " %: let it charge first.";
         StringBuilder r = new StringBuilder();
         String nodes = Grant.shizukuRunning() && Grant.shizukuAllowed()
                 ? Grant.sh("ls /sys/class/qcom-battery/ 2>&1 | grep -iE 'charging_enabled|charge_mode|denied'").trim() : "";
         if (!nodes.isEmpty()) r.append("Driver: ").append(nodes.replace('\n', ' ')).append('\n');
         float before = current(c, 8000);
+        String stBefore = status(c);
         set(c, true);
-        try { Thread.sleep(2000); } catch (InterruptedException ignored) {}
-        float during = current(c, 10000);
+        try { Thread.sleep(4000); } catch (InterruptedException ignored) {}
+        float during = current(c, 12000);
+        String stDuring = status(c);
         set(c, false);
-        r.append(String.format(Locale.ROOT, "Battery current: %+.0f mA normally, %+.0f mA with bypass\n", before, during));
+        r.append(String.format(Locale.ROOT, "Battery current: %+.0f mA normally (%s), %+.0f mA with bypass (%s)\n", before, stBefore, during, stDuring));
         boolean worked = !Float.isNaN(before) && !Float.isNaN(during) && before > 150 && during < before * 0.3f;
         r.append(worked ? "Bypass works: the battery stopped charging while plugged in."
                 : "No change: this phone's ROM does not stop charging this way.");
+        if (worked && during < -1500) r.append("\nThe battery gives a lot of current with bypass: the phone may be running on it, not on the charger. Watch the battery %.");
         if (Grant.shizukuRunning() && Grant.shizukuAllowed()) {
             String log = Grant.sh("logcat -d -t 2000 2>/dev/null | grep -iE 'charge separation|battery_charging_enabled|File is not exist|Write node success' | tail -6").trim();
             if (!log.isEmpty()) r.append("\n\nSystem log:\n").append(log);

@@ -513,6 +513,7 @@ public class MainActivity extends Activity {
         if (f > 0) l.add("FPS " + f);
         if (r != 100) l.add("RES " + r + "%");
         if (z > 0) l.add(z + " Hz");
+        if (Bypass.forGame(this, pkg)) l.add("BYPASS");
         if (Boost.get(this, pkg) > 0) l.add("BOOST " + Boost.NAMES[Boost.get(this, pkg)]);
         if (TouchRate.barsLocked(this, pkg)) l.add("BARS LOCK");
         if (TouchRate.get(this, pkg) > 0) l.add("TOUCH MAX");
@@ -699,6 +700,23 @@ public class MainActivity extends Activity {
             String err = GameWatcher.sync(this);
             if (err != null) toast(err);
         });
+        TextView byp = chip();
+        Runnable showByp = () -> {
+            boolean on = Bypass.forGame(this, pkg);
+            byp.setText("CHARGING  " + (on ? "BYPASS" : "NORMAL"));
+            byp.setTextColor(on ? TEXT : DIM);
+        };
+        showByp.run();
+        byp.setOnClickListener(v -> {
+            if (!PerfModes.canWrite(this)) { toast("Grant the permission first (the card above)"); return; }
+            boolean on = !Bypass.forGame(this, pkg);
+            Bypass.setForGame(this, pkg, on);
+            v.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP);
+            showByp.run();
+            if (on) toast("While this game is in front and the phone is plugged in, power goes to the phone, not the battery (off below " + Bypass.MIN_LEVEL + " %)");
+            String err = GameWatcher.sync(this);
+            if (err != null) toast(err);
+        });
         TextView test = chip();
         test.setText("TEST");
         test.setTextColor(DIM);
@@ -762,6 +780,11 @@ public class MainActivity extends Activity {
         LinearLayout.LayoutParams r3 = new LinearLayout.LayoutParams(-1, -2);
         r3.topMargin = dp(6);
         col.addView(row3, r3);
+        LinearLayout row4 = new LinearLayout(this);
+        row4.addView(byp, new LinearLayout.LayoutParams(0, -2, 1f));
+        LinearLayout.LayoutParams r4 = new LinearLayout.LayoutParams(-1, -2);
+        r4.topMargin = dp(6);
+        col.addView(row4, r4);
         test.setText("TOUCH TEST  ›");
         test.setBackground(null);
         test.setGravity(Gravity.END);

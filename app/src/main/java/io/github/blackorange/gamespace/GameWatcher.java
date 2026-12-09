@@ -22,13 +22,21 @@ public class GameWatcher extends AccessibilityService {
     boolean scene;           // nubia_game_scene is on (a game with its own touch rate is in front)
     boolean bars;            // the system bars are locked (a game with BARS LOCK is in front)
     int boost;               // the ROM's game boost now (0: off)
+    boolean bypass;          // this watcher turned bypass charging on for the game in front
+    // bypass charging never stays on without a charger: the battery would not charge next time it is plugged in
+    final android.content.BroadcastReceiver power = new android.content.BroadcastReceiver() {
+        @Override public void onReceive(android.content.Context c, android.content.Intent i) {
+            if (android.content.Intent.ACTION_POWER_DISCONNECTED.equals(i.getAction())) { bypass = false; new Thread(() -> Bypass.set(c, false)).start(); }
+            else if (android.content.Intent.ACTION_BATTERY_LOW.equals(i.getAction())) { bypass = false; new Thread(() -> Bypass.set(c, false)).start(); }
+        }
+    };
     final Set<String> ignore = new HashSet<>();
 
     static ComponentName me(Context c) { return new ComponentName(c, GameWatcher.class); }
 
     // on when a game has a rate, off otherwise (the rate the user had comes back)
     static String sync(Context c) {
-        boolean want = Tweaks.anyHz(c) || TouchRate.any(c) || Boost.any(c);
+        boolean want = Tweaks.anyHz(c) || TouchRate.any(c) || Boost.any(c) || Bypass.anyGame(c) || Bypass.on(c);
         try {
             String cur = Settings.Secure.getString(c.getContentResolver(), Settings.Secure.ENABLED_ACCESSIBILITY_SERVICES);
             String id = me(c).flattenToString();
@@ -40,7 +48,7 @@ public class GameWatcher extends AccessibilityService {
             if (want) s.add(id); else s.remove(id);
             Settings.Secure.putString(c.getContentResolver(), Settings.Secure.ENABLED_ACCESSIBILITY_SERVICES, String.join(":", s));
             if (want) Settings.Secure.putString(c.getContentResolver(), Settings.Secure.ACCESSIBILITY_ENABLED, "1");
-            if (!want) { Screen.restore(c); TouchRate.bars(c, false); TouchRate.scene(c, false); Boost.apply(c, 0); }
+            if (!want) { Screen.restore(c); TouchRate.bars(c, false); TouchRate.scene(c, false); Boost.apply(c, 0); Bypass.set(c, false); }
             return null;
         } catch (SecurityException e) {
             return "grant the permission first (the card above)";
@@ -52,6 +60,9 @@ public class GameWatcher extends AccessibilityService {
     @Override
     protected void onServiceConnected() {
         running = true;
+        android.content.IntentFilter pf = new android.content.IntentFilter(android.content.Intent.ACTION_POWER_DISCONNECTED);
+        pf.addAction(android.content.Intent.ACTION_BATTERY_LOW);
+        registerReceiver(power, pf);
         ignore.add(getPackageName());
         ignore.add("com.android.systemui");
         ignore.add("android");
@@ -76,6 +87,14 @@ public class GameWatcher extends AccessibilityService {
             scene = sc; bars = bl;
             new Thread(() -> { TouchRate.bars(this, bl); TouchRate.scene(this, sc); }).start();
         }
+        boolean by = picked && Bypass.forGame(this, pkg);
+        if (by != bypass) {
+            bypass = by;
+            new Thread(() -> {
+                if (!by) Bypass.set(this, false);
+                else if (Bypass.blocked(this) == null) Bypass.set(this, true);
+            }).start();
+        }
         int bo = picked ? Boost.get(this, pkg) : 0;
         if (bo != boost) { boost = bo; new Thread(() -> Boost.apply(this, bo)).start(); }
         int hz = picked ? Tweaks.hz(this, pkg) : 0;
@@ -90,7 +109,8 @@ public class GameWatcher extends AccessibilityService {
     @Override
     public void onDestroy() {
         running = false;
-        new Thread(() -> { Screen.restore(this); TouchRate.bars(this, false); TouchRate.scene(this, false); Boost.apply(this, 0); }).start();
+        try { unregisterReceiver(power); } catch (Exception ignored) {}
+        new Thread(() -> { Screen.restore(this); TouchRate.bars(this, false); TouchRate.scene(this, false); Boost.apply(this, 0); Bypass.set(this, false); }).start();
         super.onDestroy();
     }
 
