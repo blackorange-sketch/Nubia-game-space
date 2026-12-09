@@ -510,6 +510,7 @@ public class MainActivity extends Activity {
         if (f > 0) l.add("FPS " + f);
         if (r != 100) l.add("RES " + r + "%");
         if (z > 0) l.add(z + " Hz");
+        if (Boost.get(this, pkg) > 0) l.add("BOOST " + Boost.NAMES[Boost.get(this, pkg)]);
         if (TouchRate.barsLocked(this, pkg)) l.add("BARS LOCK");
         if (TouchRate.get(this, pkg) > 0) l.add("TOUCH MAX");
         else if (TouchRate.getStr(this, TouchRate.SEN, pkg) != null || TouchRate.getStr(this, TouchRate.FOLLOW, pkg) != null
@@ -675,6 +676,26 @@ public class MainActivity extends Activity {
             String err = GameWatcher.sync(this);
             if (err != null) toast(err);
         });
+        TextView boost = chip();
+        LinearLayout.LayoutParams bol = new LinearLayout.LayoutParams(0, -2, 1f);
+        bol.leftMargin = dp(6);
+        row2.addView(boost, bol);
+        Runnable showBoost = () -> {
+            int b = Boost.get(this, pkg);
+            boost.setText("BOOST  " + Boost.NAMES[b]);
+            boost.setTextColor(b == 0 ? DIM : 0xffffb74d);
+        };
+        showBoost.run();
+        boost.setOnClickListener(v -> {
+            if (!PerfModes.canWrite(this)) { toast("Grant the permission first (the card above)"); return; }
+            int b = (Boost.get(this, pkg) + 1) % Boost.NAMES.length;
+            Boost.put(this, pkg, b);
+            v.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP);
+            showBoost.run();
+            if (b == 1) toast("Experimental: the ROM's game boost (more heat). RUN / CPU / GPU are its three profiles");
+            String err = GameWatcher.sync(this);
+            if (err != null) toast(err);
+        });
         TextView test = chip();
         test.setText("TEST");
         test.setTextColor(DIM);
@@ -726,10 +747,25 @@ public class MainActivity extends Activity {
         });
         LinearLayout.LayoutParams r2 = new LinearLayout.LayoutParams(-1, -2);
         r2.topMargin = dp(6);
+        // three to a row: TOUCH SENS FOLLOW / EDGE BARS BOOST; the touch test as a link below
+        row2.removeAllViews(); row3.removeAllViews();
+        View[] order = {ct, tSen, tFol, tEdge, bars, boost};
+        for (int k = 0; k < order.length; k++) {
+            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(0, -2, 1f);
+            if (k % 3 != 0) lp.leftMargin = dp(6);
+            (k < 3 ? row2 : row3).addView(order[k], lp);
+        }
         col.addView(row2, r2);
         LinearLayout.LayoutParams r3 = new LinearLayout.LayoutParams(-1, -2);
         r3.topMargin = dp(6);
         col.addView(row3, r3);
+        test.setText("TOUCH TEST  ›");
+        test.setBackground(null);
+        test.setGravity(Gravity.END);
+        test.setTextSize(11);
+        LinearLayout.LayoutParams tr = new LinearLayout.LayoutParams(-1, -2);
+        tr.topMargin = dp(2);
+        col.addView(test, tr);
         Runnable showTouch = () -> {
             int t = TouchRate.get(this, pkg);
             ct.setText("TOUCH  " + (t == 0 ? "AUTO" : "MAX"));

@@ -21,13 +21,14 @@ public class GameWatcher extends AccessibilityService {
     String applied;          // the game whose rate is set now (null: the user's own setting)
     boolean scene;           // nubia_game_scene is on (a game with its own touch rate is in front)
     boolean bars;            // the system bars are locked (a game with BARS LOCK is in front)
+    int boost;               // the ROM's game boost now (0: off)
     final Set<String> ignore = new HashSet<>();
 
     static ComponentName me(Context c) { return new ComponentName(c, GameWatcher.class); }
 
     // on when a game has a rate, off otherwise (the rate the user had comes back)
     static String sync(Context c) {
-        boolean want = Tweaks.anyHz(c) || TouchRate.any(c);
+        boolean want = Tweaks.anyHz(c) || TouchRate.any(c) || Boost.any(c);
         try {
             String cur = Settings.Secure.getString(c.getContentResolver(), Settings.Secure.ENABLED_ACCESSIBILITY_SERVICES);
             String id = me(c).flattenToString();
@@ -39,7 +40,7 @@ public class GameWatcher extends AccessibilityService {
             if (want) s.add(id); else s.remove(id);
             Settings.Secure.putString(c.getContentResolver(), Settings.Secure.ENABLED_ACCESSIBILITY_SERVICES, String.join(":", s));
             if (want) Settings.Secure.putString(c.getContentResolver(), Settings.Secure.ACCESSIBILITY_ENABLED, "1");
-            if (!want) { Screen.restore(c); TouchRate.bars(c, false); TouchRate.scene(c, false); }
+            if (!want) { Screen.restore(c); TouchRate.bars(c, false); TouchRate.scene(c, false); Boost.apply(c, 0); }
             return null;
         } catch (SecurityException e) {
             return "grant the permission first (the card above)";
@@ -75,6 +76,8 @@ public class GameWatcher extends AccessibilityService {
             scene = sc; bars = bl;
             new Thread(() -> { TouchRate.bars(this, bl); TouchRate.scene(this, sc); }).start();
         }
+        int bo = picked ? Boost.get(this, pkg) : 0;
+        if (bo != boost) { boost = bo; new Thread(() -> Boost.apply(this, bo)).start(); }
         int hz = picked ? Tweaks.hz(this, pkg) : 0;
         String want = hz > 0 ? pkg : null;
         if (want == null ? applied == null : want.equals(applied)) return;
@@ -87,7 +90,7 @@ public class GameWatcher extends AccessibilityService {
     @Override
     public void onDestroy() {
         running = false;
-        new Thread(() -> { Screen.restore(this); TouchRate.bars(this, false); TouchRate.scene(this, false); }).start();
+        new Thread(() -> { Screen.restore(this); TouchRate.bars(this, false); TouchRate.scene(this, false); Boost.apply(this, 0); }).start();
         super.onDestroy();
     }
 
