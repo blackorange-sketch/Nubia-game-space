@@ -72,6 +72,28 @@ public class TouchTestActivity extends Activity {
         cl.leftMargin = dp(8);
         row.addView(clear, cl);
         col.addView(row);
+        TextView game = text("MEASURE IN A GAME (20 s)", 14, TEXT, true);
+        game.setGravity(Gravity.CENTER);
+        game.setPadding(dp(14), dp(10), dp(14), dp(10));
+        game.setBackgroundColor(0xff3a1412);
+        LinearLayout.LayoutParams gl = new LinearLayout.LayoutParams(-1, -2);
+        gl.topMargin = dp(8);
+        col.addView(game, gl);
+        game.setOnClickListener(v -> {
+            game.setEnabled(false);
+            game.setText("MEASURING… open your game and swipe");
+            hint.setText("Switch to the game now and keep a finger moving for a few seconds; come back here after 20 s.");
+            new Thread(() -> {
+                String r = TouchProbe.measure(20);
+                runOnUiThread(() -> {
+                    game.setEnabled(true);
+                    game.setText("MEASURE IN A GAME (20 s)");
+                    hint.setText(r);
+                    hint.setTextIsSelectable(true);
+                    ((android.content.ClipboardManager) getSystemService(CLIPBOARD_SERVICE)).setPrimaryClip(android.content.ClipData.newPlainText("touch", r));
+                });
+            }).start();
+        });
         pad = new Pad(this);
         LinearLayout.LayoutParams pl = new LinearLayout.LayoutParams(-1, 0, 1f);
         pl.topMargin = dp(12);

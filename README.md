@@ -21,6 +21,9 @@ Found in the ROM's `services.jar` and SystemUI (Z50S Pro, build `PQ82A02 … 202
 | `com.android.server.scene.GameDetector` (`ZteSceneDecisionService`, the performance scene) | `query(…/appadd?notify=false)`, column `component` = `package,Activity`; `call("getAllWhiteList")` → `Bundle` with `ArrayList<String> whiteList` |
 | `GameModeController`, `GameStrengthenModeCtrl`, `AutoFpsController`, `GameAssistController`, `NBArkBaseHandler`, SystemUI `GameSpaceController` | the same query |
 
+| `com.android.server.am.ScreenRefreshRateController.setTpReportRate` (on every app coming to the front, `noteAppForeground` → msg 19) | `Settings.Global` `NubiaperformanceTouchSampleRate`: listed app → writes `/proc/touchscreen/tp_report_rate` = `3` for `480`, `4` for any other value; unlisted game `3`, other apps `2` |
+| `com.android.server.fps.LcdTouchController.setGameInfos` (game mode on/off) | the per-game touch params from the same settings, only when the feature `ZTE_FEATURE_ANTI_MISOPERATE_NUBIA` is on |
+
 `GameDetector.isGameApp(pkg)` is true when the package is in ZTE's strategy database (category 22), in the white
 list, or in the Game Space list. Nobody checks which app answers at the address.
 
@@ -52,7 +55,7 @@ Each game also gets **TOUCH AUTO / 240 / 360 / 480 / 960 Hz**: Nubia's per-game 
 it too (with `NubiaperformanceTouchSen`, `…TouchFollow`, `…TouchMicroSensitive`). The ROM puts the rate on the touch
 driver (`/proc/touchscreen/tp_report_rate`, `play_game`) while that game is in front. Those nodes are closed to apps
 and the shell (SELinux `syna_proc`), so **TEST TOUCH** measures the rate instead: while it runs, Game Space counts as a
-game with the rate you pick there, and the pad shows how many touch reports a second arrive. Long press on it: a scan of
+game with the rate you pick there, and the pad shows how many touch reports a second arrive. **MEASURE IN A GAME** reads the panel's own kernel events (`getevent`, through Shizuku) for 20 s while you play, so it shows the real report rate inside any game. Long press on it: a scan of
 the touch setup, copied for a report.
 
 ## What else turns on for a listed game
