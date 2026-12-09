@@ -123,11 +123,15 @@ public class ExtrasActivity extends Activity {
                     String log = Grant.shizukuRunning() && Grant.shizukuAllowed()
                             ? Grant.sh("logcat -d -t 600 2>/dev/null | grep -iE 'QSTileHost|tile spec|QSFactory|" + t[0] + "Tile|ChargeSeparation' | tail -12").trim() : "(start Shizuku for the log)";
                     String rep = (err != null ? "Write failed: " + err + "\n\n" : "") + "Panel tiles now:\n" + now + "\n\nSystemUI log:\n" + log;
+                    boolean ok = add == Arrays.asList(now.split(",")).contains(t[0]);
                     runOnUiThread(() -> {
                         build();
-                        ((android.content.ClipboardManager) getSystemService(CLIPBOARD_SERVICE)).setPrimaryClip(android.content.ClipData.newPlainText("tiles", rep));
-                        new android.app.AlertDialog.Builder(this).setTitle((add ? "Added " : "Removed ") + t[1] + " (report copied)")
-                                .setMessage(rep).setPositiveButton("OK", null).show();
+                        if (ok) { toast(add ? t[1] + " added: pull down the panel" : t[1] + " removed"); return; }
+                        // only when SystemUI did not take it: the report, copied on request
+                        new android.app.AlertDialog.Builder(this).setTitle(t[1] + ": SystemUI did not take it")
+                                .setMessage(rep).setPositiveButton("OK", null)
+                                .setNeutralButton("COPY", (d, w) -> ((android.content.ClipboardManager) getSystemService(CLIPBOARD_SERVICE))
+                                        .setPrimaryClip(android.content.ClipData.newPlainText("tiles", rep))).show();
                     });
                 }).start();
             }));
