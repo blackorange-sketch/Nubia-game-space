@@ -37,10 +37,8 @@ final class Stats {
     private String[] zoneTypes;              // thermal zone types (direct read or from the shell)
     private volatile float[] shellTemps;     // from the shell loop
     private volatile int shellLoad = -1;
-    // frames on screen a second: SurfaceFlinger's page-flip count (transaction 1013, the shell may call it) per second.
-    // It counts every composed frame, so a game's own rate plus whatever else changes on screen (this window: 1 a second)
+    // the app in front's own frames a second: SurfaceFlinger's present times for its layer (dumpsys --latency, shell)
     volatile float fps = -1;
-    private long flipN = -1, flipT;
     private Process shell;
     private long lastIdle = -1, lastTotal = -1;
 
@@ -152,8 +150,29 @@ final class Stats {
             if (!Shizuku.pingBinder() || Shizuku.checkSelfPermission() != android.content.pm.PackageManager.PERMISSION_GRANTED) return;
             Method m = Shizuku.class.getDeclaredMethod("newProcess", String[].class, String[].class, String.class);
             m.setAccessible(true);
-            String script = "echo Y $(cat /sys/class/thermal/thermal_zone*/type); n=0; while true; do echo S $(head -1 /proc/stat); echo F $(service call SurfaceFlinger 1013 2>/dev/null); "
-                    + "if [ $((n % 2)) -eq 0 ]; then echo T $(cat /sys/class/thermal/thermal_zone*/temp 2>/dev/null); fi; n=$((n+1)); sleep 1; done";
+            String script = "# thermal zone names once; then each second: CPU load, the game's frames, every 2 s the temperatures\n" 
+                    + "echo Y $(cat /sys/class/thermal/thermal_zone*/type)\n" 
+                    + "n=0; L=; last=0\n" 
+                    + "while true; do\n" 
+                    + "  echo S $(head -1 /proc/stat)\n" 
+                    + "  # every 4 s: the layer of the app in front (its SurfaceView, else any of its layers)\n" 
+                    + "  if [ $((n % 4)) -eq 0 ]; then\n" 
+                    + "    P=$(dumpsys activity activities 2>/dev/null | grep -m1 -E 'topResumedActivity|mResumedActivity' | sed -E 's/.* ([a-zA-Z0-9_.]+)\\/.*/\\1/')\n" 
+                    + "    L=\n" 
+                    + "    if [ -n \"$P\" ]; then\n" 
+                    + "      L=$(dumpsys SurfaceFlinger --list 2>/dev/null | grep -F \"$P\" | grep -m1 SurfaceView)\n" 
+                    + "      [ -z \"$L\" ] && L=$(dumpsys SurfaceFlinger --list 2>/dev/null | grep -F \"$P\" | grep -v -E 'ActivityRecord|Task|Splash' | tail -1)\n" 
+                    + "    fi\n" 
+                    + "  fi\n" 
+                    + "  # frames the layer showed in the last second, from its present times (ns)\n" 
+                    + "  if [ -n \"$L\" ]; then\n" 
+                    + "    echo G $(dumpsys SurfaceFlinger --latency \"$L\" 2>/dev/null | awk 'NR>1 && $2>0 && $2<9e18 {t[k++]=$2} END {if (k<2) {print -1, 0; exit} x=t[k-1]; c=0; for (i=0;i<k;i++) if (t[i]>x-1e9) c++; printf \"%d %.0f\\n\", c, x}') \"$P\"\n" 
+                    + "  else\n" 
+                    + "    echo G -1 0 \"$P\"\n" 
+                    + "  fi\n" 
+                    + "  if [ $((n % 2)) -eq 0 ]; then echo T $(cat /sys/class/thermal/thermal_zone*/temp 2>/dev/null); fi\n" 
+                    + "  n=$((n+1)); sleep 1\n" 
+                    + "done\n";
             shell = (Process) m.invoke(null, new String[]{"sh", "-c", script}, null, null);
             final Process p = shell;
             Thread t = new Thread(() -> {
@@ -161,7 +180,7 @@ final class Stats {
                     String l;
                     while ((l = r.readLine()) != null) {
                         if (l.startsWith("S ")) shellLoad = loadFrom(l.substring(2));
-                        else if (l.startsWith("F ")) flip(l);
+                        else if (l.startsWith("G ")) frames(l);
                         else if (l.startsWith("Y ")) zoneTypes = l.substring(2).trim().split("\\s+");
                         else if (l.startsWith("T ")) {
                             String[] v = l.substring(2).trim().split("\\s+");
@@ -177,17 +196,23 @@ final class Stats {
         } catch (Throwable t) { shell = null; }
     }
 
-    // "F Result: Parcel(000a3c1f '....')"; timed on arrival (the shell writes each line at once)
-    private void flip(String l) {
+    volatile String fpsApp;     // the app the frames are counted for
+    private double lastPresent;
+
+    // "G <frames in the last second> <newest present time, ns> <package>"; no new frame since the last line: 0
+    private void frames(String l) {
         try {
-            long t = System.nanoTime();
-            int i = l.indexOf("Parcel(");
-            if (i < 0) { fps = -1; return; }
-            long n = Long.parseLong(l.substring(i + 7, i + 15), 16);
-            if (flipN >= 0 && n >= flipN && t > flipT) fps = (n - flipN) * 1e9f / (t - flipT);
-            flipN = n; flipT = t;
-        } catch (Exception e) { /* no count from this ROM */ }
+            String[] v = l.trim().split("\\s+");
+            int c = Integer.parseInt(v[1]);
+            double x = Double.parseDouble(v[2]);
+            fpsApp = v.length > 3 ? v[3] : null;
+            if (c < 0) { fps = -1; return; }
+            fps = x == lastPresent ? 0 : c;
+            lastPresent = x;
+        } catch (Exception e) { fps = -1; }
     }
+
+    boolean shellRunning() { return shell != null; }
 
     void stop() { if (shell != null) { shell.destroy(); shell = null; } }
 

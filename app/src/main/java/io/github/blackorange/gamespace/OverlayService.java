@@ -144,8 +144,10 @@ public class OverlayService extends Service {
         if (panel != null && ("scale".equals(key) || "alpha".equals(key))) { panel.applyPrefs(sp); relayout(); }
     };
 
+    int retry;
     final Runnable tick = new Runnable() {
         public void run() {
+            if (!stats.shellRunning() && ++retry % 5 == 0) stats.startShell();   // Shizuku came up after the window
             stats.update();
             h.post(() -> { if (panel != null) panel.invalidate(); });
             work.postDelayed(this, 1000);
@@ -230,7 +232,7 @@ public class OverlayService extends Service {
             text(c, "BAT " + pw + deg(s.batC), 116 * d, y, s.batC > 0 ? heat(s.batC + 15) : 0xff8d96a0);
             y = 77 * d;
             text(c, "FPS", 9 * d, y, 0xffe0322b);
-            text(c, s.fps >= 0 ? String.valueOf(Math.round(s.fps)) : "-- (needs Shizuku)", 38 * d, y, 0xffeef1f4);
+            text(c, s.fps >= 0 ? String.valueOf(Math.round(s.fps)) : !s.shellRunning() ? "-- (start Shizuku)" : "--", 38 * d, y, 0xffeef1f4);
         }
 
         String mhz(int m) { return m > 0 ? (m >= 1000 ? String.format(Locale.ROOT, "%.2f GHz", m / 1000f) : m + " MHz") : "--"; }
