@@ -60,6 +60,10 @@ game with the rate you pick there (the pad itself stays near 240 Hz: Android han
 touches (`PerformanceTouchProtectLev`, `switch&level`: OFF `0&0`, LOW `1&-1`, MID `1&0`, HIGH `1&1` →
 `rotation_limit_level`); AUTO leaves the game out of the list (the ROM's default). Any of them turns the game scene on.
 
+**BARS LOCK**: in the game scene a swipe no longer pulls the status bar or the navigation bar
+(`nubia_game_ban_statusbar`, `nubia_game_ban_naviges` with `cc_game_mis_operate` = 1, read by
+`DisplayPolicy.requestTransientBars`; global keys, on only while that game is in front).
+
 What raises the rate is Nubia's **game scene**: while a game with TOUCH MAX is in front, Game Space sets
 `Settings.Global nubia_game_scene = 1` (Nubia's own Game Space does this; the global ROM has nobody to), and the ROM's
 `GameModeController` → `LcdTouchController` puts the game's touch params on the driver. **MEASURE IN A GAME** reads the panel's own kernel events (`getevent`, through Shizuku) for 20 s while you play, so it shows the real report rate inside any game. Long press on it: a scan of

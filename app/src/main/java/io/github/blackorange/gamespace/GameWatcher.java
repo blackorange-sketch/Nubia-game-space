@@ -20,6 +20,7 @@ public class GameWatcher extends AccessibilityService {
     static volatile boolean running;
     String applied;          // the game whose rate is set now (null: the user's own setting)
     boolean scene;           // nubia_game_scene is on (a game with its own touch rate is in front)
+    boolean bars;            // the system bars are locked (a game with BARS LOCK is in front)
     final Set<String> ignore = new HashSet<>();
 
     static ComponentName me(Context c) { return new ComponentName(c, GameWatcher.class); }
@@ -38,7 +39,7 @@ public class GameWatcher extends AccessibilityService {
             if (want) s.add(id); else s.remove(id);
             Settings.Secure.putString(c.getContentResolver(), Settings.Secure.ENABLED_ACCESSIBILITY_SERVICES, String.join(":", s));
             if (want) Settings.Secure.putString(c.getContentResolver(), Settings.Secure.ACCESSIBILITY_ENABLED, "1");
-            if (!want) { Screen.restore(c); TouchRate.scene(c, false); }
+            if (!want) { Screen.restore(c); TouchRate.bars(c, false); TouchRate.scene(c, false); }
             return null;
         } catch (SecurityException e) {
             return "grant the permission first (the card above)";
@@ -69,7 +70,11 @@ public class GameWatcher extends AccessibilityService {
         boolean picked = Games.picked(this).contains(pkg);
         // Nubia's game scene for a game with its own touch rate: the ROM then puts the game's touch params on the driver
         boolean sc = picked && TouchRate.active(this, pkg);
-        if (sc != scene) { scene = sc; new Thread(() -> TouchRate.scene(this, sc)).start(); }
+        boolean bl = picked && TouchRate.barsLocked(this, pkg);
+        if (sc != scene || bl != bars) {
+            scene = sc; bars = bl;
+            new Thread(() -> { TouchRate.bars(this, bl); TouchRate.scene(this, sc); }).start();
+        }
         int hz = picked ? Tweaks.hz(this, pkg) : 0;
         String want = hz > 0 ? pkg : null;
         if (want == null ? applied == null : want.equals(applied)) return;
@@ -82,7 +87,7 @@ public class GameWatcher extends AccessibilityService {
     @Override
     public void onDestroy() {
         running = false;
-        new Thread(() -> { Screen.restore(this); TouchRate.scene(this, false); }).start();
+        new Thread(() -> { Screen.restore(this); TouchRate.bars(this, false); TouchRate.scene(this, false); }).start();
         super.onDestroy();
     }
 

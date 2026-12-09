@@ -77,13 +77,32 @@ final class TouchRate {
         return 0;
     }
 
+    // System bars locked in the game: DisplayPolicy.requestTransientBars ignores a swipe for the status bar
+    // (nubia_game_ban_statusbar) or the navigation bar (nubia_game_ban_naviges) while the game scene is on and
+    // cc_game_mis_operate is 1 (ZTE_FEATURE_ANTI_MISOPERATE_NUBIA). Global keys: on only while such a game is in front.
+    static boolean barsLocked(Context c, String pkg) { return Games.prefs(c).getBoolean("bars_" + pkg, false); }
+
+    static void lockBars(Context c, String pkg, boolean on) {
+        Games.prefs(c).edit().putBoolean("bars_" + pkg, on).apply();
+    }
+
+    static void bars(Context c, boolean on) {
+        ContentResolver cr = c.getContentResolver();
+        try {
+            if (on) Settings.Global.putInt(cr, "cc_game_mis_operate", 1);
+            Settings.Global.putInt(cr, "nubia_game_ban_statusbar", on ? 1 : 0);
+            Settings.Global.putInt(cr, "nubia_game_ban_naviges", on ? 1 : 0);
+        } catch (SecurityException ignored) {}
+    }
+
     // any touch param of its own: the game scene goes on for it, so the ROM applies them
     static boolean active(Context c, String pkg) {
-        return get(c, pkg) > 0 || getStr(c, SEN, pkg) != null || getStr(c, FOLLOW, pkg) != null || getStr(c, EDGE, pkg) != null;
+        return get(c, pkg) > 0 || barsLocked(c, pkg) || getStr(c, SEN, pkg) != null || getStr(c, FOLLOW, pkg) != null || getStr(c, EDGE, pkg) != null;
     }
 
     static void clear(Context c, String pkg) {
         set(c, pkg, 0);
+        lockBars(c, pkg, false);
         setStr(c, SEN, pkg, null);
         setStr(c, FOLLOW, pkg, null);
         setStr(c, EDGE, pkg, null);

@@ -510,8 +510,10 @@ public class MainActivity extends Activity {
         if (f > 0) l.add("FPS " + f);
         if (r != 100) l.add("RES " + r + "%");
         if (z > 0) l.add(z + " Hz");
+        if (TouchRate.barsLocked(this, pkg)) l.add("BARS LOCK");
         if (TouchRate.get(this, pkg) > 0) l.add("TOUCH MAX");
-        else if (TouchRate.active(this, pkg)) l.add("TOUCH");
+        else if (TouchRate.getStr(this, TouchRate.SEN, pkg) != null || TouchRate.getStr(this, TouchRate.FOLLOW, pkg) != null
+                || TouchRate.getStr(this, TouchRate.EDGE, pkg) != null) l.add("TOUCH");
         return String.join("  ·  ", l);
     }
 
@@ -653,8 +655,28 @@ public class MainActivity extends Activity {
         row2.setGravity(Gravity.CENTER_VERTICAL);
         TextView ct = chip();
         row2.addView(ct, new LinearLayout.LayoutParams(0, -2, 1f));
+        TextView bars = chip();
+        LinearLayout.LayoutParams bl = new LinearLayout.LayoutParams(0, -2, 1f);
+        bl.leftMargin = dp(6);
+        row2.addView(bars, bl);
+        Runnable showBars = () -> {
+            boolean on = TouchRate.barsLocked(this, pkg);
+            bars.setText("BARS  " + (on ? "LOCK" : "AUTO"));
+            bars.setTextColor(on ? TEXT : DIM);
+        };
+        showBars.run();
+        bars.setOnClickListener(v -> {
+            if (!PerfModes.canWrite(this)) { toast("Grant the permission first (the card above)"); return; }
+            boolean on = !TouchRate.barsLocked(this, pkg);
+            TouchRate.lockBars(this, pkg, on);
+            v.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP);
+            showBars.run();
+            if (on) toast("In this game a swipe no longer pulls the status / navigation bar");
+            String err = GameWatcher.sync(this);
+            if (err != null) toast(err);
+        });
         TextView test = chip();
-        test.setText("TEST TOUCH");
+        test.setText("TEST");
         test.setTextColor(DIM);
         LinearLayout.LayoutParams tl = new LinearLayout.LayoutParams(0, -2, 1f);
         tl.leftMargin = dp(6);
