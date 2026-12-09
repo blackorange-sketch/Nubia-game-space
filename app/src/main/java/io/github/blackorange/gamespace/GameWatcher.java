@@ -68,7 +68,7 @@ public class GameWatcher extends AccessibilityService {
         if (ignore.contains(pkg)) return;   // the shade, the keyboard, our own window: not a change of app
         boolean picked = Games.picked(this).contains(pkg);
         // Nubia's game scene for a game with its own touch rate: the ROM then puts the game's touch params on the driver
-        boolean sc = picked && TouchRate.get(this, pkg) > 0;
+        boolean sc = picked && TouchRate.active(this, pkg);
         if (sc != scene) { scene = sc; new Thread(() -> TouchRate.scene(this, sc)).start(); }
         int hz = picked ? Tweaks.hz(this, pkg) : 0;
         String want = hz > 0 ? pkg : null;

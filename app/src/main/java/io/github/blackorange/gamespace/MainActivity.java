@@ -92,6 +92,8 @@ public class MainActivity extends Activity {
 
     static final float S = 0.86f;   // the whole interface a bit smaller than Android's default size
 
+    static String signed(int v) { return v > 0 ? "+" + v : String.valueOf(v); }
+
     int dp(float v) { return (int) TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_DIP, v * S, getResources().getDisplayMetrics()); }
 
     TextView text(String s, float size, int color, boolean bold) {
@@ -516,7 +518,7 @@ public class MainActivity extends Activity {
                 v.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP);
                 c.animate().alpha(0f).translationX(dp(60)).setDuration(110).withEndAction(() -> {
                     Games.set(this, pkg, false);
-                    if (PerfModes.canWrite(this)) { PerfModes.set(this, pkg, 0); TouchRate.set(this, pkg, 0); }
+                    if (PerfModes.canWrite(this)) { PerfModes.set(this, pkg, 0); TouchRate.clear(this, pkg); }
                     rebuildGames(); rebuildAdd();
                 }).start();
             });
@@ -586,9 +588,55 @@ public class MainActivity extends Activity {
         LinearLayout.LayoutParams tl = new LinearLayout.LayoutParams(0, -2, 1f);
         tl.leftMargin = dp(6);
         row2.addView(test, tl);
+        // the game mode's other touch params: sensitivity, follow-hand speed, edge protection (Nubia's own per-game keys)
+        LinearLayout row3 = new LinearLayout(this);
+        TextView cs = chip(), cf = chip(), ce = chip();
+        row3.addView(cs, new LinearLayout.LayoutParams(0, -2, 1f));
+        LinearLayout.LayoutParams l3 = new LinearLayout.LayoutParams(0, -2, 1f);
+        l3.leftMargin = dp(6);
+        row3.addView(cf, l3);
+        LinearLayout.LayoutParams l4 = new LinearLayout.LayoutParams(0, -2, 1f);
+        l4.leftMargin = dp(6);
+        row3.addView(ce, l4);
+        Runnable showParams = () -> {
+            String sv = TouchRate.getStr(this, TouchRate.SEN, pkg), fv = TouchRate.getStr(this, TouchRate.FOLLOW, pkg);
+            int e = TouchRate.edge(this, pkg);
+            cs.setText("SENS  " + (sv == null ? "AUTO" : signed(TouchRate.level(this, TouchRate.SEN, pkg))));
+            cs.setTextColor(sv == null ? DIM : TEXT);
+            cf.setText("FOLLOW  " + (fv == null ? "AUTO" : signed(TouchRate.level(this, TouchRate.FOLLOW, pkg))));
+            cf.setTextColor(fv == null ? DIM : TEXT);
+            ce.setText("EDGE  " + TouchRate.EDGE_NAMES[e]);
+            ce.setTextColor(e == 0 ? DIM : TEXT);
+        };
+        showParams.run();
+        // AUTO -> -2 -> -1 -> 0 -> +1 -> +2 -> AUTO
+        java.util.function.BiConsumer<View, String> step = (v, key) -> {
+            if (!PerfModes.canWrite(this)) { toast("Grant the permission first (the card above)"); return; }
+            String cur = TouchRate.getStr(this, key, pkg);
+            String next = cur == null ? "-2" : TouchRate.level(this, key, pkg) >= 2 ? null : String.valueOf(TouchRate.level(this, key, pkg) + 1);
+            if (!TouchRate.setStr(this, key, pkg, next)) { toast("Could not change the setting"); return; }
+            v.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP);
+            String err = GameWatcher.sync(this);
+            if (err != null) toast(err);
+            showParams.run();
+        };
+        cs.setOnClickListener(v -> step.accept(v, TouchRate.SEN));
+        cf.setOnClickListener(v -> step.accept(v, TouchRate.FOLLOW));
+        ce.setOnClickListener(v -> {
+            if (!PerfModes.canWrite(this)) { toast("Grant the permission first (the card above)"); return; }
+            int e = (TouchRate.edge(this, pkg) + 1) % TouchRate.EDGES.length;
+            if (!TouchRate.setStr(this, TouchRate.EDGE, pkg, TouchRate.EDGES[e])) { toast("Could not change the setting"); return; }
+            v.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP);
+            String err = GameWatcher.sync(this);
+            if (err != null) toast(err);
+            showParams.run();
+        });
         LinearLayout.LayoutParams r2 = new LinearLayout.LayoutParams(-1, -2);
         r2.topMargin = dp(6);
         col.addView(row2, r2);
+        LinearLayout.LayoutParams r3 = new LinearLayout.LayoutParams(-1, -2);
+        r3.topMargin = dp(6);
+        col.addView(row3, r3);
         Runnable showTouch = () -> {
             int t = TouchRate.get(this, pkg);
             ct.setText("TOUCH  " + (t == 0 ? "AUTO" : "MAX"));

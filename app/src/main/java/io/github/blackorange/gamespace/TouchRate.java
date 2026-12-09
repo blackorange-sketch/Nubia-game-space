@@ -33,8 +33,64 @@ final class TouchRate {
         } catch (Exception e) { Grant.sh("settings put global " + SCENE + " " + (on ? 1 : 0)); }
     }
 
+    // The game mode's other touch params, same "pkg+value," lists. LcdTouchController maps the values to driver levels
+    // (TpParmInfor; a value outside its map would throw in system_server, so only these are written):
+    //   NubiaperformanceTouchSen / ...TouchFollow: -2..2 -> sensibility / follow_hand_level 0..4 (unlisted: 0 -> 2)
+    //   PerformanceTouchProtectLev: "switch&level", switch 1 = on; level -1/0/1 -> rotation_limit_level 1/2/3;
+    //   switch 0 -> level 0 (off). Unlisted: on, level 1.
+    static final String SEN = "NubiaperformanceTouchSen", FOLLOW = "NubiaperformanceTouchFollow", EDGE = "PerformanceTouchProtectLev";
+    static final String[] EDGES = {null, "0&0", "1&-1", "1&0", "1&1"};
+    static final String[] EDGE_NAMES = {"AUTO", "OFF", "LOW", "MID", "HIGH"};
+
+    static Map<String, String> parseStr(String v) {
+        Map<String, String> m = new java.util.LinkedHashMap<>();
+        if (v == null) return m;
+        for (String e : v.split(",")) {
+            int plus = e.indexOf('+');
+            if (plus > 0) m.put(e.substring(0, plus).trim(), e.substring(plus + 1).trim());
+        }
+        return m;
+    }
+
+    static String getStr(Context c, String key, String pkg) {
+        return parseStr(Settings.Global.getString(c.getContentResolver(), key)).get(pkg);
+    }
+
+    // null removes the game's entry (the ROM's default)
+    static boolean setStr(Context c, String key, String pkg, String v) {
+        ContentResolver cr = c.getContentResolver();
+        Map<String, String> m = parseStr(Settings.Global.getString(cr, key));
+        if (v == null) m.remove(pkg); else m.put(pkg, v);
+        StringBuilder b = new StringBuilder();
+        for (Map.Entry<String, String> e : m.entrySet()) b.append(e.getKey()).append('+').append(e.getValue()).append(',');
+        try { return Settings.Global.putString(cr, key, b.toString()); } catch (SecurityException e) { return false; }
+    }
+
+    // -2..2, 0 when the game has none
+    static int level(Context c, String key, String pkg) {
+        try { String v = getStr(c, key, pkg); return v == null ? 0 : Integer.parseInt(v); } catch (NumberFormatException e) { return 0; }
+    }
+
+    static int edge(Context c, String pkg) {
+        String v = getStr(c, EDGE, pkg);
+        for (int i = 1; i < EDGES.length; i++) if (EDGES[i].equals(v)) return i;
+        return 0;
+    }
+
+    // any touch param of its own: the game scene goes on for it, so the ROM applies them
+    static boolean active(Context c, String pkg) {
+        return get(c, pkg) > 0 || getStr(c, SEN, pkg) != null || getStr(c, FOLLOW, pkg) != null || getStr(c, EDGE, pkg) != null;
+    }
+
+    static void clear(Context c, String pkg) {
+        set(c, pkg, 0);
+        setStr(c, SEN, pkg, null);
+        setStr(c, FOLLOW, pkg, null);
+        setStr(c, EDGE, pkg, null);
+    }
+
     static boolean any(Context c) {
-        for (String pkg : Games.picked(c)) if (get(c, pkg) > 0) return true;
+        for (String pkg : Games.picked(c)) if (active(c, pkg)) return true;
         return false;
     }
 
