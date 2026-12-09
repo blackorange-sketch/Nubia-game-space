@@ -104,6 +104,20 @@ public class ExtrasActivity extends Activity {
         col.addView(text("QUICK SETTINGS TILES", 13, RED, true));
         boolean can = PerfModes.canWrite(this);
         List<String> tiles = tiles();
+        // Game Space's own tile: app tiles (custom(...)) pass SystemUI's allow-list
+        String mine = "custom(" + getPackageName() + "/.BypassTile)";
+        boolean mineOn = tiles.contains(mine);
+        col.addView(row("Bypass charging (Game Space)", "Game Space's own tile: power from the charger, battery not charging",
+                mineOn ? "REMOVE" : "ADD", mineOn, v -> {
+            if (!can) { toast("Grant the permission first (main screen)"); return; }
+            List<String> l = tiles();
+            if (l.contains(mine)) l.remove(mine); else l.add(mine);
+            try {
+                Settings.Secure.putString(getContentResolver(), TILES, String.join(",", l));
+                toast(l.contains(mine) ? "Tile added: pull down the panel" : "Tile removed");
+            } catch (SecurityException e) { toast("Could not change the panel"); }
+            build();
+        }));
         for (String[] t : TILE_LIST) {
             boolean on = tiles.contains(t[0]);
             col.addView(row(t[1], t[2] + "  ·  " + t[0], on ? "REMOVE" : "ADD", on, v -> {
