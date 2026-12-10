@@ -101,12 +101,21 @@ public class CleanupActivity extends Activity {
         if (!Grant.shizukuRunning() || !Grant.shizukuAllowed()) { status.setText("Start Shizuku and allow Game Space: apps are turned off through the shell."); return; }
         new Thread(() -> {
             String all = Grant.sh("pm list packages"), off = Grant.sh("pm list packages -d"), sys = Grant.sh("pm list packages -s");
+            String fz = Grant.sh("settings get global cached_apps_freezer").trim();
+            String fzNow = Grant.sh("dumpsys activity settings 2>/dev/null | grep -m1 -iE 'use_freezer'").trim();
+            String lg = Grant.sh("logcat -g 2>/dev/null | head -1").trim();
             Set<String> a = new HashSet<>(), d = new HashSet<>();
             for (String l : all.split("\n")) if (l.startsWith("package:")) a.add(l.substring(8).trim());
             for (String l : off.split("\n")) if (l.startsWith("package:")) d.add(l.substring(8).trim());
             Set<String> sy = new HashSet<>();
             for (String l : sys.split("\n")) if (l.startsWith("package:")) sy.add(l.substring(8).trim());
-            runOnUiThread(() -> { installed.clear(); installed.addAll(a); disabled.clear(); disabled.addAll(d); systemPkgs = sy; build(); });
+            runOnUiThread(() -> {
+                installed.clear(); installed.addAll(a); disabled.clear(); disabled.addAll(d); systemPkgs = sy;
+                freezer = "null".equals(fz) ? "" : fz;
+                freezerNow = fzNow.contains("true") ? "on" : fzNow.contains("false") ? "off" : "";
+                logSize = lg.replaceAll(".*ring buffer is ([^ ,]+).*", "$1");
+                build();
+            });
         }).start();
     }
 
@@ -131,11 +140,49 @@ public class CleanupActivity extends Activity {
                 }).show());
         col.addView(all);
 
+        tweaks();
         optimize();
         section("SAFE TO TURN OFF", GREEN, SAFE, true);
         section("YOUR CHOICE", YELLOW, OPTIONAL, true);
         section("KEEP", RED, KEEP, false);
         others();
+    }
+
+    String freezer = "", logSize = "", freezerNow = "";
+
+    // system-wide switches: the cached-apps freezer and the log buffer
+    void tweaks() {
+        TextView h = text("SYSTEM TWEAKS", 13, 0xff8ab4ff, true);
+        h.setPadding(0, dp(18), 0, 0);
+        col.addView(h);
+        boolean fOn = "enabled".equals(freezer);
+        col.addView(action("Freeze background apps", "Apps waiting in the background are frozen: no CPU, less heat; they open as fast. "
+                + "Takes effect after a restart.\nSetting: " + (freezer.isEmpty() ? "device default" : freezer) + (freezerNow.isEmpty() ? "" : "  ·  now: " + freezerNow),
+                fOn ? "DEFAULT" : "ENABLE", v -> shellThen(fOn ? "settings put global cached_apps_freezer device_default"
+                        : "settings put global cached_apps_freezer enabled", fOn ? "Back to the default after a restart" : "On after a restart")));
+        col.addView(action("Log buffer", "Smaller system log: a little less memory and writing. 256K keeps enough for Game Space's checks.\nNow: "
+                + (logSize.isEmpty() ? "?" : logSize),
+                "CHANGE", v -> new AlertDialog.Builder(this).setTitle("Log buffer per log")
+                        .setItems(new String[]{"64K (smallest)", "256K (recommended)", "1M (larger)", "Default"}, (d, w) -> {
+                            String sz = w == 0 ? "64K" : w == 1 ? "256K" : w == 2 ? "1M" : "";
+                            // persist for the next start, and apply to the running log now
+                            String c = sz.isEmpty() ? "setprop persist.logd.size ''; logcat -G 256K"
+                                    : "setprop persist.logd.size " + sz + "; logcat -G " + sz;
+                            shellThen(c + "; logcat -g | head -3", "Log buffer: " + (sz.isEmpty() ? "default" : sz));
+                        }).show()));
+    }
+
+    void shellThen(String cmd, String msg) {
+        if (!Grant.shizukuRunning() || !Grant.shizukuAllowed()) { Toast.makeText(this, "Start Shizuku and allow Game Space", Toast.LENGTH_SHORT).show(); return; }
+        new Thread(() -> {
+            String out = Grant.sh(cmd);
+            runOnUiThread(() -> {
+                boolean bad = out.toLowerCase().contains("denied") || out.toLowerCase().contains("failed") || out.toLowerCase().contains("exception");
+                if (bad) new AlertDialog.Builder(this).setTitle("Not fully applied").setMessage(out).setPositiveButton("OK", null).show();
+                else Toast.makeText(this, msg, Toast.LENGTH_SHORT).show();
+                load();
+            });
+        }).start();
     }
 
     // ART compilation: apps run from compiled code instead of interpreted / JIT-compiled bytecode
