@@ -100,11 +100,13 @@ public class CleanupActivity extends Activity {
         col.addView(status);
         if (!Grant.shizukuRunning() || !Grant.shizukuAllowed()) { status.setText("Start Shizuku and allow Game Space: apps are turned off through the shell."); return; }
         new Thread(() -> {
-            String all = Grant.sh("pm list packages"), off = Grant.sh("pm list packages -d");
+            String all = Grant.sh("pm list packages"), off = Grant.sh("pm list packages -d"), sys = Grant.sh("pm list packages -s");
             Set<String> a = new HashSet<>(), d = new HashSet<>();
             for (String l : all.split("\n")) if (l.startsWith("package:")) a.add(l.substring(8).trim());
             for (String l : off.split("\n")) if (l.startsWith("package:")) d.add(l.substring(8).trim());
-            runOnUiThread(() -> { installed.clear(); installed.addAll(a); disabled.clear(); disabled.addAll(d); build(); });
+            Set<String> sy = new HashSet<>();
+            for (String l : sys.split("\n")) if (l.startsWith("package:")) sy.add(l.substring(8).trim());
+            runOnUiThread(() -> { installed.clear(); installed.addAll(a); disabled.clear(); disabled.addAll(d); systemPkgs = sy; build(); });
         }).start();
     }
 
@@ -129,9 +131,97 @@ public class CleanupActivity extends Activity {
                 }).show());
         col.addView(all);
 
+        optimize();
         section("SAFE TO TURN OFF", GREEN, SAFE, true);
         section("YOUR CHOICE", YELLOW, OPTIONAL, true);
         section("KEEP", RED, KEEP, false);
+        others();
+    }
+
+    // ART compilation: apps run from compiled code instead of interpreted / JIT-compiled bytecode
+    void optimize() {
+        TextView h = text("OPTIMIZE APPS", 13, 0xff8ab4ff, true);
+        h.setPadding(0, dp(18), 0, 0);
+        col.addView(h);
+        col.addView(action("All apps (recommended)", "The system's own optimization run (speed-profile from how you use each app). A few minutes",
+                "RUN", v -> compile("cmd package bg-dexopt-job", "All apps optimized")));
+        col.addView(action("Your games: full compile", "speed: all of each game's Java code compiled ahead of time. Helps launchers and Java-heavy games; "
+                + "games in native code (most 3D games) gain little. Takes more storage",
+                "RUN", v -> {
+            StringBuilder c = new StringBuilder();
+            for (String g : Games.picked(this)) c.append("cmd package compile -m speed -f ").append(g).append("; ");
+            if (c.length() == 0) { Toast.makeText(this, "No games in your list", Toast.LENGTH_SHORT).show(); return; }
+            compile(c.toString(), "Games compiled");
+        }));
+        col.addView(action("Undo full compile", "Back to the normal profile for your games (frees the storage)",
+                "RESET", v -> {
+            StringBuilder c = new StringBuilder();
+            for (String g : Games.picked(this)) c.append("cmd package compile -m speed-profile -f ").append(g).append("; ");
+            if (c.length() > 0) compile(c.toString(), "Games back to the normal profile");
+        }));
+    }
+
+    void compile(String cmd, String done) {
+        if (!Grant.shizukuRunning() || !Grant.shizukuAllowed()) { Toast.makeText(this, "Start Shizuku and allow Game Space", Toast.LENGTH_SHORT).show(); return; }
+        AlertDialog d = new AlertDialog.Builder(this).setTitle("Optimizing…").setMessage("This can take a few minutes. Keep Game Space open.")
+                .setCancelable(false).show();
+        long t0 = System.currentTimeMillis();
+        new Thread(() -> {
+            String out = Grant.sh(cmd);
+            long s2 = (System.currentTimeMillis() - t0) / 1000;
+            runOnUiThread(() -> {
+                d.dismiss();
+                boolean bad = out.toLowerCase().contains("failure") || out.toLowerCase().contains("exception");
+                new AlertDialog.Builder(this).setTitle(bad ? "Finished with errors" : done + " (" + s2 + " s)")
+                        .setMessage(out.isEmpty() ? "Done." : out.length() > 1500 ? out.substring(0, 1500) + "…" : out)
+                        .setPositiveButton("OK", null).show();
+            });
+        }).start();
+    }
+
+    View action(String title, String sub, String btn, View.OnClickListener go) {
+        LinearLayout r = new LinearLayout(this);
+        r.setGravity(Gravity.CENTER_VERTICAL);
+        r.setBackgroundColor(CARD);
+        r.setPadding(dp(12), dp(10), dp(10), dp(10));
+        LinearLayout tc = new LinearLayout(this);
+        tc.setOrientation(LinearLayout.VERTICAL);
+        tc.addView(text(title, 15, TEXT, true));
+        tc.addView(text(sub, 11, DIM, false));
+        r.addView(tc, new LinearLayout.LayoutParams(0, -2, 1f));
+        TextView a = text(btn, 13, 0xffffffff, true);
+        a.setPadding(dp(12), dp(8), dp(12), dp(8));
+        a.setBackgroundColor(0xff2a4a8a);
+        a.setOnClickListener(go);
+        r.addView(a);
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-1, -2);
+        lp.topMargin = dp(6);
+        r.setLayoutParams(lp);
+        return r;
+    }
+
+    boolean showOthers;
+    Set<String> systemPkgs = new HashSet<>();
+
+    // every other system app on the phone: not checked by anyone, so folded away and marked as such
+    void others() {
+        Set<String> known = new HashSet<>();
+        for (String[][] l : new String[][][]{SAFE, OPTIONAL, KEEP}) for (String[] e : l) for (String p : e[0].split(" ")) known.add(p);
+        java.util.List<String> rest = new java.util.ArrayList<>();
+        for (String p : systemPkgs) if (!known.contains(p) && !p.startsWith("android") && !p.contains("overlay") && !p.endsWith(".res")
+                && !p.equals("com.android.systemui") && !p.equals("com.android.settings") && !p.equals("com.android.phone")
+                && !p.equals("com.android.providers.settings") && !p.equals("com.google.android.gms") && !p.equals("com.google.android.gsf")) rest.add(p);
+        java.util.Collections.sort(rest);
+        TextView h = text((showOthers ? "▾ " : "▸ ") + "OTHER SYSTEM APPS · " + rest.size() + " (not checked: careful)", 13, DIM, true);
+        h.setPadding(0, dp(18), 0, dp(4));
+        h.setOnClickListener(v -> { showOthers = !showOthers; build(); });
+        col.addView(h);
+        if (!showOthers) return;
+        TextView w = text("Nobody checked these for this phone. Turn off only what you know; if something breaks, come back and ENABLE it.", 11, YELLOW, false);
+        col.addView(w);
+        String[][] list = new String[rest.size()][];
+        for (int i = 0; i < rest.size(); i++) list[i] = new String[]{rest.get(i), rest.get(i), ""};
+        section("", DIM, list, true);
     }
 
     void section(String title, int color, String[][] list, boolean switchable) {
