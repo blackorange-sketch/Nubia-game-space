@@ -111,6 +111,23 @@ public class ExtrasActivity extends Activity {
                 runOnUiThread(() -> { toast(ok ? "Charging restored: unplug and plug the cable in again" : "Could not change it"); build(); });
             }).start();
         }));
+        // Termux cannot call the package service on this ROM ("Failed transaction"); the shell (Shizuku) can
+        col.addView(row("Export app lists", "Enabled / disabled system packages, your apps, memory and services → Download/gs_*.txt",
+                "EXPORT", false, v -> {
+            if (!Grant.shizukuRunning() || !Grant.shizukuAllowed()) { toast("Start Shizuku and allow Game Space"); return; }
+            toast("Exporting…");
+            new Thread(() -> {
+                String d = "/sdcard/Download/";
+                String out = Grant.sh("pm list packages -s -e | sed 's/package://' | sort > " + d + "gs_sys_enabled.txt; "
+                        + "pm list packages -d | sed 's/package://' | sort > " + d + "gs_disabled.txt; "
+                        + "pm list packages -3 | sed 's/package://' | sort > " + d + "gs_user_apps.txt; "
+                        + "dumpsys meminfo | sed -n '/Total PSS by process/,/Total PSS by OOM/p' | head -80 > " + d + "gs_meminfo.txt; "
+                        + "dumpsys activity services | grep -E 'ServiceRecord\\{' | sed -E 's/.* ([a-zA-Z0-9_.]+)\\/.*/\\1/' | sort | uniq -c | sort -rn > " + d + "gs_services.txt; "
+                        + "wc -l " + d + "gs_*.txt");
+                runOnUiThread(() -> new android.app.AlertDialog.Builder(this).setTitle("Exported to Download")
+                        .setMessage(out.trim()).setPositiveButton("OK", null).show());
+            }).start();
+        }));
         TextView sp = text("", 4, DIM, false);
         col.addView(sp);
         col.addView(text("QUICK SETTINGS TILES", 13, RED, true));
