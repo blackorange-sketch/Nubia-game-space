@@ -128,6 +128,35 @@ public class ExtrasActivity extends Activity {
                         .setMessage(out.trim()).setPositiveButton("OK", null).show());
             }).start();
         }));
+        // which graphics drivers the phone has and which apps use which
+        col.addView(row("GPU drivers", "The ROM's driver, the updatable Qualcomm driver and which apps are opted in / out",
+                "CHECK", false, v -> {
+            if (!Grant.shizukuRunning() || !Grant.shizukuAllowed()) { toast("Start Shizuku and allow Game Space"); return; }
+            toast("Reading…");
+            new Thread(() -> {
+                String out = Grant.sh(
+                        "echo '## properties'; getprop | grep -iE 'ro.gfx.driver|ro.hardware.(vulkan|egl)|graphics|gpu|adreno' ; "
+                      + "echo; echo '## updatable driver packages'; for p in $(pm list packages | sed 's/package://' | grep -iE 'gpudriver|gfxdriver|graphics.driver|turnip|adreno'); do "
+                      + "echo \"$p\"; dumpsys package $p | grep -m3 -E 'versionName|versionCode|codePath'; done; "
+                      + "echo; echo '## settings'; for k in updatable_driver_all_apps updatable_driver_production_opt_in_apps updatable_driver_prerelease_opt_in_apps "
+                      + "updatable_driver_production_opt_out_apps updatable_driver_production_denylist updatable_driver_production_allowlist "
+                      + "updatable_driver_sphal_libraries game_driver_all_apps game_driver_opt_in_apps game_driver_opt_out_apps angle_gl_driver_selection_pkgs angle_gl_driver_selection_values; do "
+                      + "echo \"$k = $(settings get global $k)\"; done; "
+                      + "echo; echo '## in use now'; dumpsys SurfaceFlinger 2>/dev/null | grep -m3 -iE 'GLES:|vulkan'; "
+                      + "dumpsys gpu 2>/dev/null | head -20");
+                runOnUiThread(() -> {
+                    android.widget.ScrollView sv2 = new android.widget.ScrollView(this);
+                    TextView tv = text(out, 11, TEXT, false);
+                    tv.setTypeface(Typeface.MONOSPACE);
+                    tv.setTextIsSelectable(true);
+                    tv.setPadding(dp(16), dp(12), dp(16), dp(12));
+                    sv2.addView(tv);
+                    new android.app.AlertDialog.Builder(this).setTitle("GPU drivers").setView(sv2).setPositiveButton("OK", null)
+                            .setNeutralButton("COPY", (d, w) -> ((android.content.ClipboardManager) getSystemService(CLIPBOARD_SERVICE))
+                                    .setPrimaryClip(android.content.ClipData.newPlainText("gpu", out))).show();
+                });
+            }).start();
+        }));
         TextView sp = text("", 4, DIM, false);
         col.addView(sp);
         col.addView(text("QUICK SETTINGS TILES", 13, RED, true));
