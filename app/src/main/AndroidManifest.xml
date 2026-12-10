@@ -43,6 +43,11 @@
         </service>
 
         <activity
+            android:name=".CleanupActivity"
+            android:exported="false"
+            android:screenOrientation="portrait" />
+
+        <activity
             android:name=".ExtrasActivity"
             android:exported="false"
             android:screenOrientation="portrait" />
