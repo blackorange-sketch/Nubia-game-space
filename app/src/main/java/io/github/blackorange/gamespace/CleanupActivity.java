@@ -113,7 +113,9 @@ public class CleanupActivity extends Activity {
                 installed.clear(); installed.addAll(a); disabled.clear(); disabled.addAll(d); systemPkgs = sy;
                 freezer = "null".equals(fz) ? "" : fz;
                 freezerNow = fzNow.contains("true") ? "on" : fzNow.contains("false") ? "off" : "";
-                logSize = lg.replaceAll(".*ring buffer is ([^ ,]+).*", "$1");
+                // "main: ring buffer is 4 MiB (… consumed), max entry is …"
+                java.util.regex.Matcher mm = java.util.regex.Pattern.compile("ring buffer is ([0-9.]+ ?[KMG]?i?B?)").matcher(lg);
+                logSize = mm.find() ? mm.group(1).trim() : lg;
                 build();
             });
         }).start();
@@ -155,11 +157,15 @@ public class CleanupActivity extends Activity {
         TextView h = text("SYSTEM TWEAKS", 13, 0xff8ab4ff, true);
         h.setPadding(0, dp(18), 0, 0);
         col.addView(h);
-        boolean fOn = "enabled".equals(freezer);
+        // the value may be written in the phone's language by the ROM's own settings ("увимкнений"); what counts is "now"
+        boolean fOn = "on".equals(freezerNow) || "enabled".equals(freezer);
         col.addView(action("Freeze background apps", "Apps waiting in the background are frozen: no CPU, less heat; they open as fast. "
                 + "Takes effect after a restart.\nSetting: " + (freezer.isEmpty() ? "device default" : freezer) + (freezerNow.isEmpty() ? "" : "  ·  now: " + freezerNow),
-                fOn ? "DEFAULT" : "ENABLE", v -> shellThen(fOn ? "settings put global cached_apps_freezer device_default"
-                        : "settings put global cached_apps_freezer enabled", fOn ? "Back to the default after a restart" : "On after a restart")));
+                fOn ? "ON ✓" : "ENABLE", v -> {
+                    if (fOn) { new AlertDialog.Builder(this).setTitle("Freezer is on").setMessage("Background apps are already frozen. Turn it back to the device default?")
+                            .setNegativeButton("Keep on", null).setPositiveButton("Default", (d, w) -> shellThen("settings put global cached_apps_freezer device_default", "Back to the default after a restart")).show(); return; }
+                    shellThen("settings put global cached_apps_freezer enabled", "On after a restart");
+                }));
         col.addView(action("Log buffer", "Smaller system log: a little less memory and writing. 256K keeps enough for Game Space's checks.\nNow: "
                 + (logSize.isEmpty() ? "?" : logSize),
                 "CHANGE", v -> new AlertDialog.Builder(this).setTitle("Log buffer per log")
