@@ -28,6 +28,7 @@ public class AppAddProvider extends ContentProvider {
 
     @Override
     public Cursor query(Uri uri, String[] projection, String selection, String[] args, String sort) {
+        GameWatcher.syncAsync(getContext());   // the system asks when a game starts: is the watcher running?
         List<String> comps = Games.components(getContext());
         // the columns Nubia's database has as far as is known; the system reads "component"
         MatrixCursor c = new MatrixCursor(new String[]{"_id", "component", "packagename", "position"});
@@ -43,6 +44,7 @@ public class AppAddProvider extends ContentProvider {
 
     @Override
     public Bundle call(String method, String arg, Bundle extras) {
+        GameWatcher.syncAsync(getContext());
         Bundle b = new Bundle();
         ArrayList<String> pkgs = new ArrayList<>();
         for (String comp : Games.components(getContext())) pkgs.add(comp.substring(0, comp.indexOf(',')));

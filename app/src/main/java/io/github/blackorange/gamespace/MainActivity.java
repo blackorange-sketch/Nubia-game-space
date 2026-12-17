@@ -565,7 +565,12 @@ public class MainActivity extends Activity {
                     Intent li = getPackageManager().getLaunchIntentForPackage(pkg);
                     if (li == null) { toast("This app has no launcher screen"); return; }
                     li.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
-                    try { startActivity(li); } catch (Exception e) { toast("Could not start it"); }
+                    Runnable go = () -> { try { startActivity(li); } catch (Exception e) { toast("Could not start it"); } };
+                    // the watcher applies the game's settings; if the system stopped it, start it first
+                    if (GameWatcher.dead(this)) {
+                        toast("Restarting the game watcher…");
+                        new Thread(() -> { boolean ok = GameWatcher.heal(this); h.postDelayed(go, ok ? 900 : 0); }).start();
+                    } else go.run();
                 });
                 top.addView(play);
             }

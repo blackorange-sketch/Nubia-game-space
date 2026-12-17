@@ -34,16 +34,99 @@ public class GameWatcher extends AccessibilityService {
 
     static ComponentName me(Context c) { return new ComponentName(c, GameWatcher.class); }
 
+    static boolean wanted(Context c) {
+        return Tweaks.anyHz(c) || TouchRate.any(c) || Boost.any(c) || Bypass.anyGame(c) || Bypass.on(c);
+    }
+
+    // The system lists the watcher as enabled but does not necessarily run it: when its process is killed (memory, the
+    // ROM's cleaner) Android marks the service "not working" and never binds it again, while the setting still names
+    // it. So "listed" is not enough: ask the system which accessibility services are really bound.
+    static boolean bound(Context c) {
+        try {
+            android.view.accessibility.AccessibilityManager am =
+                    (android.view.accessibility.AccessibilityManager) c.getSystemService(Context.ACCESSIBILITY_SERVICE);
+            for (android.accessibilityservice.AccessibilityServiceInfo i
+                    : am.getEnabledAccessibilityServiceList(android.accessibilityservice.AccessibilityServiceInfo.FEEDBACK_ALL_MASK)) {
+                android.content.pm.ServiceInfo si = i.getResolveInfo().serviceInfo;
+                if (si.packageName.equals(c.getPackageName()) && si.name.equals(GameWatcher.class.getName())) return true;
+            }
+        } catch (Exception ignored) { return true; }   // cannot ask: do not shake the setting for nothing
+        return false;
+    }
+
+    static long lastHeal, lastChange;   // (this process: the app's, where sync / heal run)
+
+    static SharedPreferences stats(Context c) { return c.getSharedPreferences("watch_stats", Context.MODE_PRIVATE | Context.MODE_MULTI_PROCESS); }
+
+    // the watcher is wanted, listed and not running: take it out of the list and put it back, which clears the
+    // "not working" mark and makes the system start it again. Blocks ~1 s: not on the UI thread.
+    static synchronized boolean heal(Context c) {
+        long now = android.os.SystemClock.elapsedRealtime();
+        if (now < 120000 || now - lastHeal < 20000 || now - lastChange < 20000) return false;   // booting / just changed / just tried
+        if (!wanted(c) || !PerfModes.canWrite(c) || bound(c)) return false;
+        lastHeal = now;
+        try {
+            if (!setListed(c, false)) return false;
+            try { Thread.sleep(700); } catch (InterruptedException ignored) {}
+            setListed(c, true);
+            stats(c).edit().putLong("healed_at", System.currentTimeMillis()).putInt("healed_n", stats(c).getInt("healed_n", 0) + 1).apply();
+            Log.i("GameSpace", "watcher was not running: restarted");
+            return true;
+        } catch (Exception e) {
+            return false;
+        }
+    }
+
+    static boolean setListed(Context c, boolean add) {
+        try {
+            String cur = Settings.Secure.getString(c.getContentResolver(), Settings.Secure.ENABLED_ACCESSIBILITY_SERVICES);
+            String id = me(c).flattenToString();
+            Set<String> s = new java.util.LinkedHashSet<>();
+            if (cur != null && !cur.isEmpty()) for (String x : cur.split(":")) if (!x.isEmpty()) s.add(x);
+            s.remove(me(c).flattenToShortString());
+            s.remove(id);
+            if (add) s.add(id);
+            Settings.Secure.putString(c.getContentResolver(), Settings.Secure.ENABLED_ACCESSIBILITY_SERVICES, String.join(":", s));
+            if (add) Settings.Secure.putString(c.getContentResolver(), Settings.Secure.ACCESSIBILITY_ENABLED, "1");
+            return true;
+        } catch (Exception e) {
+            return false;
+        }
+    }
+
+    // wanted but not running (and nothing is starting it right now)
+    static boolean dead(Context c) {
+        long now = android.os.SystemClock.elapsedRealtime();
+        return wanted(c) && PerfModes.canWrite(c) && now - lastChange > 20000 && !bound(c);
+    }
+
+    // from places that may not wait (the provider the system asks, the tile): look and heal in the background
+    static long lastAsync;
+
+    static void syncAsync(Context c) {
+        long now = android.os.SystemClock.elapsedRealtime();
+        if (now - lastAsync < 5000) return;
+        lastAsync = now;
+        final Context a = c.getApplicationContext();
+        new Thread(() -> { try { sync(a); heal(a); } catch (Exception ignored) {} }).start();
+    }
+
     // on when a game has a rate, off otherwise (the rate the user had comes back)
     static String sync(Context c) {
-        boolean want = Tweaks.anyHz(c) || TouchRate.any(c) || Boost.any(c) || Bypass.anyGame(c) || Bypass.on(c);
+        boolean want = wanted(c);
         try {
             String cur = Settings.Secure.getString(c.getContentResolver(), Settings.Secure.ENABLED_ACCESSIBILITY_SERVICES);
             String id = me(c).flattenToString();
             Set<String> s = new java.util.LinkedHashSet<>();
             if (cur != null && !cur.isEmpty()) for (String x : cur.split(":")) if (!x.isEmpty()) s.add(x);
             boolean has = s.contains(id) || s.contains(me(c).flattenToShortString());
-            if (want == has) return null;
+            if (want) WatchJob.schedule(c); else WatchJob.cancel(c);
+            if (want == has) {
+                // listed, but is it running? (checked off the UI thread; heal() is rate-limited)
+                if (want && dead(c)) { final Context a = c.getApplicationContext(); new Thread(() -> heal(a)).start(); }
+                return null;
+            }
+            lastChange = android.os.SystemClock.elapsedRealtime();
             s.remove(me(c).flattenToShortString());
             if (want) s.add(id); else s.remove(id);
             Settings.Secure.putString(c.getContentResolver(), Settings.Secure.ENABLED_ACCESSIBILITY_SERVICES, String.join(":", s));
@@ -60,6 +143,10 @@ public class GameWatcher extends AccessibilityService {
     @Override
     protected void onServiceConnected() {
         running = true;
+        stats(this).edit().putLong("connected_at", System.currentTimeMillis()).apply();
+        // a watcher that was killed left its game settings on (nothing ran the "leaving the game" part): start clean;
+        // they come back with the next window event of a game
+        new Thread(() -> { Screen.restore(this); TouchRate.bars(this, false); TouchRate.scene(this, false); Boost.apply(this, 0); }).start();
         android.content.IntentFilter pf = new android.content.IntentFilter(android.content.Intent.ACTION_POWER_DISCONNECTED);
         pf.addAction(android.content.Intent.ACTION_BATTERY_LOW);
         registerReceiver(power, pf);

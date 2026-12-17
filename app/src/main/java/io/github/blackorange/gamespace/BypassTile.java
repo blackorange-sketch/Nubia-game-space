@@ -18,6 +18,7 @@ public class BypassTile extends TileService {
     @Override
     public void onStartListening() {
         getContentResolver().registerContentObserver(Settings.Global.getUriFor(Bypass.KEY), false, obs);
+        GameWatcher.syncAsync(this);
         show();
     }
 

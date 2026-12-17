@@ -14,7 +14,9 @@ import android.widget.Toast;
 import java.util.HashSet;
 import java.util.Set;
 
-// System apps the phone runs fine without, in three groups, for the Z50S Pro's global ROM (MyOS 13.5). Turned off with
+// Apps the phone runs fine without, in three groups, for the Z50S Pro's global ROM (MyOS 13.5): SAFE are Android's /
+// Qualcomm's own technical parts with no screen of their own, OPTIONAL are Google and ZTE apps and services (your call),
+// KEEP are shown only so you know what to leave. Turned off with
 // "pm disable-user --user 0" through Shizuku: nothing is removed, ENABLE (or "pm enable") brings each one back.
 public class CleanupActivity extends Activity {
     static final int BG = 0xff0b0c0f, TEXT = 0xffeef1f4, DIM = 0xff8d96a0, RED = 0xffe0322b, CARD = 0xff15171b,
@@ -28,18 +30,18 @@ public class CleanupActivity extends Activity {
             {"com.westalgo.aftersalecamera", "After-sale camera test", "Camera test for repair shops"},
             {"com.qualcomm.qti.ridemodeaudio", "Ride mode audio", "Qualcomm driving mode"},
             {"com.qualcomm.qti.xrcb com.qualcomm.qti.xrvd.service", "XR services", "Qualcomm VR / AR"},
+            {"com.android.bookmarkprovider com.android.providers.partnerbookmarks", "Partner bookmarks", "Preset browser bookmarks"},
+            {"com.android.hotspot2.osulogin", "Hotspot 2.0 sign-up", "Passpoint Wi-Fi sign-up pages"},
+    };
+    static final String[][] OPTIONAL = {
             {"com.google.android.apps.safetyhub", "Personal safety", "Google's crash detection / safety checks"},
             {"com.google.android.gms.location.history", "Location history", "Google Timeline"},
             {"com.google.android.federatedcompute com.google.android.ondevicepersonalization.services", "Federated learning", "Data for training Google's models"},
             {"com.google.android.apps.wellbeing", "Digital wellbeing", "Screen time tracking, always in the background"},
             {"com.google.android.printservice.recommendation com.android.bips", "Printer discovery", "Finding printers (\"save as PDF\" still works)"},
-            {"com.android.bookmarkprovider com.android.providers.partnerbookmarks", "Partner bookmarks", "Preset browser bookmarks"},
-            {"com.android.hotspot2.osulogin", "Hotspot 2.0 sign-up", "Passpoint Wi-Fi sign-up pages"},
             {"com.google.android.apps.restore", "Restore from old phone", "Only used at first setup"},
             {"com.zte.zbackup.platservice", "ZTE backup", "ZTE's own backup service"},
             {"com.zte.livewallpaper", "ZTE live wallpapers", "ZTE's animated wallpapers"},
-    };
-    static final String[][] OPTIONAL = {
             {"com.google.android.as com.google.android.as.oss", "Android System Intelligence", "App suggestions, live captions, text in screenshots (~110 MB)"},
             {"com.google.android.googlequicksearchbox com.zte.googlequicksearchbox.overlay", "Google app / Assistant", "Google search, Assistant, Discover"},
             {"com.quicinc.voice.activation", "Voice wake-up", "\"Hey Google\" with the screen off"},
@@ -124,7 +126,7 @@ public class CleanupActivity extends Activity {
     void build() {
         col.removeAllViews();
         col.addView(text("▌CLEANUP", 20, TEXT, true));
-        status = text("System apps the phone runs fine without. Nothing is removed: ENABLE brings each one back. "
+        status = text("Apps the phone runs fine without. Nothing is removed: ENABLE brings each one back. "
                 + "Turned-off apps stay off after a restart.", 12, DIM, false);
         status.setPadding(0, dp(6), 0, dp(10));
         col.addView(status);
@@ -134,7 +136,7 @@ public class CleanupActivity extends Activity {
         all.setPadding(dp(12), dp(12), dp(12), dp(12));
         all.setBackgroundColor(0xff1f5a2c);
         all.setOnClickListener(v -> new AlertDialog.Builder(this).setTitle("Turn off all green apps?")
-                .setMessage("They can each be turned back on here.").setNegativeButton("Cancel", null)
+                .setMessage("Only the system parts under SAFE TO TURN OFF (Google and ZTE apps stay as they are). Each can be turned back on here.").setNegativeButton("Cancel", null)
                 .setPositiveButton("Turn off", (dd, w) -> {
                     StringBuilder pk = new StringBuilder();
                     for (String[] e : SAFE) pk.append(e[0]).append(' ');
@@ -144,9 +146,9 @@ public class CleanupActivity extends Activity {
 
         tweaks();
         optimize();
-        section("SAFE TO TURN OFF", GREEN, SAFE, true);
-        section("YOUR CHOICE", YELLOW, OPTIONAL, true);
-        section("KEEP", RED, KEEP, false);
+        section("SAFE TO TURN OFF", GREEN, "System parts (Android, Qualcomm) with no screen of their own", SAFE, true);
+        section("YOUR CHOICE", YELLOW, "Google and ZTE apps and services: turn off only what you do not use", OPTIONAL, true);
+        section("KEEP", RED, "The phone needs these", KEEP, false);
         others();
     }
 
@@ -277,10 +279,13 @@ public class CleanupActivity extends Activity {
         section("", DIM, list, true);
     }
 
-    void section(String title, int color, String[][] list, boolean switchable) {
+    void section(String title, int color, String[][] list, boolean switchable) { section(title, color, null, list, switchable); }
+
+    void section(String title, int color, String sub, String[][] list, boolean switchable) {
         TextView h = text(title, 13, color, true);
-        h.setPadding(0, dp(18), 0, 0);
+        h.setPadding(0, dp(18), 0, sub == null ? 0 : dp(2));
         col.addView(h);
+        if (sub != null) col.addView(text(sub, 11, DIM, false));
         for (String[] e : list) {
             String[] pk = e[0].split(" ");
             boolean any = false, off = true;

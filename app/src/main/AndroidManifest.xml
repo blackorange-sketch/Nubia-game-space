@@ -98,6 +98,12 @@
                 android:resource="@xml/game_watcher" />
         </service>
 
+        <!-- every 15 minutes while a game has settings: is the watcher running? (the system does not restart a killed one) -->
+        <service
+            android:name=".WatchJob"
+            android:exported="false"
+            android:permission="android.permission.BIND_JOB_SERVICE" />
+
         <!-- after a reboot: tell the system the list is there again -->
         <receiver
             android:name=".BootReceiver"

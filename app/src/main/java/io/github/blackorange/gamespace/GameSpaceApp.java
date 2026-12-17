@@ -13,6 +13,11 @@ public class GameSpaceApp extends Application {
         super.onCreate();
         String proc = Application.getProcessName();
         if (proc != null && proc.endsWith(":watch")) ShizukuProvider.requestBinderForNonProviderProcess(this);
-        else ShizukuProvider.enableMultiProcessSupport(true);
+        else {
+            ShizukuProvider.enableMultiProcessSupport(true);
+            // the process starts when the system asks for the games list, a tile is used, a job runs...: a good moment
+            // to see that the watcher still runs
+            GameWatcher.syncAsync(this);
+        }
     }
 }

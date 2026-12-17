@@ -101,6 +101,44 @@ public class ExtrasActivity extends Activity {
         intro.setPadding(0, dp(6), 0, dp(14));
         col.addView(intro);
 
+        // the watcher applies each game's settings when the game comes to the front; the system can stop its process
+        boolean wantW = GameWatcher.wanted(this), runW = GameWatcher.bound(this);
+        android.content.SharedPreferences ws = GameWatcher.stats(this);
+        java.text.SimpleDateFormat tf = new java.text.SimpleDateFormat("d MMM HH:mm", java.util.Locale.getDefault());
+        long conn = ws.getLong("connected_at", 0), healed = ws.getLong("healed_at", 0);
+        int healedN = ws.getInt("healed_n", 0);
+        String wsub = !wantW ? "Not needed now: no game has settings of its own"
+                : runW ? "Running" + (conn > 0 ? " since " + tf.format(new java.util.Date(conn)) : "")
+                : "Stopped by the system: settings are not applied until it restarts";
+        if (healedN > 0) wsub += "\nRestarted by Game Space " + healedN + "×, last " + tf.format(new java.util.Date(healed));
+        col.addView(row("Game watcher", wsub, "RESTART", wantW && runW, v -> {
+            if (!PerfModes.canWrite(this)) { toast("Grant the permission first (main screen)"); return; }
+            toast("Restarting…");
+            new Thread(() -> {
+                GameWatcher.setListed(this, false);
+                try { Thread.sleep(700); } catch (InterruptedException ignored) {}
+                boolean ok = GameWatcher.setListed(this, true);
+                try { Thread.sleep(1200); } catch (InterruptedException ignored) {}
+                runOnUiThread(() -> { toast(ok ? (GameWatcher.bound(this) ? "Watcher is running" : "Not running: no game has settings yet") : "Could not change it"); build(); });
+            }).start();
+        }));
+        // so the ROM's battery manager leaves Game Space alone (Shizuku): the doze whitelist and the background permission
+        String me = getPackageName();
+        col.addView(row("Keep Game Space running", "Battery whitelist and background permission, so the phone stops killing the watcher. Undo in the result window",
+                "APPLY", false, v -> {
+            if (!Grant.shizukuRunning() || !Grant.shizukuAllowed()) { toast("Start Shizuku and allow Game Space"); return; }
+            toast("Applying…");
+            new Thread(() -> {
+                String out = Grant.sh("dumpsys deviceidle whitelist +" + me + "; cmd appops set " + me + " RUN_IN_BACKGROUND allow; "
+                        + "cmd appops set " + me + " RUN_ANY_IN_BACKGROUND allow; am set-standby-bucket " + me + " active; "
+                        + "echo; echo 'whitelist:'; dumpsys deviceidle whitelist | grep " + me + "; "
+                        + "cmd appops get " + me + " RUN_ANY_IN_BACKGROUND");
+                runOnUiThread(() -> new android.app.AlertDialog.Builder(this).setTitle("Keep Game Space running").setMessage(out)
+                        .setPositiveButton("OK", null)
+                        .setNeutralButton("UNDO", (d, w) -> new Thread(() -> Grant.sh("dumpsys deviceidle whitelist -" + me + "; cmd appops set " + me
+                                + " RUN_IN_BACKGROUND default; cmd appops set " + me + " RUN_ANY_IN_BACKGROUND default")).start()).show());
+            }).start();
+        }));
         boolean byOn = Bypass.on(this);
         col.addView(row("Restore normal charging", byOn ? "Bypass charging is ON now: the battery does not charge" : "If the phone stops charging: turns charging back on in the driver",
                 "RESTORE", false, v -> {
