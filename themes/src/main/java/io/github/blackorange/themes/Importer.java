@@ -431,6 +431,14 @@ final class Importer {
     // a theme without a plate that shrinks other icons into a small spot expects Xiaomi to draw the rest
     static boolean poorPlate(File dir) {
         if (new File(dir, "-plate.png").exists()) return false;
+        Bitmap rim = BitmapFactory.decodeFile(new File(dir, "-border.png").getPath()); // a real frame is as good as a plate, a faint glow is not
+        if (rim != null) {
+            int n = 0, w = rim.getWidth(), h = rim.getHeight();
+            int[] p = new int[w * h];
+            rim.getPixels(p, 0, w, 0, 0, w, h);
+            for (int x : p) if (x >>> 24 > 200) n++;
+            if (n > p.length * .12f) return false;
+        }
         try { return Float.parseFloat(new String(MainActivity.bytes(new File(dir, "-fit")), "UTF-8")) >= 12; } catch (Exception e) { return false; }
     }
 
