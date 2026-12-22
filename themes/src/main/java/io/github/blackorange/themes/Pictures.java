@@ -101,6 +101,7 @@ final class Pictures {
         if (f.length > 0) {
             boolean c = coloured(f[f.length - 1]);
             Rect r = box(f[f.length - 1]);
+            for (Bitmap b : f) { Rect q = box(b); r = new Rect(Math.min(r.left, q.left), Math.min(r.top, q.top), Math.max(r.right, q.right), Math.max(r.bottom, q.bottom)); } // the frames of some strips sit unevenly
             int w = f[0].getWidth(), h = f[0].getHeight();
             // the body is what all frames share; the phone fades the charge behind the percentage but not the body
             int[] body = pixels(f[f.length - 1]);
