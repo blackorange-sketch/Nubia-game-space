@@ -15,7 +15,7 @@ import java.io.ByteArrayOutputStream;
 final class Preview extends View {
     int accent, tiles, page;
     String shape = "squircle";
-    String status = "";
+    String status = "", switches = "";
     Bitmap wallpaper;
     Bitmap[] icons = {}; // real apps in the theme's style
     private static final int[] ICONS = {0xffef5350, 0xffffb300, 0xff66bb6a, 0xff42a5f5, 0xffab47bc, 0xff8d6e63, 0xff26a69a, 0xffec407a};
@@ -116,10 +116,7 @@ final class Preview extends View {
                 p.setColor(0xff6c6c70);
                 c.drawRoundRect(new RectF(7 * u, y + 6 * u, (54 + 5 * (i % 2)) * u, y + 8.4f * u), u, u, p);
                 boolean on = i % 2 == 0;
-                p.setColor(on ? accent : 0xff48484c);
-                c.drawRoundRect(new RectF(81 * u, y, 93 * u, y + 7 * u), 3.5f * u, 3.5f * u, p);
-                p.setColor(0xffffffff);
-                c.drawCircle((on ? 89.3f : 84.7f) * u, y + 3.5f * u, 2.6f * u, p);
+                Switches.draw(c, switches, 81 * u, y, 7 * u, on, accent);
             }
         }
         bar(c, u);

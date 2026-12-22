@@ -55,15 +55,15 @@ import rikka.shizuku.Shizuku;
 public class MainActivity extends Activity {
     static final int BG = 0xff0b0d10, CARD = 0xff15181c, TEXT = 0xffeef1f4, DIM = 0xff8d96a0, LINE = 0xff2a2f36;
     static final String ZTE = "com.zte.beautify", LAUNCHER = "com.zte.mifavor.launcher";
-    static final int PICK_WALL = 1, PICK_ICON = 2;
+    static final int PICK_WALL = 1, PICK_ICON = 2, PICK_LOCK = 3, PICK_AOD = 4, PICK_THEME = 5;
     static final int[] PRESETS = {0xff00bcd4, 0xff0f87f7, 0xff3f51b5, 0xff7e57c2, 0xffab47bc, 0xffe91e63, 0xffe53935, 0xfff4511e,
             0xfffb8c00, 0xfff9a825, 0xff7cb342, 0xff2e9e55, 0xff00897b, 0xff8d6e63, 0xff78909c};
 
     static final class Design {
         String key = Long.toString(System.currentTimeMillis(), 36), name = "", shape = "squircle", id = "";
         int accent = PRESETS[0], tiles = 0, n = 0;
-        String icons = "shape", pack = "", status = "";
-        boolean inApps = true;
+        String icons = "shape", pack = "", status = "", switches = "", aod = "";
+        boolean inApps = true, aodClock = true;
         final java.util.Set<String> keep = new java.util.TreeSet<>(); // apps whose own icon stays
     }
 
@@ -75,7 +75,8 @@ public class MainActivity extends Activity {
     SeekBar[] hsv;
     EditText hex, name;
     TextView tabAccent, tabTiles, install, wallText;
-    LinearLayout shapes, list, styles, sets;
+    LinearLayout shapes, list, styles, sets, toggles, aods;
+    TextView aodText, aodClock;
     TextView packText, ownText, inApps;
     Icons icons;
     List<Icons.App> all;             // launchable apps, read in the background
@@ -120,6 +121,7 @@ public class MainActivity extends Activity {
                 d.key = o.getString("key"); d.name = o.optString("name"); d.shape = o.optString("shape", "squircle"); d.id = o.optString("id");
                 d.accent = o.optInt("accent", PRESETS[0]); d.tiles = o.optInt("tiles"); d.n = o.optInt("n");
                 d.icons = o.optString("icons"); d.pack = o.optString("pack"); d.status = o.optString("status"); d.inApps = o.optBoolean("inApps", true);
+                d.switches = o.optString("switches"); d.aod = o.optString("aod"); d.aodClock = o.optBoolean("aodClock", true);
                 JSONArray k = o.optJSONArray("keep");
                 for (int j = 0; k != null && j < k.length(); j++) d.keep.add(k.getString(j));
                 designs.add(d);
@@ -136,7 +138,7 @@ public class MainActivity extends Activity {
         try {
             for (Design d : designs) a.put(new JSONObject().put("key", d.key).put("name", d.name).put("shape", d.shape).put("id", d.id)
                     .put("accent", d.accent).put("tiles", d.tiles).put("n", d.n)
-                    .put("icons", d.icons).put("pack", d.pack).put("status", d.status).put("inApps", d.inApps).put("keep", new JSONArray(d.keep)));
+                    .put("icons", d.icons).put("pack", d.pack).put("status", d.status).put("inApps", d.inApps).put("switches", d.switches).put("aod", d.aod).put("aodClock", d.aodClock).put("keep", new JSONArray(d.keep)));
         } catch (Exception ignored) {}
         prefs().edit().putString("list", a.toString()).putString("current", cur.key).apply();
     }
@@ -154,6 +156,8 @@ public class MainActivity extends Activity {
         designs.add(cur);
     }
 
+    File file(Design d, String kind) { return new File(getFilesDir(), kind + "_" + d.key); } // wall_, lock_, aod_, aodgif_
+    File lockFile() { return new File(getFilesDir(), "lock_" + cur.key + ".jpg"); }
     File wallFile() { return new File(getFilesDir(), "wall_" + cur.key + ".jpg"); }
     void loadWall() { wall = wallFile().exists() ? BitmapFactory.decodeFile(wallFile().getPath()) : null; }
 
@@ -184,6 +188,12 @@ public class MainActivity extends Activity {
             row.addView(previews[i], lp);
         }
         col.addView(row);
+
+        LinearLayout top = row();
+        top.setPadding(0, dp(6), 0, dp(4));
+        top.addView(chip(t("Import a theme", "Імпорт теми"), x -> importHelp()));
+        top.addView(chip(t("Ready themes", "Готові теми"), x -> readyList()));
+        col.addView(top);
 
         name = new EditText(this);
         name.setText(cur.name);
@@ -286,21 +296,39 @@ public class MainActivity extends Activity {
         head(t("STATUS BAR ICONS", "ЗНАЧКИ РЯДКА СТАНУ"));
         sets = row();
         col.addView(sets);
+        head(t("SWITCHES", "ПЕРЕМИКАЧІ"));
+        toggles = row();
+        col.addView(toggles);
         head(t("INSIDE SYSTEM APPS", "У СИСТЕМНИХ ДОДАТКАХ"));
         inApps = chip("", x -> { cur.inApps = !cur.inApps; refresh(false); });
         col.addView(inApps);
+
+        // always-on display
+        head("ALWAYS-ON DISPLAY (AOD)");
+        aods = row();
+        col.addView(aods);
+        aodText = text("", 13, DIM, false);
+        aodText.setPadding(0, dp(8), 0, dp(8));
+        col.addView(aodText);
+        LinearLayout ar = row();
+        aodClock = chip("", x -> { cur.aodClock = !cur.aodClock; refresh(false); });
+        ar.addView(aodClock);
+        ar.addView(chip(t("Set now", "Поставити"), x -> shizuku(() -> work(this::setAod))));
+        ar.addView(chip(t("Previous", "Повернути"), x -> shizuku(() -> work(this::oldAod))));
+        col.addView(ar);
 
         // wallpaper
         head(t("WALLPAPER", "ШПАЛЕРИ"));
         LinearLayout wr = row();
         wallText = text("", 14, DIM, false);
         wr.addView(wallText, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1));
-        wr.addView(chip(t("Choose", "Вибрати"), x -> {
-            try { startActivityForResult(new Intent(Intent.ACTION_OPEN_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE).setType("image/*"), PICK_WALL); }
-            catch (Exception e) { toast(t("No file picker", "Немає програми для вибору файлу")); }
-        }));
-        wr.addView(chip(t("None", "Без шпалер"), x -> { wallFile().delete(); wall = null; refresh(false); }));
         col.addView(wr);
+        LinearLayout wc = row();
+        wc.setPadding(0, dp(8), 0, 0);
+        wc.addView(chip(t("Home", "Головний"), x -> pick("image/*", PICK_WALL)));
+        wc.addView(chip(t("Lock screen", "Блокування"), x -> pick("image/*", PICK_LOCK)));
+        wc.addView(chip(t("None", "Без шпалер"), x -> { wallFile().delete(); lockFile().delete(); wall = null; refresh(false); }));
+        col.addView(wc);
 
         // install
         install = button("", x -> install());
@@ -354,7 +382,7 @@ public class MainActivity extends Activity {
         tabAccent.setBackground(box(CARD, editTiles ? LINE : cur.accent));
         tabTiles.setBackground(box(CARD, editTiles ? tiles() : LINE));
         for (SeekBar b : hsv) { b.getProgressDrawable().setTint(color()); b.getThumb().setTint(color()); }
-        for (Preview p : previews) { p.accent = cur.accent; p.tiles = tiles(); p.shape = cur.shape; p.wallpaper = wall; p.status = cur.status; p.icons = sample; p.invalidate(); }
+        for (Preview p : previews) { p.accent = cur.accent; p.tiles = tiles(); p.shape = cur.shape; p.wallpaper = wall; p.status = cur.status; p.switches = cur.switches; p.icons = sample; p.invalidate(); }
         shapes.removeAllViews();
         for (String k : Shapes.KEYS) {
             View v = new View(this) {
@@ -370,7 +398,8 @@ public class MainActivity extends Activity {
         }
         iconViews();
         samples();
-        wallText.setText(wall != null ? t("Home and lock screen", "Головний екран і блокування") : t("Keeps the current one", "Лишаються теперішні"));
+        wallText.setText(lockFile().exists() ? wall != null ? t("Own for home and lock screen", "Окремі для головного екрана й блокування") : t("Only the lock screen", "Лише екран блокування")
+                : wall != null ? t("Home and lock screen", "Головний екран і блокування") : t("Keeps the current one", "Лишаються теперішні"));
         install.setText(busy ? t("BUILDING…", "ЗБИРАЮ…") : t("BUILD AND INSTALL", "ЗІБРАТИ Й УСТАНОВИТИ"));
         boolean light = Color.luminance(cur.accent) > .45f;
         install.setTextColor(light ? 0xff101010 : 0xffffffff);
@@ -387,6 +416,7 @@ public class MainActivity extends Activity {
             case "dark": return t("Dark", "Темні");
             case "light": return t("Light", "Світлі");
             case "pack": return t("Icon pack", "Пакет значків");
+            case "import": return t("Imported", "Імпортовані");
             default: return t("Don't change", "Не змінювати");
         }
     }
@@ -394,6 +424,7 @@ public class MainActivity extends Activity {
     void iconViews() {
         styles.removeAllViews();
         for (String k : Icons.STYLES) {
+            if (k.equals("import") && !packDir(cur).isDirectory()) continue;
             TextView c = chip(styleName(k), x -> { if (k.equals("pack")) pickPack(); else { cur.icons = k; refresh(false); } });
             c.setBackground(box(CARD, k.equals(cur.icons) ? cur.accent : LINE));
             styles.addView(c);
@@ -402,6 +433,7 @@ public class MainActivity extends Activity {
         switch (cur.icons) {
             case "": s = t("Every app keeps its own icon.", "Усі програми лишаються зі своїми значками."); break;
             case "shape": s = t("Full-colour icons cut to the chosen shape.", "Кольорові значки, обрізані за вибраною формою."); break;
+            case "import": s = t("From the imported theme; the rest get its plate or the chosen shape.", "З імпортованої теми; решта отримають її підкладку або вибрану форму."); break;
             case "pack": s = t("From: ", "Із пакета: ") + label(cur.pack) + t(". Apps it lacks get the chosen shape.", ". Програми, яких у ньому немає, отримають вибрану форму."); break;
             default: s = t("One-colour signs on a plate of the chosen shape.", "Однотонні знаки на підкладці вибраної форми.");
         }
@@ -432,8 +464,215 @@ public class MainActivity extends Activity {
             if (i >= 0) lp.leftMargin = dp(8);
             sets.addView(v, lp);
         }
+        toggles.removeAllViews();
+        for (int i = -1; i < Switches.KEYS.length; i++) {
+            String k = i < 0 ? "" : Switches.KEYS[i];
+            option(toggles, i, dp(46), k.equals(cur.switches), (c, w, h) -> {
+                float s = dp(17), x = w / 2f - s * 1.85f, y = (h - s) / 2;
+                Switches.draw(c, k, x, y, s, false, cur.accent);
+                Switches.draw(c, k, x + s * 2.03f, y, s, true, cur.accent);
+            }, x -> { cur.switches = k; refresh(false); });
+        }
+        aods.removeAllViews();
+        for (int i = 0; i < Art.AOD.length; i++) {
+            String k = Art.AOD[i];
+            option(aods, i, dp(58), k.equals(cur.aod), (c, w, h) -> Art.aod(c, k, w, h, cur.accent, Preview.mix(cur.accent, 0xffffffff, .55f)), x -> { cur.aod = k; refresh(false); });
+        }
+        TextView pic = text(t("Own…", "Своє…"), 13, TEXT, false);
+        pic.setGravity(Gravity.CENTER);
+        pic.setBackground(box(CARD, cur.aod.startsWith("own") ? cur.accent : LINE));
+        pic.setOnClickListener(x -> pick("image/*", PICK_AOD));
+        LinearLayout.LayoutParams pl = new LinearLayout.LayoutParams(0, dp(58), 1);
+        pl.leftMargin = dp(8);
+        aods.addView(pic, pl);
+        aodText.setText(cur.aod.isEmpty() ? t("Not chosen: the display stays as it is. Set separately from the theme, through Shizuku.", "Не вибрано: екран лишиться як є. Ставиться окремо від теми, через Shizuku.")
+                : cur.aod.equals("owngif") ? t("Own GIF. Always-on display must be enabled in the phone's settings.", "Своя GIF-анімація. AOD має бути ввімкнено в налаштуваннях телефона.")
+                : cur.aod.equals("own") ? t("Own picture. Always-on display must be enabled in the phone's settings.", "Своя картинка. AOD має бути ввімкнено в налаштуваннях телефона.")
+                : t("Drawn in the accent. Always-on display must be enabled in the phone's settings.", "Малюнок у кольорі акценту. AOD має бути ввімкнено в налаштуваннях телефона."));
+        aodClock.setText(cur.aodClock ? t("✓ Clock", "✓ Годинник") : t("No clock", "Без годинника"));
+        aodClock.setBackground(box(CARD, cur.aodClock ? cur.accent : LINE));
         inApps.setText(cur.inApps ? t("✓ Blue icons and buttons take the accent", "✓ Сині значки й кнопки стають акцентними") : t("Icons and buttons stay as they are", "Значки й кнопки лишаються як є"));
         inApps.setBackground(box(CARD, cur.inApps ? cur.accent : LINE));
+    }
+
+    interface Painter { void draw(Canvas c, int w, int h); }
+
+    // one cell of a row of choices with a picture
+    void option(LinearLayout row, int i, int height, boolean on, Painter p, View.OnClickListener l) {
+        View v = new View(this) { @Override protected void onDraw(Canvas c) { p.draw(c, getWidth(), getHeight()); } };
+        v.setBackground(box(row == aods ? 0xff000000 : CARD, on ? cur.accent : LINE));
+        v.setOnClickListener(l);
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(0, height, 1);
+        if (row.getChildCount() > 0) lp.leftMargin = dp(8);
+        row.addView(v, lp);
+    }
+
+    void pick(String type, int what) {
+        try { startActivityForResult(new Intent(Intent.ACTION_OPEN_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE).setType(type), what); }
+        catch (Exception e) { toast(t("No file picker", "Немає програми для вибору файлу")); }
+    }
+
+    // ---- always-on display: SystemUI keeps the chosen style in the setting AOD_CLOCK_STYLE and reads it at once. Type 8 is
+    // "own picture" (2 a picture, 3 a gif); this SystemUI has it, only its editor is missing on the global ROM
+
+    static final String AOD_DIR = "/sdcard/Pictures/NubiaThemes";
+
+    void setAod() {
+        Design d = cur;
+        String msg;
+        try {
+            if (d.aod.isEmpty()) { ui(() -> toast(t("Choose a picture first", "Спершу вибери малюнок"))); return; }
+            boolean gif = d.aod.equals("owngif");
+            File tmp = new File(getExternalFilesDir(null), gif ? "aod.gif" : "aod.png");
+            if (gif) copy(file(d, "aodgif"), tmp);
+            else {
+                float px = getResources().getDisplayMetrics().density;
+                int w = getResources().getDisplayMetrics().widthPixels, h = Math.round(266 * px); // SystemUI gives it 270 dp
+                Bitmap b = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888);
+                Canvas c = new Canvas(b);
+                c.drawColor(0xff000000);
+                if (d.aod.equals("own")) {
+                    Bitmap in = BitmapFactory.decodeFile(file(d, "aod").getPath());
+                    if (in == null) throw new java.io.IOException("picture");
+                    float k = Math.min(w / (float) in.getWidth(), h / (float) in.getHeight()), iw = in.getWidth() * k, ih = in.getHeight() * k;
+                    c.drawBitmap(in, null, new android.graphics.RectF((w - iw) / 2, (h - ih) / 2, (w + iw) / 2, (h + ih) / 2), new Paint(Paint.FILTER_BITMAP_FLAG));
+                } else Art.aod(c, d.aod, w, h, d.accent, Preview.mix(d.accent, 0xffffffff, .55f));
+                try (OutputStream o = new FileOutputStream(tmp)) { b.compress(Bitmap.CompressFormat.PNG, 100, o); }
+            }
+            String dst = AOD_DIR + "/aod_" + Long.toString(System.currentTimeMillis(), 36) + (gif ? ".gif" : ".png");
+            String was = Shell.run("settings get system AOD_CLOCK_STYLE");
+            if (!was.contains("NubiaThemes") && !prefs().contains("aodOld")) prefs().edit().putString("aodOld", was).apply();
+            String json = "{\"type\":8,\"index\":" + (gif ? 3 : 2) + ",\"nubiaOnlineOrCustomPath\":\"" + dst + "\",\"showDateTime\":" + d.aodClock
+                    + ",\"showDateTimeUp\":true,\"showBattery\":true,\"showNotificaition\":true,\"version\":4}";
+            String r = Shell.run("mkdir -p " + AOD_DIR + " && rm -f " + AOD_DIR + "/aod_* && cp '" + tmp.getPath() + "' '" + dst + "' && settings put system AOD_CLOCK_STYLE '" + json + "' && settings get system AOD_CLOCK_STYLE");
+            tmp.delete();
+            msg = r.contains(dst) ? t("Set. Lock the phone to see it", "Поставлено. Заблокуй телефон, щоб побачити") : r;
+        } catch (Exception e) { msg = e.getClass().getSimpleName() + ": " + e.getMessage(); }
+        String m = msg;
+        ui(() -> toast(m));
+    }
+
+    void oldAod() {
+        String was = prefs().getString("aodOld", null);
+        String m;
+        if (was == null) m = t("Nothing was changed here", "Тут ще нічого не змінювали");
+        else {
+            // the old value goes back as it was; quotes inside are closed for the shell
+            String r = Shell.run(was.isEmpty() || was.equals("null") ? "settings delete system AOD_CLOCK_STYLE" : "settings put system AOD_CLOCK_STYLE '" + was.replace("'", "'\\''") + "'");
+            String now = Shell.run("settings get system AOD_CLOCK_STYLE");
+            if (now.contains("NubiaThemes")) m = r;
+            else { prefs().edit().remove("aodOld").apply(); Shell.run("rm -f " + AOD_DIR + "/aod_*"); m = t("The previous one is back", "Попередній повернуто"); }
+        }
+        ui(() -> toast(m));
+    }
+
+    static void copy(File a, File b) throws java.io.IOException {
+        try (InputStream in = new FileInputStream(a); OutputStream o = new FileOutputStream(b)) { pump(in, o); }
+    }
+    static void pump(InputStream in, OutputStream o) throws java.io.IOException { byte[] b = new byte[65536]; for (int n; (n = in.read(b)) > 0; ) o.write(b, 0, n); }
+
+    // ---- themes of other phones
+
+    File packDir(Design d) { return new File(getFilesDir(), "import_" + d.key); }
+
+    void importHelp() {
+        new AlertDialog.Builder(this).setTitle(t("Theme from another phone", "Тема з іншого телефона"))
+                .setMessage(t("Xiaomi/Redmi/Poco (.mtz), Huawei/Honor (.hwt), Oppo/Realme (.theme), ZTE/Nubia (.zip).\n\nTaken: app icons, wallpapers, the accent colour, the AOD picture. The layout of the other system (its panel, lock screen, widgets) does not exist here and is left out.",
+                        "Xiaomi/Redmi/Poco (.mtz), Huawei/Honor (.hwt), Oppo/Realme (.theme), ZTE/Nubia (.zip).\n\nБереться: значки програм, шпалери, колір акценту, картинка AOD. Розмітки іншої системи (її шторки, екрана блокування, віджетів) тут немає, тому вона пропускається."))
+                .setPositiveButton(t("Choose a file", "Вибрати файл"), (d, w) -> pick("*/*", PICK_THEME)).setNegativeButton(t("Cancel", "Скасувати"), null).show();
+    }
+
+    void importTheme(Uri u) {
+        if (busy) return;
+        busy = true;
+        toast(t("Reading the theme…", "Читаю тему…"));
+        Design d = new Design();
+        d.accent = cur.accent;
+        String file = "";
+        try (android.database.Cursor c = getContentResolver().query(u, new String[]{android.provider.OpenableColumns.DISPLAY_NAME}, null, null, null)) { if (c != null && c.moveToFirst()) file = String.valueOf(c.getString(0)); } catch (Exception ignored) {}
+        String fallback = file.replaceAll("\\.[A-Za-z0-9]+$", "");
+        work(() -> {
+            File dir = packDir(d);
+            Importer im = null;
+            String err = null;
+            try {
+                dir.mkdirs();
+                if (all == null) all = icons.apps();
+                Map<String, File> to = new java.util.HashMap<>();
+                to.put("home", new File(getFilesDir(), "wall_" + d.key + ".jpg"));
+                to.put("lock", new File(getFilesDir(), "lock_" + d.key + ".jpg"));
+                to.put("aod", file(d, "aod"));
+                to.put("aodgif", file(d, "aodgif"));
+                im = new Importer(dir, to, Importer.names(all));
+                try (InputStream in = new java.io.BufferedInputStream(getContentResolver().openInputStream(u))) { im.read(in); }
+                if (im.icons == 0 && !im.home && !im.lock && im.accent == 0) err = t("Nothing usable found: no icons, wallpapers or colours. The file may be encrypted or of another kind.", "Нічого придатного не знайдено: ні значків, ні шпалер, ні кольорів. Можливо, файл зашифрований або іншого типу.");
+            } catch (Throwable e) { err = e.getClass().getSimpleName() + ": " + e.getMessage(); }
+            if (err == null) {
+                d.name = !im.title.isEmpty() ? im.title : fallback.isEmpty() ? t("Imported", "Імпортована") : fallback;
+                int a = im.accent;
+                if (a == 0 && im.home) { Bitmap b = BitmapFactory.decodeFile(new File(getFilesDir(), "wall_" + d.key + ".jpg").getPath()); if (b != null) a = Importer.accentOf(b); }
+                if (a != 0) d.accent = a;
+                if (im.icons > 0) d.icons = "import"; else { delete(dir); d.icons = ""; }
+                if (im.aod) d.aod = im.aodGif ? "owngif" : "own";
+            } else { delete(dir); remove(d); }
+            String error = err;
+            Importer r = im;
+            int apps = all == null ? 0 : all.size();
+            ui(() -> {
+                busy = false;
+                if (error != null) { new AlertDialog.Builder(this).setTitle(t("Not imported", "Не імпортовано")).setMessage(error).setPositiveButton("OK", null).show(); return; }
+                designs.add(d);
+                open(d);
+                String yes = t("yes", "є"), no = t("none", "немає");
+                new AlertDialog.Builder(this).setTitle(d.name).setMessage(t("Icons for your apps: ", "Значки для твоїх програм: ") + r.icons + " / " + apps
+                        + t("\nHome wallpaper: ", "\nШпалери: ") + (r.home ? yes : no) + t("\nLock screen wallpaper: ", "\nШпалери блокування: ") + (r.lock ? yes : no)
+                        + t("\nAccent: ", "\nАкцент: ") + (r.accent != 0 ? t("from the theme", "з теми") : r.home ? t("from the wallpaper", "зі шпалер") : no) + "\nAOD: " + (r.aod ? yes : no)
+                        + t("\n\nCheck the colour and build it.", "\n\nПеревір колір і збирай.")).setPositiveButton("OK", null).show();
+            });
+        });
+    }
+
+    static void delete(File dir) { File[] l = dir.listFiles(); if (l != null) for (File f : l) f.delete(); dir.delete(); }
+
+    // every file of a theme
+    void remove(Design d) {
+        for (String n : new String[]{"wall_" + d.key + ".jpg", "lock_" + d.key + ".jpg", "aod_" + d.key, "aodgif_" + d.key}) new File(getFilesDir(), n).delete();
+        delete(ownDir(d));
+        delete(packDir(d));
+    }
+
+    void open(Design d) { cur = d; shown = null; editTiles = false; loadWall(); save(); build(); }
+
+    // ---- ready themes: name, accent, tiles, icons, shape, status bar, switches, aod, wallpaper, its two colours
+
+    static final Object[][] READY = {
+            {"Neon", "Неон", 0xffff2d95, 0xff7c4dff, "dark", "circle", "thin", "line", "wave", "glow", 0xff0b0616, 0xff1a0b2e},
+            {"Forest", "Ліс", 0xff4caf6e, 0, "light", "squircle", "solid", "", "peaks", "hills", 0xffcfe8d5, 0xff123524},
+            {"Sunset", "Захід", 0xffff7043, 0, "accent", "rounded", "thin", "", "peaks", "hills", 0xffffb27a, 0xff3b1630},
+            {"Mono", "Моно", 0xff9aa4b0, 0, "dark", "square", "dots", "square", "rings", "lines", 0xff000000, 0xff14161a},
+            {"Ocean", "Океан", 0xff29b6f6, 0xff0288d1, "shape", "circle", "solid", "outline", "orbit", "sheets", 0xff0a2a43, 0xff041019},
+            {"Gold", "Золото", 0xffd9a441, 0, "dark", "octagon", "thin", "square", "orbit", "lines", 0xff0c0a07, 0xff1f180c},
+            {"Lavender", "Лаванда", 0xff9575cd, 0, "light", "drop", "dots", "line", "wave", "glow", 0xffe9e2f7, 0xffb9a7e0}};
+
+    void readyList() {
+        String[] n = new String[READY.length];
+        for (int i = 0; i < n.length; i++) n[i] = t((String) READY[i][0], (String) READY[i][1]);
+        new AlertDialog.Builder(this).setTitle(t("Ready themes", "Готові теми")).setItems(n, (x, i) -> {
+            Object[] r = READY[i];
+            Design d = new Design();
+            d.name = n[i]; d.accent = (Integer) r[2]; d.tiles = (Integer) r[3]; d.icons = (String) r[4]; d.shape = (String) r[5];
+            d.status = (String) r[6]; d.switches = (String) r[7]; d.aod = (String) r[8];
+            android.util.DisplayMetrics m = new android.util.DisplayMetrics();
+            getWindowManager().getDefaultDisplay().getRealMetrics(m);
+            work(() -> {
+                try (OutputStream o = new FileOutputStream(new File(getFilesDir(), "wall_" + d.key + ".jpg"))) {
+                    Bitmap b = Art.wallpaper((String) r[9], m.widthPixels, m.heightPixels, (Integer) r[10], (Integer) r[11], d.accent);
+                    b.compress(Bitmap.CompressFormat.JPEG, 94, o);
+                    b.recycle();
+                } catch (Throwable ignored) {}
+                ui(() -> { designs.add(d); open(d); });
+            });
+        }).show();
     }
 
     String label(String pkg) {
@@ -444,7 +683,7 @@ public class MainActivity extends Activity {
 
     Icons.Style style(Design d) {
         Icons.Style s = new Icons.Style();
-        s.kind = d.icons; s.pack = d.pack; s.shape = d.shape; s.accent = d.accent;
+        s.kind = d.icons; s.pack = d.pack; s.shape = d.shape; s.accent = d.accent; s.imported = packDir(d);
         return s;
     }
 
@@ -556,10 +795,7 @@ public class MainActivity extends Activity {
         x.setOnClickListener(v -> new AlertDialog.Builder(this).setTitle(d.name)
                 .setMessage(t("Delete it here? The copy in ZTE Themes stays.", "Видалити тут? Копія в програмі тем ZTE лишиться."))
                 .setPositiveButton(t("Delete", "Видалити"), (a, w) -> {
-                    new File(getFilesDir(), "wall_" + d.key + ".jpg").delete();
-                    File[] own = ownDir(d).listFiles();
-                    if (own != null) for (File f : own) f.delete();
-                    ownDir(d).delete();
+                    remove(d);
                     designs.remove(d);
                     shown = null;
                     if (designs.isEmpty()) add(); else if (d == cur) cur = designs.get(0);
@@ -619,17 +855,25 @@ public class MainActivity extends Activity {
         d.shortcut = gradient(c.accent);
         d.status = c.status;
         d.inApps = c.inApps;
-        d.images = Icons::recolour;
+        d.switches = c.switches;
+        d.knobs = Switches.colouredKnob(c.switches);
+        d.images = new ThemeBuilder.Images() {
+            @Override public byte[] recolour(byte[] png, Arsc.Tint t) { return Icons.recolour(png, t); }
+            @Override public byte[] toggle(String key, String name, byte[] png) { return Icons.toggle(key, name, png); }
+        };
         byte[] zip = new Icons(getPackageManager()).zip(style(c), ownDir(c), new java.util.HashSet<>(c.keep));
         if (zip != null) d.extra.put(Icons.PATH, zip);
         Preview p = new Preview(this, 0);
         p.status = c.status;
+        p.switches = c.switches;
         p.icons = sample;
         p.accent = c.accent; p.tiles = c.tiles != 0 ? c.tiles : c.accent; p.shape = c.shape; p.wallpaper = wall;
         int[] order = {1, 0, 2}; // preview02 is the cover
         for (int i = 0; i < 3; i++) d.extra.put("preview/preview0" + (i + 1) + ".jpg", p.jpeg(order[i]));
         File w = new File(getFilesDir(), "wall_" + c.key + ".jpg");
         if (w.exists()) d.extra.put("wallpaper/wallpaper1.jpg", bytes(w));
+        File lk = new File(getFilesDir(), "lock_" + c.key + ".jpg");
+        if (lk.exists()) d.extra.put("lockscreen/wallpaper1.jpg", bytes(lk));
         File tmp = new File(getExternalFilesDir(null), "theme.zip");
         try (OutputStream o = new java.io.BufferedOutputStream(new FileOutputStream(tmp))) { ThemeBuilder.write(o, d, apps()); }
 
@@ -774,8 +1018,8 @@ public class MainActivity extends Activity {
             Arsc.Builder b = ThemeBuilder.colors(a.getValue(), a.getKey(), d);
             s.append(a.getKey()).append(' ').append(b.types.isEmpty() ? 0 : b.types.get("color").size()).append('/').append(a.getValue().colors.size()).append('\n');
         }
-        s.append("\n## icons\nstyle ").append(cur.icons).append(' ').append(cur.pack).append(", status bar ").append(cur.status).append(", in apps ").append(cur.inApps).append('\n');
-        if (Shell.ready()) s.append(Shell.run("getprop | grep -E 'sys.icon|theme_name|supprot_icon'; getprop ro.build.display.id; D=/data/resource-cache/cache/icon-cache/icon; ls -ldZ $D $D/icon; ls $D/icon | wc -l; ls -l $D/icon | head -12; "
+        s.append("\n## icons\nstyle ").append(cur.icons).append(' ').append(cur.pack).append(", status bar ").append(cur.status).append(", in apps ").append(cur.inApps).append(", switches ").append(cur.switches).append(", aod ").append(cur.aod).append('\n');
+        if (Shell.ready()) s.append(Shell.run("settings get system AOD_CLOCK_STYLE; ls -l " + AOD_DIR + "; logcat -d 2>/dev/null | grep -E 'DozeFeature|NubiaAodStyle|AodContentView|NubiaOnlineCustom' | tail -20; getprop | grep -E 'sys.icon|theme_name|supprot_icon'; getprop ro.build.display.id; D=/data/resource-cache/cache/icon-cache/icon; ls -ldZ $D $D/icon; ls $D/icon | wc -l; ls -l $D/icon | head -12; "
                 + "logcat -d 2>/dev/null | grep -iE 'IconPackHelper|multeme|unZip|icons_cur' | tail -30")).append('\n');
         Arsc.Table l = m.get(LAUNCHER);
         s.append("\n## launcher\n");
@@ -843,9 +1087,12 @@ public class MainActivity extends Activity {
     @Override protected void onActivityResult(int req, int res, Intent data) {
         super.onActivityResult(req, res, data);
         if (req == PICK_ICON && res == RESULT_OK && data != null && data.getData() != null && pickFor != null) { ownIcon(data.getData(), pickFor); return; }
-        if (req != PICK_WALL || res != RESULT_OK || data == null || data.getData() == null) return;
+        if (res != RESULT_OK || data == null || data.getData() == null) return;
         Uri u = data.getData();
-        File f = wallFile();
+        if (req == PICK_THEME) { importTheme(u); return; }
+        if (req == PICK_AOD) { ownAod(u); return; }
+        if (req != PICK_WALL && req != PICK_LOCK) return;
+        File f = req == PICK_LOCK ? lockFile() : wallFile();
         int max = Math.max(getResources().getDisplayMetrics().heightPixels, 2400);
         work(() -> {
             try {
@@ -856,6 +1103,33 @@ public class MainActivity extends Activity {
                 });
                 try (OutputStream o = new FileOutputStream(f)) { b.compress(Bitmap.CompressFormat.JPEG, 93, o); }
                 ui(() -> { loadWall(); refresh(false); });
+            } catch (Throwable e) { ui(() -> toast(t("Could not read the picture", "Не вдалося прочитати картинку"))); }
+        });
+    }
+
+    void ownAod(Uri u) {
+        Design d = cur;
+        work(() -> {
+            try {
+                byte[] b;
+                ByteArrayOutputStream o = new ByteArrayOutputStream();
+                try (InputStream in = getContentResolver().openInputStream(u)) { pump(in, o); }
+                b = o.toByteArray();
+                boolean gif = b.length > 4 && b[0] == 'G' && b[1] == 'I' && b[2] == 'F';
+                if (gif) try (OutputStream f = new FileOutputStream(file(d, "aodgif"))) { f.write(b); }
+                else {
+                    BitmapFactory.Options s = new BitmapFactory.Options();
+                    s.inJustDecodeBounds = true;
+                    BitmapFactory.decodeByteArray(b, 0, b.length, s);
+                    int k = 1;
+                    while (Math.max(s.outWidth, s.outHeight) / (k * 2) >= 1080) k *= 2;
+                    s.inJustDecodeBounds = false;
+                    s.inSampleSize = k;
+                    Bitmap m = BitmapFactory.decodeByteArray(b, 0, b.length, s);
+                    if (m == null) throw new java.io.IOException();
+                    try (OutputStream f = new FileOutputStream(file(d, "aod"))) { m.compress(Bitmap.CompressFormat.PNG, 100, f); }
+                }
+                ui(() -> { d.aod = gif ? "owngif" : "own"; save(); refresh(false); });
             } catch (Throwable e) { ui(() -> toast(t("Could not read the picture", "Не вдалося прочитати картинку"))); }
         });
     }

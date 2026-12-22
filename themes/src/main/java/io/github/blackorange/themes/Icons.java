@@ -41,7 +41,7 @@ import java.util.zip.ZipOutputStream;
 final class Icons {
     static final int SIZE = 204; // what the system scales theme icons to
     static final String PATH = "overlays/com.zte.mifavor.launcher.resource/raw/icons_cur.zip";
-    static final String[] STYLES = {"", "shape", "accent", "dark", "light", "pack"};
+    static final String[] STYLES = {"", "shape", "accent", "dark", "light", "pack", "import"};
 
     static final class App {
         final String pkg, label;
@@ -52,6 +52,7 @@ final class Icons {
     static final class Style {
         String kind = "", pack = "", shape = "squircle";
         int accent;
+        File imported; // icons taken from another phone's theme
         boolean same(Style o) { return o != null && kind.equals(o.kind) && pack.equals(o.pack) && shape.equals(o.shape) && accent == o.accent; }
     }
 
@@ -126,9 +127,18 @@ final class Icons {
             Bitmap b = fromPack(a, s.pack);
             if (b != null) return b;
         }
+        boolean ready = s.kind.equals("import") && s.imported != null;
+        if (ready) {
+            Bitmap b = BitmapFactory.decodeFile(new File(s.imported, a.pkg + ".png").getPath());
+            if (b != null) return square(b);
+        }
         Drawable d = original(a);
         if (d == null) return null;
-        if (s.kind.equals("shape") || s.kind.equals("pack")) return shaped(d, s.shape);
+        if (ready) {
+            Bitmap b = Importer.onPlate(s.imported, shaped(d, s.shape));
+            if (b != null) return b;
+        }
+        if (s.kind.equals("shape") || s.kind.equals("pack") || s.kind.equals("import")) return shaped(d, s.shape);
         int plate, glyph;
         if (s.kind.equals("accent")) { plate = s.accent; glyph = Color.luminance(s.accent) > .5f ? 0xff16181c : 0xffffffff; }
         else if (s.kind.equals("dark")) { plate = 0xff17191d; glyph = Preview.mix(s.accent, 0xffffffff, Color.luminance(s.accent) < .12f ? .35f : .08f); }
@@ -250,7 +260,7 @@ final class Icons {
 
     private static float step(float a, float b, float x) { float t = Math.max(0, Math.min(1, (x - a) / (b - a))); return t * t * (3 - 2 * t); }
 
-    private static float dist(int a, int b) {
+    static float dist(int a, int b) {
         int r = (a >> 16 & 255) - (b >> 16 & 255), g = (a >> 8 & 255) - (b >> 8 & 255), k = (a & 255) - (b & 255);
         return (float) Math.sqrt(.3 * r * r + .5 * g * g + .2 * k * k) / 255f;
     }
@@ -349,6 +359,19 @@ final class Icons {
         r.setPixels(p, 0, w, 0, 0, w, h);
         byte[] png = png(r);
         r.recycle();
+        return marks(in, png);
+    }
+
+    // a switch part drawn anew in the size of the original
+    static byte[] toggle(String key, String name, byte[] in) {
+        BitmapFactory.Options o = new BitmapFactory.Options();
+        o.inJustDecodeBounds = true;
+        BitmapFactory.decodeByteArray(in, 0, in.length, o);
+        return o.outWidth < 8 || o.outHeight < 8 ? null : marks(in, Switches.png(key, name, o.outWidth, o.outHeight));
+    }
+
+    // puts the stretch marks of one compiled png into another of the same size
+    private static byte[] marks(byte[] in, byte[] png) {
         ByteArrayOutputStream marks = new ByteArrayOutputStream();
         for (int at = 8; at + 12 <= in.length; ) {
             int len = (in[at] & 255) << 24 | (in[at + 1] & 255) << 16 | (in[at + 2] & 255) << 8 | in[at + 3] & 255;

@@ -70,12 +70,17 @@ final class ThemeBuilder {
         String shape = "";
         final Map<String, byte[]> extra = new LinkedHashMap<>(); // previews, wallpaper
         String status = "";       // set of status bar icons, "" = the phone's own
+        String switches = "";     // look of the on/off switches, "" = the phone's own
         boolean inApps = true;    // icons and buttons inside the system apps too
         Images images;            // recolours pictures; null: xml only
+        boolean knobs;            // switch knobs take the accent (on) and grey (off)
         byte[] shortcut; // png behind the shortcut icons in the panel and Settings
     }
 
-    interface Images { byte[] recolour(byte[] png, Arsc.Tint t); } // null: nothing to change
+    interface Images { // null: nothing to change
+        byte[] recolour(byte[] png, Arsc.Tint t);
+        byte[] toggle(String key, String name, byte[] png);
+    }
 
     // the accent in the shade the original blue had: gradients stay gradients
     static int shade(int c, int accent) {
@@ -102,13 +107,15 @@ final class ThemeBuilder {
 
     // ZTE's blue drawn right into the icons, switches and buttons of an app
     static int drawables(Arsc.Table t, Arsc.Builder b, Map<String, byte[]> files, Design d) {
-        if (!d.inApps || t.apk.isEmpty()) return 0;
+        if (!d.inApps && d.switches.isEmpty() || t.apk.isEmpty()) return 0;
         Arsc.Tint exact = c -> blue(c) ? shade(c, d.accent) : c, wide = c -> near(c) ? shade(c, d.accent) : c;
         Map<String, byte[]> done = new java.util.HashMap<>();
         int n = 0;
         try (java.util.zip.ZipFile z = new java.util.zip.ZipFile(t.apk)) {
             for (Arsc.FileRes f : t.files) {
                 boolean xml = f.path.endsWith(".xml"), png = f.path.endsWith(".png");
+                boolean toggle = png && !d.switches.isEmpty() && (f.name.equals("btn_switch") || f.name.equals("switch_track_off_bg"));
+                if (!toggle && !d.inApps) continue;
                 if (!xml && !(png && d.images != null) || !picture(f.name)) continue;
                 byte[] r = done.get(f.path);
                 if (r == null && !done.containsKey(f.path)) {
@@ -116,7 +123,8 @@ final class ThemeBuilder {
                     if (e != null && e.getSize() > 0 && e.getSize() < (xml ? 200000 : 16000)) try {
                         byte[] in = new byte[(int) e.getSize()];
                         try (java.io.DataInputStream s = new java.io.DataInputStream(z.getInputStream(e))) { s.readFully(in); }
-                        if (png) r = d.images.recolour(in, exact);
+                        if (toggle) r = d.images.toggle(d.switches, f.name, in);
+                        else if (png) r = d.images.recolour(in, exact);
                         else if (Arsc.recolour(in, exact, TYPES) != null) r = Arsc.recolour(in, wide, TYPES);
                     } catch (IOException | RuntimeException ignored) {} // one odd file must not stop the theme
                     done.put(f.path, r);
@@ -160,6 +168,10 @@ final class ThemeBuilder {
             String n = e.getKey();
             boolean known = KNOWN.contains(n) || n.startsWith("mfvc_primary_main_color");
             for (Arsc.Variant v : e.getValue()) {
+                if (d.knobs && (n.equals("mfv_common_sw_on") || n.equals("mfv_common_sw_off"))) {
+                    b.add("color", n, v.config, Arsc.ARGB8, n.endsWith("on") ? d.accent | 0xff000000 : 0xff8a9099);
+                    continue;
+                }
                 Integer c = t.resolve(v.value, v.night());
                 if (c == null || !(known || blue(c) && ours(n))) continue;
                 int to = d.tiles != 0 && n.startsWith("mfv_qs_") ? d.tiles : d.accent;

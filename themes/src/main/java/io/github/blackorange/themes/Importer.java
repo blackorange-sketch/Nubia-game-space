@@ -1,0 +1,320 @@
+package io.github.blackorange.themes;
+
+import android.graphics.Bitmap;
+import android.graphics.BitmapFactory;
+import android.graphics.Canvas;
+import android.graphics.Color;
+import android.graphics.Paint;
+import android.graphics.PorterDuff;
+import android.graphics.PorterDuffXfermode;
+import android.graphics.Rect;
+
+import java.io.ByteArrayOutputStream;
+import java.io.File;
+import java.io.FileOutputStream;
+import java.io.IOException;
+import java.io.InputStream;
+import java.io.OutputStream;
+import java.util.HashMap;
+import java.util.HashSet;
+import java.util.LinkedHashMap;
+import java.util.Locale;
+import java.util.Map;
+import java.util.Set;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
+import java.util.zip.ZipEntry;
+import java.util.zip.ZipInputStream;
+
+// Takes what can live on this phone out of a theme made for another one: app icons, wallpapers, the accent, a picture for the
+// always-on display. Xiaomi .mtz, Huawei/Honor .hwt, Oppo/Realme .theme and ZTE/Nubia themes are all zips with zips inside, so
+// one reader looks for the same things in each. Nothing is written under a name taken from the archive except checked package names.
+final class Importer {
+    static final int MAX_FILE = 48 << 20;
+    static final long MAX_ALL = 900L << 20;
+
+    String title = "";
+    int icons, accent;          // accent 0: the theme names none
+    boolean home, lock, aod, aodGif;
+    private long total;
+    private final File dir;     // of the imported icons
+    private final Map<String, File> spots;
+    private final Set<String> installed;
+    private final Map<Integer, Double> colours = new HashMap<>();
+    private final Map<String, Integer> size = new HashMap<>(); // icon name -> side of the picture kept so far
+    private int homeRank, lockRank, aodArea;
+
+    // the same app under the names other makers give it
+    private static final String[][] SAME = {
+            {"com.android.settings"},
+            {"com.android.camera", "com.zte.camera", "com.huawei.camera", "com.hihonor.camera", "com.oppo.camera", "com.oplus.camera", "com.android.camera2", "com.google.android.GoogleCamera"},
+            {"com.android.gallery3d", "com.miui.gallery", "com.coloros.gallery3d", "com.hihonor.photos", "com.huawei.photos", "com.vivo.gallery", "com.google.android.apps.photos"},
+            {"zte.com.cn.alarmclock", "com.android.deskclock", "com.google.android.deskclock", "com.coloros.alarmclock", "com.huawei.deskclock"},
+            {"com.zte.mifavor.weather", "com.miui.weather2", "com.huawei.android.totemweather", "com.coloros.weather2", "com.coloros.weather", "com.vivo.weather"},
+            {"zte.com.cn.filer", "cn.nubia.filebrowser", "com.android.fileexplorer", "com.mi.android.globalFileexplorer", "com.huawei.filemanager", "com.huawei.hidisk", "com.coloros.filemanager", "com.google.android.documentsui", "com.android.documentsui", "com.google.android.apps.nbu.files"},
+            {"cn.zte.recorder", "com.android.soundrecorder", "com.coloros.soundrecorder"},
+            {"com.android.calculator2", "com.miui.calculator", "com.google.android.calculator", "com.coloros.calculator", "com.huawei.calculator"},
+            {"cn.nubia.notepad.preset", "com.miui.notes", "com.example.android.notepad", "com.huawei.notepad", "com.coloros.note", "com.nearme.note", "com.google.android.keep"},
+            {"cn.zte.music", "com.miui.player", "com.android.mediacenter", "com.huawei.music", "com.heytap.music", "com.oppo.music"},
+            {"com.zte.videoplayer", "com.miui.video", "com.miui.videoplayer", "com.huawei.himovie", "com.heytap.yoli"},
+            {"com.zte.heartyservice", "com.miui.securitycenter", "com.huawei.systemmanager", "com.coloros.phonemanager"},
+            {"com.zte.beautify", "com.android.thememanager", "com.huawei.android.thememanager", "com.heytap.themestore", "com.nearme.themespace"},
+            {"com.zte.cn.compass", "com.miui.compass", "com.huawei.compass", "com.coloros.compass2"},
+            {"com.android.messaging", "com.android.mms", "com.google.android.apps.messaging"},
+            {"com.android.calendar", "com.google.android.calendar", "com.coloros.calendar"},
+            {"com.android.dialer", "com.google.android.dialer", "com.android.phone", "com.android.contacts.activities.TwelveKeyDialer", "com.android.contacts.activities.DialtactsActivity"},
+            {"com.android.contacts", "com.google.android.contacts", "com.android.contacts.activities.PeopleActivity"},
+            {"com.android.chrome", "com.android.browser", "com.huawei.browser", "com.heytap.browser", "com.ume.browser"},
+            {"com.android.vending", "com.xiaomi.market", "com.xiaomi.mipicks", "com.huawei.appmarket", "com.heytap.market", "zte.com.market"},
+            {"com.google.android.gm", "com.android.email", "com.huawei.email"},
+            {"com.zte.cn.zteshare", "com.xiaomi.midrop"},
+            {"com.quicinc.fmradio", "com.miui.fm", "com.android.fmradio"},
+            {"cn.nubia.gamelauncher", "com.xiaomi.gamecenter", "com.coloros.gamespaceui", "com.miui.securityadd"},
+            {"io.github.blackorange.gamespace"}
+    };
+
+    // spots: "home", "lock", "aod", "aodgif" -> where to put the found picture
+    Importer(File dir, Map<String, File> spots, Set<String> installed) { this.dir = dir; this.spots = spots; this.installed = installed; }
+
+    void read(InputStream in) throws IOException {
+        byte[] head = new byte[2];
+        java.io.PushbackInputStream p = new java.io.PushbackInputStream(in, 2);
+        int n = p.read(head);
+        if (n > 0) p.unread(head, 0, n);
+        if (n < 2 || head[0] != 'P' || head[1] != 'K') throw new IOException("not a theme archive");
+        walk(p, "", 0);
+        aliases();
+        accent = strongest();
+    }
+
+    private void walk(InputStream in, String at, int depth) throws IOException {
+        ZipInputStream z = new ZipInputStream(in);
+        for (ZipEntry e; (e = z.getNextEntry()) != null; ) {
+            if (e.isDirectory()) continue;
+            String name = at + e.getName(), low = name.toLowerCase(Locale.ROOT);
+            boolean image = low.endsWith(".png") || low.endsWith(".jpg") || low.endsWith(".jpeg") || low.endsWith(".webp") || low.endsWith(".gif");
+            boolean xml = low.endsWith(".xml");
+            if (!image && !xml && low.lastIndexOf('.') > low.lastIndexOf('/') && !low.endsWith(".zip") && !inner(low)) continue;
+            if (!image && !xml) { // a zip inside is read on the go: icon packs of 100 MB do not fit into memory
+                byte[] h = new byte[2];
+                java.io.PushbackInputStream p = new java.io.PushbackInputStream(z, 2);
+                int n = p.read(h);
+                if (n == 1) n += Math.max(0, p.read(h, 1, 1));
+                if (n > 0) p.unread(h, 0, n);
+                if (depth < 3 && n == 2 && h[0] == 'P' && h[1] == 'K') walk(p, name + "/", depth + 1);
+                continue;
+            }
+            byte[] b = bytes(z);
+            if (b == null) continue;
+            if (xml) text(name, low, b);
+            else image(name, low, b);
+        }
+    }
+
+    // parts are named after packages: "com.android.systemui" is a zip without an extension
+    private static boolean inner(String low) { return low.matches("(.*/)?(com|cn|org|zte|net|miui)\\.[a-z0-9._]+"); }
+
+    private byte[] bytes(InputStream in) throws IOException {
+        ByteArrayOutputStream o = new ByteArrayOutputStream();
+        byte[] buf = new byte[65536];
+        for (int n; (n = in.read(buf)) > 0; ) {
+            total += n;
+            if (total > MAX_ALL) throw new IOException("the theme is too large");
+            if (o.size() + n <= MAX_FILE) o.write(buf, 0, n); else return null; // the next entry skips the rest
+        }
+        return o.toByteArray();
+    }
+
+    // ---- pictures
+
+    private static final Pattern PKG = Pattern.compile("[A-Za-z][A-Za-z0-9_]*(\\.[A-Za-z0-9_]+)+");
+
+    private void image(String name, String low, byte[] b) throws IOException {
+        if (low.contains("preview") || low.contains("thumbnail")) return;
+        String file = name.substring(name.lastIndexOf('/') + 1), base = file.substring(0, file.lastIndexOf('.')), lb = base.toLowerCase(Locale.ROOT);
+        if (low.matches("(.*/)?icons?(_cur\\.zip)?/.*")) {
+            if (low.contains("fancy_icons/") || low.contains("animating_icons/")) return; // pieces of moving icons
+            if (lb.matches("(icon|theme)_?(mask|bg|background|border|pattern|mask_icon|bg_icon.*)\\w*")) {
+                String k = lb.contains("mask") ? "-mask" : lb.contains("bg") || lb.contains("background") ? "-plate" : lb.contains("border") ? "-border" : null;
+                if (k != null && !new File(dir, k + ".png").exists()) keep(b, new File(dir, k + ".png"), 1024);
+                return;
+            }
+            String pkg = PKG.matcher(base).matches() ? base : fromUnderscores(base);
+            if (pkg != null) icon(pkg, b);
+            return;
+        }
+        if (low.contains("aod/") || low.contains("/aod")) {
+            int[] s = size(b);
+            if (s[0] >= 300 && s[1] >= 200 && s[0] * s[1] > aodArea) {
+                aodArea = s[0] * s[1];
+                aodGif = low.endsWith(".gif");
+                if (aodGif) write(spots.get("aodgif"), b); else keep(b, spots.get("aod"), 1440);
+                aod = true;
+            }
+            return;
+        }
+        if (!low.contains("wallpaper") || low.endsWith(".gif")) return;
+        int[] s = size(b);
+        if (s[0] < 600 || s[1] < 900) return;
+        boolean l = low.contains("lock") || low.contains("keyguard");
+        int rank = (lb.contains("default") || lb.endsWith("_0") || lb.equals("wallpaper1") ? 2 : 1) + (low.contains("com.") ? 0 : 1);
+        if (l && rank > lockRank) { lockRank = rank; lock = jpeg(b, spots.get("lock")); }
+        else if (!l && rank > homeRank) { homeRank = rank; home = jpeg(b, spots.get("home")); }
+    }
+
+    // ZTE writes com_android_settings-com_android_settings_Settings
+    private String fromUnderscores(String base) {
+        String p = base.contains("-") ? base.substring(0, base.indexOf('-')) : base;
+        for (String i : installed) if (i.replace('.', '_').equals(p)) return i;
+        return null;
+    }
+
+    private void icon(String pkg, byte[] b) throws IOException {
+        int[] s = size(b);
+        if (s[0] < 40 || s[1] < 40) return;
+        Integer had = size.get(pkg);
+        if (had != null && had >= s[0]) return; // the same icon in several densities: the largest
+        if (keep(b, new File(dir, pkg + ".png"), Icons.SIZE * 2)) size.put(pkg, s[0]);
+    }
+
+    private static int[] size(byte[] b) {
+        BitmapFactory.Options o = new BitmapFactory.Options();
+        o.inJustDecodeBounds = true;
+        BitmapFactory.decodeByteArray(b, 0, b.length, o);
+        return new int[]{o.outWidth, o.outHeight};
+    }
+
+    private static Bitmap decode(byte[] b, int max) {
+        int[] s = size(b);
+        BitmapFactory.Options o = new BitmapFactory.Options();
+        o.inScaled = false;
+        for (o.inSampleSize = 1; Math.min(s[0], s[1]) / (o.inSampleSize * 2) >= max; ) o.inSampleSize *= 2;
+        return BitmapFactory.decodeByteArray(b, 0, b.length, o);
+    }
+
+    private static boolean keep(byte[] b, File to, int max) throws IOException {
+        Bitmap m = decode(b, max);
+        if (m == null) return false;
+        try (OutputStream o = new FileOutputStream(to)) { m.compress(Bitmap.CompressFormat.PNG, 100, o); }
+        m.recycle();
+        return true;
+    }
+
+    private static boolean jpeg(byte[] b, File to) throws IOException {
+        Bitmap m = decode(b, 1440);
+        if (m == null) return false;
+        try (OutputStream o = new FileOutputStream(to)) { m.compress(Bitmap.CompressFormat.JPEG, 94, o); }
+        m.recycle();
+        return true;
+    }
+
+    private static void write(File f, byte[] b) throws IOException { try (OutputStream o = new FileOutputStream(f)) { o.write(b); } }
+
+    // an app of this phone without a picture takes the one of its counterpart
+    private void aliases() throws IOException {
+        Map<String, String> from = new LinkedHashMap<>();
+        for (String[] g : SAME) {
+            String have = null;
+            for (String p : g) if (have == null && new File(dir, p + ".png").exists()) have = p;
+            if (have != null) for (String p : g) if (installed.contains(p) && !new File(dir, p + ".png").exists()) from.put(p, have);
+        }
+        for (Map.Entry<String, String> e : from.entrySet()) write(new File(dir, e.getKey() + ".png"), MainActivity.bytes(new File(dir, e.getValue() + ".png")));
+        File[] l = dir.listFiles();
+        if (l == null) return;
+        for (File f : l) {
+            String n = f.getName().replace(".png", "");
+            if (n.startsWith("-")) continue;
+            if (installed.contains(n)) icons++; else f.delete(); // icons of apps that are not here
+        }
+    }
+
+    // ---- colours and the name
+
+    private static final Pattern COLOUR = Pattern.compile("<color\\s+name=\"([^\"]+)\"\\s*>\\s*#([0-9a-fA-F]{6}|[0-9a-fA-F]{8})\\s*</color>");
+    private static final Pattern TITLE = Pattern.compile("<(title|name|title-en|name-en)>\\s*(?:<!\\[CDATA\\[)?([^<\\]]{1,60})");
+    private static final Pattern ITEM = Pattern.compile("key=\"label-en\"\\s+value=\"([^\"]{1,60})\"");
+
+    private void text(String name, String low, byte[] b) throws IOException {
+        if (b.length > 4 << 20) return;
+        String s = new String(b, "UTF-8");
+        if (low.endsWith("description.xml") && title.isEmpty()) {
+            Matcher m = TITLE.matcher(s), i = ITEM.matcher(s);
+            if (i.find()) title = i.group(1).trim(); else if (m.find()) title = m.group(2).trim();
+        }
+        if (!low.contains("systemui") && !low.contains("settings") && !low.contains("framework") && !low.contains("theme_values") && !low.endsWith("theme.xml")) return;
+        for (Matcher m = COLOUR.matcher(s); m.find(); ) {
+            String n = m.group(1).toLowerCase(Locale.ROOT), h = m.group(2);
+            int c = (int) Long.parseLong(h, 16);
+            if (h.length() == 6) c |= 0xff000000;
+            if (c >>> 24 < 0x60) continue;
+            float[] v = new float[3];
+            Color.colorToHSV(c, v);
+            if (v[1] < .28f || v[2] < .35f) continue;
+            double w = 1;
+            if (n.matches(".*(accent|primary|highlight|checked|enabled|active|_on(_|$)|slid|progress|theme_color|selected).*")) w = 6;
+            if (n.matches(".*(warn|error|delete|red|battery_low|danger|call_end|disabled|_off).*")) w = .2;
+            c |= 0xff000000;
+            Double had = colours.get(c);
+            colours.put(c, (had == null ? 0 : had) + w);
+        }
+    }
+
+    // colours close to each other count together
+    private int strongest() {
+        int best = 0;
+        double top = 0;
+        for (int c : colours.keySet()) {
+            double w = 0;
+            for (Map.Entry<Integer, Double> e : colours.entrySet()) if (Icons.dist(c, e.getKey()) < .1f) w += e.getValue();
+            w += colours.get(c) * .5;
+            if (w > top) { top = w; best = c; }
+        }
+        return best;
+    }
+
+    // the most frequent lively colour of a picture, for themes that name none; 0: a grey picture
+    static int accentOf(Bitmap b) {
+        double[] sum = new double[36];
+        float[][] at = new float[36][3];
+        float[] v = new float[3];
+        for (int y = 0; y < 60; y++) for (int x = 0; x < 30; x++) {
+            Color.colorToHSV(b.getPixel(x * b.getWidth() / 30, y * b.getHeight() / 60), v);
+            if (v[1] < .25f || v[2] < .25f) continue;
+            int i = Math.min(35, (int) (v[0] / 10));
+            double w = v[1] * v[2];
+            sum[i] += w;
+            at[i][0] += w * v[0]; at[i][1] += w * v[1]; at[i][2] += w * v[2];
+        }
+        int k = 0;
+        for (int i = 1; i < 36; i++) if (sum[i] > sum[k]) k = i;
+        if (sum[k] < 20) return 0;
+        for (int j = 0; j < 3; j++) at[k][j] /= sum[k];
+        return Color.HSVToColor(new float[]{at[k][0], Math.max(.55f, at[k][1]), Math.max(.7f, at[k][2])});
+    }
+
+    // an app the theme has no icon for: its own icon on the theme's plate, cut by the theme's mask. null: the theme has no plate
+    static Bitmap onPlate(File dir, Bitmap icon) {
+        File plate = new File(dir, "-plate.png"), mask = new File(dir, "-mask.png"), border = new File(dir, "-border.png");
+        if (!plate.exists() && !mask.exists()) return null;
+        int s = Icons.SIZE;
+        Bitmap b = Bitmap.createBitmap(s, s, Bitmap.Config.ARGB_8888);
+        Canvas c = new Canvas(b);
+        Paint p = new Paint(Paint.FILTER_BITMAP_FLAG | Paint.ANTI_ALIAS_FLAG);
+        Rect all = new Rect(0, 0, s, s);
+        Bitmap bg = plate.exists() ? BitmapFactory.decodeFile(plate.getPath()) : null;
+        if (bg != null) c.drawBitmap(bg, null, all, p);
+        int m = bg != null ? s * 15 / 100 : 0;
+        c.drawBitmap(icon, null, new Rect(m, m, s - m, s - m), p);
+        Bitmap cut = mask.exists() ? BitmapFactory.decodeFile(mask.getPath()) : null;
+        if (cut != null) {
+            p.setXfermode(new PorterDuffXfermode(PorterDuff.Mode.DST_IN));
+            c.drawBitmap(cut, null, all, p);
+            p.setXfermode(null);
+        }
+        Bitmap rim = border.exists() ? BitmapFactory.decodeFile(border.getPath()) : null;
+        if (rim != null) c.drawBitmap(rim, null, all, p);
+        return b;
+    }
+
+    static Set<String> names(java.util.List<Icons.App> l) { Set<String> s = new HashSet<>(); for (Icons.App a : l) s.add(a.pkg); return s; }
+}
