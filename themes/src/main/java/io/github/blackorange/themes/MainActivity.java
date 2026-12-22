@@ -699,12 +699,16 @@ public class MainActivity extends Activity {
         }
         String[] n = new String[l.size()];
         for (int i = 0; i < n.length; i++) n[i] = label(l.get(i).packageName);
-        android.content.DialogInterface.OnClickListener go = (x, i) -> shizuku(() -> work(() -> planet(l.get(i))));
+        android.content.DialogInterface.OnClickListener go = (x, i) -> shizuku(() -> new AlertDialog.Builder(this).setTitle(n[i])
+                .setMessage(t("From the lock screen: the big planet is there at once when the screen wakes, then the landing. The reliable way.\n\nFrom the always-on display: the flight begins at the small planet. This ROM hides wallpapers while the screen sleeps, so the surface may show on the lock screen instead.",
+                        "З блокування: велика планета є одразу після пробудження, далі посадка. Це надійний варіант.\n\nЗ AOD: політ починається від маленької планети. Ця прошивка ховає шпалери, поки екран спить, тому на блокуванні може з'явитися поверхня."))
+                .setPositiveButton(t("From the lock screen", "З блокування"), (y, w) -> work(() -> planet(l.get(i), false)))
+                .setNegativeButton(t("From the AOD", "З AOD"), (y, w) -> work(() -> planet(l.get(i), true))).show());
         if (n.length == 1) go.onClick(null, 0); else new AlertDialog.Builder(this).setTitle(t("Xiaomi super wallpaper", "Супершпалери Xiaomi")).setItems(n, go).show();
     }
 
-    void planet(android.content.pm.ServiceInfo s) {
-        Shell.run("settings put secure aod_using_super_wallpaper 1");
+    void planet(android.content.pm.ServiceInfo s, boolean fromAod) {
+        Shell.run("settings put secure aod_using_super_wallpaper " + (fromAod ? 1 : 0));
         Design d = cur;
         try { // its picture of the always-on display: the planet without the empty space
             int id = s.metaData == null ? 0 : s.metaData.getInt("aod_small_preview");
@@ -1441,7 +1445,7 @@ public class MainActivity extends Activity {
             s.append(a.getKey()).append(' ').append(b.types.isEmpty() ? 0 : b.types.get("color").size()).append('/').append(a.getValue().colors.size()).append('\n');
         }
         s.append("\n## icons\nstyle ").append(cur.icons).append(' ').append(cur.pack).append(", status bar ").append(cur.status).append(", in apps ").append(cur.inApps).append(", switches ").append(cur.switches).append(", aod ").append(cur.aod).append('\n');
-        if (Shell.ready()) s.append(Shell.run("for k in mfv_close_display_ctl mfv_close_display_mode mfv_close_display_low_battery aod_repeat_mode doze_always_on doze_enabled aod_using_super_wallpaper; do echo $k $(settings get secure $k); done; echo in_time $(settings get system doze_in_display_time) saver $(settings get global low_power); dumpsys wallpaper | grep -E 'mWallpaperComponent|User|mAllowBackup|which' | head -12; settings get system AOD_CLOCK_STYLE; ls -l " + AOD_DIR + "; logcat -d 2>/dev/null | grep -E 'DozeFeature|NubiaAodStyle|AodContentView|NubiaOnlineCustom' | tail -20; getprop | grep -E 'sys.icon|theme_name|supprot_icon'; getprop ro.build.display.id; D=/data/resource-cache/cache/icon-cache/icon; ls -ldZ $D $D/icon; ls $D/icon | wc -l; ls -l $D/icon | head -12; "
+        if (Shell.ready()) s.append(Shell.run("for k in mfv_close_display_ctl mfv_close_display_mode mfv_close_display_low_battery aod_repeat_mode doze_always_on doze_enabled aod_using_super_wallpaper; do echo $k $(settings get secure $k); done; echo in_time $(settings get system doze_in_display_time) saver $(settings get global low_power); dumpsys wallpaper | grep -E 'mWallpaperComponent|User|mAllowBackup|which' | head -12; settings get system AOD_CLOCK_STYLE; ls -l " + AOD_DIR + "; logcat -d 2>/dev/null | grep -E 'LINUXCT|sendUnityMessage|received broadcast|Engine onVisib|DozeFeature|NubiaAodStyle|AodContentView|NubiaOnlineCustom' | tail -20; getprop | grep -E 'sys.icon|theme_name|supprot_icon'; getprop ro.build.display.id; D=/data/resource-cache/cache/icon-cache/icon; ls -ldZ $D $D/icon; ls $D/icon | wc -l; ls -l $D/icon | head -12; "
                 + "logcat -d 2>/dev/null | grep -iE 'IconPackHelper|multeme|unZip|icons_cur' | tail -30")).append('\n');
         s.append("\n## font\n").append(prefs().getString("fontLog", "not set yet")).append('\n');
         if (Shell.ready()) s.append(Shell.run("settings get system custom_font; ls -lZ /data/resource-cache/font; logcat -d 2>/dev/null | grep -iE 'doApplyFont|debug_font|multheme|3rdParty|customFont|themes.*denied' | tail -30")).append('\n');

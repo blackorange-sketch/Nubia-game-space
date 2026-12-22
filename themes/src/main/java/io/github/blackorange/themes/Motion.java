@@ -25,7 +25,8 @@ final class Motion {
 
     private final Context c;
     private final Scenes to;
-    private int now = -1;
+    private int now = -1, unlocked;
+    private long woken;
     private final android.os.Handler main = new android.os.Handler(android.os.Looper.getMainLooper());
     // "The user is present" comes when the lock screen has already gone. The keyguard stops being reported as locked at the very start
     // of its way out, so it is asked every 20 ms, only while the lock screen is lit
@@ -33,8 +34,10 @@ final class Motion {
         @Override public void run() {
             if (now != LOCK) return;
             int r = real();
-            if (r == HOME) { go(HOME); return; }
-            if (r == LOCK) main.postDelayed(this, 20);
+            // right after waking the keyguard may not be reported for a moment; and one odd answer is not enough
+            unlocked = r == HOME ? unlocked + 1 : 0;
+            if (unlocked >= 2 && android.os.SystemClock.uptimeMillis() - woken > 250) { go(HOME); return; }
+            if (r != AOD) main.postDelayed(this, 20);
         }
     };
     private final BroadcastReceiver life = new BroadcastReceiver() {
@@ -72,11 +75,11 @@ final class Motion {
     }
 
     // the screen is on, or the wallpaper has become visible, whichever is noticed first
-    void woke() { int r = real(); if (r != AOD) go(r); }
+    void woke() { int r = real(); if (r != AOD) go(now == AOD ? LOCK : r); }
 
     // SystemUI tells live wallpapers about both at once, before the broadcasts
     void command(String a) {
-        if ("android.wallpaper.wakingup".equals(a)) go(((KeyguardManager) c.getSystemService(Context.KEYGUARD_SERVICE)).isKeyguardLocked() ? LOCK : HOME);
+        if ("android.wallpaper.wakingup".equals(a)) { if (now == AOD || now == -1) go(LOCK); } // the guard goes on home at once if nothing is locked
         else if ("android.wallpaper.goingtosleep".equals(a)) { now = AOD; main.removeCallbacks(guard); to.sleeping(); }
     }
 
@@ -88,5 +91,5 @@ final class Motion {
         if (s == LOCK) watch();
     }
 
-    private void watch() { main.removeCallbacks(guard); main.postDelayed(guard, 20); }
+    private void watch() { unlocked = 0; woken = android.os.SystemClock.uptimeMillis(); main.removeCallbacks(guard); main.postDelayed(guard, 20); }
 }
