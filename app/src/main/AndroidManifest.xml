@@ -115,6 +115,8 @@
         </receiver>
     </application>
 
+    <!-- normal permission of the Chinese ZTE Themes app: opens its hidden "import a theme file" page -->
+    <uses-permission android:name="zte.permission.PUSH_MESSAGE_3e4f5a41" />
     <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
     <!-- Nubia's per-game performance mode is a Settings.Global value; granted once by the shell (Shizuku or adb) -->
     <uses-permission android:name="android.permission.WRITE_SECURE_SETTINGS" tools:ignore="ProtectedPermissions" />
