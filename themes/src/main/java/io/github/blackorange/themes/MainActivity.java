@@ -55,7 +55,7 @@ import rikka.shizuku.Shizuku;
 public class MainActivity extends Activity {
     static final int BG = 0xff0b0d10, CARD = 0xff15181c, TEXT = 0xffeef1f4, DIM = 0xff8d96a0, LINE = 0xff2a2f36;
     static final String ZTE = "com.zte.beautify", LAUNCHER = "com.zte.mifavor.launcher";
-    static final int PICK_WALL = 1, PICK_ICON = 2, PICK_LOCK = 3, PICK_AOD = 4, PICK_THEME = 5, PICK_FONT = 6;
+    static final int PICK_WALL = 1, PICK_ICON = 2, PICK_LOCK = 3, PICK_AOD = 4, PICK_THEME = 5, PICK_FONT = 6, PICK_VIDEO = 7, SET_LIVE = 8;
     static final int[] PRESETS = {0xff00bcd4, 0xff0f87f7, 0xff3f51b5, 0xff7e57c2, 0xffab47bc, 0xffe91e63, 0xffe53935, 0xfff4511e,
             0xfffb8c00, 0xfff9a825, 0xff7cb342, 0xff2e9e55, 0xff00897b, 0xff8d6e63, 0xff78909c};
 
@@ -371,6 +371,17 @@ public class MainActivity extends Activity {
         wc.addView(chip(t("None", "Без шпалер"), x -> { wallFile().delete(); lockFile().delete(); wall = null; refresh(false); }));
         col.addView(wc);
 
+        // the way from the always-on display to the home screen
+        head(t("TRANSITION: AOD → LOCK → HOME", "ПЕРЕХІД: AOD → БЛОКУВАННЯ → СТІЛ"));
+        TextView mt = text(t("A live wallpaper: when the screen wakes, the lock screen's picture opens out of the black, and unlocking flies on into the home screen. Set it after applying the theme: a theme brings its own wallpaper back.",
+                "Живі шпалери: коли екран прокидається, картинка блокування відкривається з темряви, а після розблокування камера летить далі, на робочий стіл. Став їх після застосування теми, бо тема повертає свої шпалери."), 13, DIM, false);
+        mt.setPadding(0, 0, 0, dp(8));
+        col.addView(mt);
+        LinearLayout mr = row();
+        mr.addView(chip(t("From this theme", "Зі шпалер теми"), x -> work(this::motion)));
+        mr.addView(chip(t("From a video", "З відео"), x -> pick("video/*", PICK_VIDEO)));
+        col.addView(mr);
+
         // install
         install = button("", x -> install());
         ((LinearLayout.LayoutParams) install.getLayoutParams()).topMargin = dp(22);
@@ -551,9 +562,9 @@ public class MainActivity extends Activity {
         pl.leftMargin = dp(8);
         aods.addView(pic, pl);
         aodText.setText(cur.aod.isEmpty() ? t("Not chosen: the display stays as it is. Set separately from the theme, through Shizuku.", "Не вибрано: екран лишиться як є. Ставиться окремо від теми, через Shizuku.")
-                : cur.aod.equals("owngif") ? t("Own GIF. Always-on display must be enabled in the phone's settings.", "Своя GIF-анімація. AOD має бути ввімкнено в налаштуваннях телефона.")
-                : cur.aod.equals("own") ? t("Own picture. Always-on display must be enabled in the phone's settings.", "Своя картинка. AOD має бути ввімкнено в налаштуваннях телефона.")
-                : t("Drawn in the accent. Always-on display must be enabled in the phone's settings.", "Малюнок у кольорі акценту. AOD має бути ввімкнено в налаштуваннях телефона."));
+                : cur.aod.equals("owngif") ? t("Own GIF.", "Своя GIF-анімація.")
+                : cur.aod.equals("own") ? t("Own picture.", "Своя картинка.")
+                : t("Drawn in the accent.", "Малюнок у кольорі акценту."));
         aodClock.setText(cur.aodClock ? t("✓ Clock", "✓ Годинник") : t("No clock", "Без годинника"));
         aodClock.setBackground(box(CARD, cur.aodClock ? cur.accent : LINE));
         inApps.setText(cur.inApps ? t("✓ Blue icons and buttons take the accent", "✓ Сині значки й кнопки стають акцентними") : t("Icons and buttons stay as they are", "Значки й кнопки лишаються як є"));
@@ -612,7 +623,13 @@ public class MainActivity extends Activity {
                     + ",\"showDateTimeUp\":true,\"showBattery\":true,\"showNotificaition\":true,\"version\":4}";
             String r = Shell.run("mkdir -p " + AOD_DIR + " && rm -f " + AOD_DIR + "/aod_* && cp '" + tmp.getPath() + "' '" + dst + "' && settings put system AOD_CLOCK_STYLE '" + json + "' && settings get system AOD_CLOCK_STYLE");
             tmp.delete();
-            msg = r.contains(dst) ? t("Set. Lock the phone to see it", "Поставлено. Заблокуй телефон, щоб побачити") : r;
+            // on this ROM the always-on display is off until it is switched on; a random style would hide ours
+            String ctl = Shell.run("settings get secure mfv_close_display_ctl");
+            if (!ctl.equals("1")) { if (!prefs().contains("aodCtl")) prefs().edit().putString("aodCtl", ctl).apply(); Shell.run("settings put secure mfv_close_display_ctl 1"); }
+            if (!Shell.run("settings get secure aod_repeat_mode").matches("null|1")) Shell.run("settings put secure aod_repeat_mode 1");
+            boolean saver = Shell.run("settings get global low_power").equals("1");
+            msg = !r.contains(dst) ? r : saver ? t("Set, but battery saver hides the always-on display", "Поставлено, але режим енергозбереження ховає AOD")
+                    : ctl.equals("1") ? t("Set. Lock the phone to see it", "Поставлено. Заблокуй телефон, щоб побачити") : t("Set, and the always-on display is switched on. Lock the phone to see it", "Поставлено, і сам AOD увімкнено: він був вимкнений. Заблокуй телефон, щоб побачити");
         } catch (Exception e) { msg = e.getClass().getSimpleName() + ": " + e.getMessage(); }
         String m = msg;
         ui(() -> toast(m));
@@ -627,9 +644,123 @@ public class MainActivity extends Activity {
             String r = Shell.run(was.isEmpty() || was.equals("null") ? "settings delete system AOD_CLOCK_STYLE" : "settings put system AOD_CLOCK_STYLE '" + was.replace("'", "'\\''") + "'");
             String now = Shell.run("settings get system AOD_CLOCK_STYLE");
             if (now.contains("NubiaThemes")) m = r;
-            else { prefs().edit().remove("aodOld").apply(); Shell.run("rm -f " + AOD_DIR + "/aod_*"); m = t("The previous one is back", "Попередній повернуто"); }
+            else {
+                String ctl = prefs().getString("aodCtl", null);
+                if (ctl != null) Shell.run(ctl.matches("\\d+") ? "settings put secure mfv_close_display_ctl " + ctl : "settings delete secure mfv_close_display_ctl");
+                prefs().edit().remove("aodOld").remove("aodCtl").apply(); Shell.run("rm -f " + AOD_DIR + "/aod_*"); m = t("The previous one is back", "Попередній повернуто"); }
         }
         ui(() -> toast(m));
+    }
+
+    // ---- live wallpapers with a transition
+
+    void motion() {
+        Design d = cur;
+        try {
+            File home = file(d, "wall", ".jpg"), lock = file(d, "lock", ".jpg"), dir = Motion.dir(this), film = new File(dir, "film");
+            if (!home.exists() && !lock.exists()) { ui(() -> toast(t("Choose wallpapers for the theme first", "Спершу вибери шпалери для теми"))); return; }
+            dir.mkdirs();
+            for (Object[] f : new Object[][]{{home, "home.jpg"}, {lock, "lock.jpg"}}) {
+                File to = new File(dir, (String) f[1]);
+                if (((File) f[0]).exists()) copy((File) f[0], to); else to.delete();
+            }
+            delete(film);
+            File[] l = file(d, "film").listFiles();
+            boolean light = false;
+            if (l != null && l.length > 0) {
+                film.mkdirs();
+                for (File f : l) copy(f, new File(film, f.getName()));
+                // a frame that is opaque in its corners is a picture on black
+                Bitmap b = BitmapFactory.decodeFile(l[l.length / 2].getPath());
+                light = b != null && b.getPixel(2, 2) >>> 24 > 250 && b.getPixel(b.getWidth() - 3, b.getHeight() - 3) >>> 24 > 250;
+            }
+            Motion.prefs(this).edit().putInt("accent", d.accent).putBoolean("light", light).apply();
+            ui(() -> live(MotionWallpaper.class));
+        } catch (Exception e) { ui(() -> toast(e.getClass().getSimpleName() + ": " + e.getMessage())); }
+    }
+
+    File file(Design d, String kind, String ext) { return new File(getFilesDir(), kind + "_" + d.key + ext); }
+
+    void live(Class<?> c) {
+        Motion.changed(this);
+        android.app.WallpaperInfo now = android.app.WallpaperManager.getInstance(this).getWallpaperInfo();
+        if (now != null && now.getComponent().equals(new ComponentName(this, c))) { freeLock(); toast(t("Updated", "Оновлено")); return; }
+        Intent i = new Intent(android.app.WallpaperManager.ACTION_CHANGE_LIVE_WALLPAPER).putExtra(android.app.WallpaperManager.EXTRA_LIVE_WALLPAPER_COMPONENT, new ComponentName(this, c));
+        try { startActivityForResult(i, SET_LIVE); }
+        catch (Exception e) {
+            try { startActivityForResult(new Intent(android.app.WallpaperManager.ACTION_LIVE_WALLPAPER_CHOOSER), SET_LIVE); toast(t("Choose Nubia Themes in the list", "Вибери Nubia Themes у списку")); }
+            catch (Exception x) { toast(t("The phone has no screen for live wallpapers", "У телефоні немає вікна живих шпалер")); }
+        }
+    }
+
+    // a picture set for the lock screen alone would cover the live wallpaper there
+    void freeLock() {
+        android.app.WallpaperManager m = android.app.WallpaperManager.getInstance(this);
+        android.app.WallpaperInfo now = m.getWallpaperInfo();
+        if (now == null || !now.getPackageName().equals(getPackageName())) return;
+        work(() -> { try { m.clear(android.app.WallpaperManager.FLAG_LOCK); } catch (Exception ignored) {} });
+    }
+
+    void ownVideo(Uri u) {
+        toast(t("Copying the video…", "Копіюю відео…"));
+        Design d = cur;
+        work(() -> {
+            android.media.MediaMetadataRetriever r = new android.media.MediaMetadataRetriever();
+            try {
+                File dir = Motion.dir(this), tmp = new File(dir, "video_new");
+                dir.mkdirs();
+                try (InputStream in = getContentResolver().openInputStream(u); OutputStream o = new FileOutputStream(tmp)) { pump(in, o); }
+                r.setDataSource(tmp.getPath());
+                int ms = Integer.parseInt(r.extractMetadata(android.media.MediaMetadataRetriever.METADATA_KEY_DURATION));
+                if (ms < 500) throw new java.io.IOException(t("the video is too short", "відео закоротке"));
+                Bitmap first = r.getScaledFrameAtTime(0, android.media.MediaMetadataRetriever.OPTION_CLOSEST, 1080, 1080);
+                ui(() -> videoPoint(d, r, tmp, ms, first));
+            } catch (Throwable e) {
+                try { r.release(); } catch (Exception ignored) {}
+                ui(() -> toast(t("Could not read the video: ", "Не вдалося прочитати відео: ") + e.getMessage()));
+            }
+        });
+    }
+
+    // where the video waits on the lock screen
+    void videoPoint(Design d, android.media.MediaMetadataRetriever r, File tmp, int ms, Bitmap first) {
+        LinearLayout v = new LinearLayout(this);
+        v.setOrientation(LinearLayout.VERTICAL);
+        v.setPadding(dp(20), dp(8), dp(20), 0);
+        android.widget.ImageView pic = new android.widget.ImageView(this);
+        v.addView(pic, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(320)));
+        TextView at = text("", 14, TEXT, false);
+        v.addView(at);
+        SeekBar b = new SeekBar(this);
+        b.setMax(100);
+        v.addView(b);
+        Runnable show = () -> {
+            int p = b.getProgress();
+            work(() -> {
+                Bitmap m = null;
+                synchronized (r) { try { m = r.getScaledFrameAtTime(ms * 10L * p, android.media.MediaMetadataRetriever.OPTION_CLOSEST, 720, 720); } catch (Throwable ignored) {} }
+                Bitmap f = m;
+                ui(() -> { if (f != null && b.getProgress() == p) pic.setImageBitmap(f); });
+            });
+        };
+        b.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener() {
+            @Override public void onProgressChanged(SeekBar x, int p, boolean user) { at.setText(String.format(Locale.ROOT, t("Lock screen at %.1f s of %.1f", "Блокування на %.1f с із %.1f"), ms * p / 100000f, ms / 1000f)); }
+            @Override public void onStartTrackingTouch(SeekBar x) {}
+            @Override public void onStopTrackingTouch(SeekBar x) { show.run(); }
+        });
+        b.setProgress(50);
+        show.run();
+        new AlertDialog.Builder(this).setTitle(t("Where to stop on the lock screen?", "Де зупинитися на блокуванні?")).setView(v).setCancelable(false)
+                .setPositiveButton(t("Set", "Поставити"), (x, w) -> {
+                    int stop = ms * b.getProgress() / 100;
+                    work(() -> { synchronized (r) { try { r.release(); } catch (Exception ignored) {} } });
+                    if (!tmp.renameTo(new File(Motion.dir(this), "video"))) { toast("rename"); return; }
+                    Motion.prefs(this).edit().putInt("stop", stop).apply();
+                    // the first frame suits the always-on display when the theme has nothing else for it
+                    if (d.aod.isEmpty() && first != null) try (OutputStream o = new FileOutputStream(file(d, "aod"))) { first.compress(Bitmap.CompressFormat.PNG, 100, o); d.aod = "own"; save(); if (cur == d) refresh(false); } catch (Exception ignored) {}
+                    live(VideoWallpaper.class);
+                })
+                .setNegativeButton(t("Cancel", "Скасувати"), (x, w) -> work(() -> { synchronized (r) { try { r.release(); } catch (Exception ignored) {} } tmp.delete(); })).show();
     }
 
     // ---- font. The system's theme service copies it to /data/resource-cache/font and writes the path into the setting custom_font;
@@ -767,6 +898,7 @@ public class MainActivity extends Activity {
                 to.put("aod", file(d, "aod"));
                 to.put("aodgif", file(d, "aodgif"));
                 to.put("font", file(d, "font"));
+                to.put("film", file(d, "film"));
                 im = new Importer(dir, pts, to, Importer.names(all));
                 try (InputStream in = new java.io.BufferedInputStream(getContentResolver().openInputStream(u))) { im.read(in); }
                 if (im.icons == 0 && !im.home && !im.lock && im.accent == 0 && im.font.isEmpty()) err = t("Nothing usable found: no icons, wallpapers or colours. The file may be encrypted or of another kind.", "Нічого придатного не знайдено: ні значків, ні шпалер, ні кольорів. Можливо, файл зашифрований або іншого типу.");
@@ -818,6 +950,7 @@ public class MainActivity extends Activity {
         if (Pictures.hasPanel(p) || new File(p, "tile.png").exists()) { names.add(t("Panel icons", "Значки шторки")); keys.add("qs_"); }
         if (Pictures.hasSettings(p)) { names.add(t("Settings icons", "Значки Налаштувань")); keys.add("set_"); }
         if (im.aod) { names.add("AOD"); keys.add("aod"); }
+        if (im.film > 0) { names.add(t("Animation for the transition", "Анімація для переходу")); keys.add("film"); }
         boolean[] on = new boolean[keys.size()];
         for (int i = 0; i < on.length; i++) on[i] = keys.size() <= 3 || !keys.get(i).equals("accent"); // from a whole theme the colour is rarely what is wanted
         new AlertDialog.Builder(this).setTitle(t("Add to ", "Додати до «") + to.name + (uk ? "»" : "")).setCancelable(false)
@@ -828,6 +961,7 @@ public class MainActivity extends Activity {
                         if (k.equals("icons")) { delete(packDir(to)); if (packDir(from).renameTo(packDir(to))) { to.icons = "import"; to.rest = from.rest; } }
                         else if (k.equals("font")) { if (file(from, "font").renameTo(file(to, "font"))) to.font = from.font; }
                         else if (k.equals("wall") || k.equals("lock")) new File(getFilesDir(), k + "_" + from.key + ".jpg").renameTo(new File(getFilesDir(), k + "_" + to.key + ".jpg"));
+                        else if (k.equals("film")) { delete(file(to, "film")); file(from, "film").renameTo(file(to, "film")); }
                         else if (k.equals("accent")) { to.accent = from.accent; to.tiles = 0; to.switchOn = from.switchOn; }
                         else if (k.equals("aod")) { String n = from.aod.equals("owngif") ? "aodgif" : "aod"; if (file(from, n).renameTo(file(to, n))) to.aod = from.aod; }
                         else {
@@ -856,6 +990,7 @@ public class MainActivity extends Activity {
         delete(ownDir(d));
         delete(packDir(d));
         delete(partsDir(d));
+        delete(file(d, "film"));
     }
 
     void open(Design d) { cur = d; shown = null; editTiles = false; loadWall(); save(); build(); }
@@ -1255,7 +1390,7 @@ public class MainActivity extends Activity {
             s.append(a.getKey()).append(' ').append(b.types.isEmpty() ? 0 : b.types.get("color").size()).append('/').append(a.getValue().colors.size()).append('\n');
         }
         s.append("\n## icons\nstyle ").append(cur.icons).append(' ').append(cur.pack).append(", status bar ").append(cur.status).append(", in apps ").append(cur.inApps).append(", switches ").append(cur.switches).append(", aod ").append(cur.aod).append('\n');
-        if (Shell.ready()) s.append(Shell.run("settings get system AOD_CLOCK_STYLE; ls -l " + AOD_DIR + "; logcat -d 2>/dev/null | grep -E 'DozeFeature|NubiaAodStyle|AodContentView|NubiaOnlineCustom' | tail -20; getprop | grep -E 'sys.icon|theme_name|supprot_icon'; getprop ro.build.display.id; D=/data/resource-cache/cache/icon-cache/icon; ls -ldZ $D $D/icon; ls $D/icon | wc -l; ls -l $D/icon | head -12; "
+        if (Shell.ready()) s.append(Shell.run("for k in mfv_close_display_ctl mfv_close_display_mode mfv_close_display_low_battery aod_repeat_mode doze_always_on doze_enabled; do echo $k $(settings get secure $k); done; echo in_time $(settings get system doze_in_display_time) saver $(settings get global low_power); dumpsys wallpaper | grep -E 'mWallpaperComponent|User|mAllowBackup|which' | head -12; settings get system AOD_CLOCK_STYLE; ls -l " + AOD_DIR + "; logcat -d 2>/dev/null | grep -E 'DozeFeature|NubiaAodStyle|AodContentView|NubiaOnlineCustom' | tail -20; getprop | grep -E 'sys.icon|theme_name|supprot_icon'; getprop ro.build.display.id; D=/data/resource-cache/cache/icon-cache/icon; ls -ldZ $D $D/icon; ls $D/icon | wc -l; ls -l $D/icon | head -12; "
                 + "logcat -d 2>/dev/null | grep -iE 'IconPackHelper|multeme|unZip|icons_cur' | tail -30")).append('\n');
         s.append("\n## font\n").append(prefs().getString("fontLog", "not set yet")).append('\n');
         if (Shell.ready()) s.append(Shell.run("settings get system custom_font; ls -lZ /data/resource-cache/font; logcat -d 2>/dev/null | grep -iE 'doApplyFont|debug_font|multheme|3rdParty|customFont|themes.*denied' | tail -30")).append('\n');
@@ -1326,10 +1461,12 @@ public class MainActivity extends Activity {
     @Override protected void onActivityResult(int req, int res, Intent data) {
         super.onActivityResult(req, res, data);
         if (req == PICK_ICON && res == RESULT_OK && data != null && data.getData() != null && pickFor != null) { ownIcon(data.getData(), pickFor); return; }
+        if (req == SET_LIVE) { freeLock(); return; }
         if (req == PICK_FONT) { if (res == RESULT_OK && data != null) ownFont(data); return; }
         if (res != RESULT_OK || data == null || data.getData() == null) return;
         Uri u = data.getData();
         if (req == PICK_THEME) { importTheme(u); return; }
+        if (req == PICK_VIDEO) { ownVideo(u); return; }
         if (req == PICK_AOD) { ownAod(u); return; }
         if (req != PICK_WALL && req != PICK_LOCK) return;
         File f = req == PICK_LOCK ? lockFile() : wallFile();

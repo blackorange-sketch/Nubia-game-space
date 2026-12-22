@@ -39,6 +39,9 @@ final class Importer {
     int status, settings;       // status bar pictures and icons of Settings found
     private final File parts;   // pictures for the status bar and Settings
     private final Map<String, java.util.TreeMap<Integer, byte[]>> films = new HashMap<>(); // numbered pictures of the always-on display
+    private final Map<String, java.util.TreeMap<Integer, byte[]>> locks = new HashMap<>(); // the same of the lock screen
+    private long lockBytes;
+    int film;                   // frames for the wallpaper that moves from the lock screen to the home screen
     boolean home, lock, aod, aodGif;
     String font = "";           // name of the font found
     private int fontRank;
@@ -202,6 +205,17 @@ final class Importer {
             }
             return;
         }
+        if ((low.contains("lockstyle/") || low.contains("lockscreen/")) && low.contains("advance/")) {
+            Matcher f = FILM.matcher(lb);
+            if (!f.matches() || low.endsWith(".gif") || lockBytes + b.length > 80 << 20) return;
+            int[] s = size(b);
+            if (s[0] < 360 || s[1] < 360) return;
+            String k = at(name) + f.group(1);
+            java.util.TreeMap<Integer, byte[]> t = locks.get(k);
+            if (t == null) locks.put(k, t = new java.util.TreeMap<>());
+            if (t.size() < 240) { t.put(Integer.parseInt(f.group(2)), b); lockBytes += b.length; }
+            return;
+        }
         if (!low.contains("wallpaper") || low.endsWith(".gif")) return;
         int[] s = size(b);
         if (s[0] < 600 || s[1] < 900) return;
@@ -226,13 +240,23 @@ final class Importer {
 
     // the longest series of numbered pictures becomes a gif: ZTE's always-on display plays those, Xiaomi's scripts it cannot
     private void film() throws IOException {
-        java.util.TreeMap<Integer, byte[]> best = null;
+        java.util.TreeMap<Integer, byte[]> best = null, most = null;
+        for (java.util.TreeMap<Integer, byte[]> t : locks.values()) if (t.size() >= 40 && (most == null || t.size() > most.size())) most = t;
+        locks.clear();
         for (java.util.TreeMap<Integer, byte[]> t : films.values()) {
             int[] s = size(t.lastEntry().getValue());
             if (s[0] < 150 || s[1] < 150) continue; // digits of a clock
             if (best == null || t.size() > best.size()) best = t;
         }
         films.clear();
+        if (most == null && best != null && best.size() >= 12) most = best;
+        if (most != null && spots.containsKey("film")) {
+            File d = spots.get("film");
+            d.mkdirs();
+            for (byte[] b : most.values()) write(new File(d, String.format(Locale.ROOT, "%03d", film++)), b);
+        }
+        int[] m = most == null ? null : size(most.lastEntry().getValue());
+        if (best == null && !aod && m != null && m[1] < m[0] * 1.6f) best = most; // full-screen ones are effects of the fingerprint sensor; no always-on display of its own: the lock screen's animation suits it too
         if (best == null) return;
         if (best.size() < 8) {
             if (!aod) { keep(best.lastEntry().getValue(), spots.get("aod"), 1440); aod = true; }

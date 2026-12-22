@@ -8,6 +8,10 @@
     <!-- normal permission of the Chinese ZTE Themes app: opens its hidden import page -->
     <uses-permission android:name="zte.permission.PUSH_MESSAGE_3e4f5a41" />
 
+    <!-- sets the live wallpapers and frees the lock screen for them -->
+    <uses-permission android:name="android.permission.SET_WALLPAPER" />
+    <uses-feature android:name="android.software.live_wallpaper" android:required="false" />
+
     <application
         android:allowBackup="true"
         android:icon="@drawable/ic_launcher"
@@ -24,6 +28,22 @@
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
         </activity>
+        <service
+            android:name=".MotionWallpaper"
+            android:exported="true"
+            android:label="@string/wall_motion"
+            android:permission="android.permission.BIND_WALLPAPER">
+            <intent-filter><action android:name="android.service.wallpaper.WallpaperService" /></intent-filter>
+            <meta-data android:name="android.service.wallpaper" android:resource="@xml/wall_motion" />
+        </service>
+        <service
+            android:name=".VideoWallpaper"
+            android:exported="true"
+            android:label="@string/wall_video"
+            android:permission="android.permission.BIND_WALLPAPER">
+            <intent-filter><action android:name="android.service.wallpaper.WallpaperService" /></intent-filter>
+            <meta-data android:name="android.service.wallpaper" android:resource="@xml/wall_video" />
+        </service>
         <!-- the system's theme service takes the chosen font from here; the permission is held by the system only -->
         <provider
             android:name=".FontProvider"

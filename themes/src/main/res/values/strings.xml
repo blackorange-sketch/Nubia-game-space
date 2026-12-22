@@ -1,3 +1,5 @@
 <resources>
     <string name="app_name">Nubia Themes</string>
+    <string name="wall_motion">Nubia Themes: scenes</string>
+    <string name="wall_video">Nubia Themes: video</string>
 </resources>
