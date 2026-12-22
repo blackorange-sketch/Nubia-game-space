@@ -40,6 +40,8 @@ final class Importer {
     private final File parts;   // pictures for the status bar and Settings
     private final Map<String, java.util.TreeMap<Integer, byte[]>> films = new HashMap<>(); // numbered pictures of the always-on display
     boolean home, lock, aod, aodGif;
+    String font = "";           // name of the font found
+    private int fontRank;
     private long total;
     private final File dir;     // of the imported icons
     private final Map<String, File> spots;
@@ -99,6 +101,7 @@ final class Importer {
             String name = at + e.getName(), low = name.toLowerCase(Locale.ROOT);
             boolean image = low.endsWith(".png") || low.endsWith(".jpg") || low.endsWith(".jpeg") || low.endsWith(".webp") || low.endsWith(".gif");
             boolean xml = low.endsWith(".xml");
+            if (low.endsWith(".ttf") || low.endsWith(".otf") || low.endsWith(".ttc")) { font(low, bytes(z)); continue; }
             if (!image && !xml && low.lastIndexOf('.') > low.lastIndexOf('/') && !low.endsWith(".zip") && !inner(low)) continue;
             if (!image && !xml) { // a zip inside is read on the go: icon packs of 100 MB do not fit into memory
                 byte[] h = new byte[2];
@@ -114,6 +117,19 @@ final class Importer {
             if (xml) text(name, low, b);
             else image(name, low, b);
         }
+    }
+
+    // Xiaomi keeps the main font under the name of the one it replaces, Roboto-Regular.ttf
+    private void font(String low, byte[] b) throws IOException {
+        if (b == null || !spots.containsKey("font")) return;
+        try {
+            Fonts.Face f = Fonts.face(b);
+            int rank = (low.contains("roboto-regular") || low.contains("misans") || low.contains("milan") ? 4 : low.contains("regular") ? 3 : low.contains("clock") || low.contains("number") ? 1 : 2) * (Fonts.has(b, "Aa") ? 1 : 0);
+            if (f.italic || rank <= fontRank) return;
+            fontRank = rank;
+            font = f.name.isEmpty() ? "font" : f.name;
+            write(spots.get("font"), b);
+        } catch (IOException ignored) {} // not a font after all
     }
 
     // parts are named after packages: "com.android.systemui" is a zip without an extension

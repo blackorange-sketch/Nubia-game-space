@@ -55,14 +55,14 @@ import rikka.shizuku.Shizuku;
 public class MainActivity extends Activity {
     static final int BG = 0xff0b0d10, CARD = 0xff15181c, TEXT = 0xffeef1f4, DIM = 0xff8d96a0, LINE = 0xff2a2f36;
     static final String ZTE = "com.zte.beautify", LAUNCHER = "com.zte.mifavor.launcher";
-    static final int PICK_WALL = 1, PICK_ICON = 2, PICK_LOCK = 3, PICK_AOD = 4, PICK_THEME = 5;
+    static final int PICK_WALL = 1, PICK_ICON = 2, PICK_LOCK = 3, PICK_AOD = 4, PICK_THEME = 5, PICK_FONT = 6;
     static final int[] PRESETS = {0xff00bcd4, 0xff0f87f7, 0xff3f51b5, 0xff7e57c2, 0xffab47bc, 0xffe91e63, 0xffe53935, 0xfff4511e,
             0xfffb8c00, 0xfff9a825, 0xff7cb342, 0xff2e9e55, 0xff00897b, 0xff8d6e63, 0xff78909c};
 
     static final class Design {
         String key = Long.toString(System.currentTimeMillis(), 36), name = "", shape = "squircle", id = "";
         int accent = PRESETS[0], tiles = 0, n = 0;
-        String icons = "shape", pack = "", status = "", switches = "", aod = "", rest = "";
+        String icons = "shape", pack = "", status = "", switches = "", aod = "", rest = "", font = ""; // font: its name, the file is font_<key>
         boolean inApps = true, aodClock = true, parts = true; // parts: Settings icons and panel tiles of the imported theme
         int switchOn = 0;
         final java.util.Set<String> keep = new java.util.TreeSet<>(); // apps whose own icon stays
@@ -80,6 +80,7 @@ public class MainActivity extends Activity {
     View restBox;
     LinearLayout shapes, list, styles, sets, toggles, aods;
     TextView aodText, aodClock;
+    TextView fontText, fontView;
     TextView packText, ownText, inApps, parts;
     Bitmap[] bar = {};               // status bar of the imported theme
     String barOf = "";
@@ -126,7 +127,7 @@ public class MainActivity extends Activity {
                 d.key = o.getString("key"); d.name = o.optString("name"); d.shape = o.optString("shape", "squircle"); d.id = o.optString("id");
                 d.accent = o.optInt("accent", PRESETS[0]); d.tiles = o.optInt("tiles"); d.n = o.optInt("n");
                 d.icons = o.optString("icons"); d.pack = o.optString("pack"); d.status = o.optString("status"); d.inApps = o.optBoolean("inApps", true);
-                d.switches = o.optString("switches"); d.rest = o.optString("rest"); d.aod = o.optString("aod"); d.aodClock = o.optBoolean("aodClock", true); d.parts = o.optBoolean("parts", true); d.switchOn = o.optInt("switchOn");
+                d.switches = o.optString("switches"); d.rest = o.optString("rest"); d.aod = o.optString("aod"); d.aodClock = o.optBoolean("aodClock", true); d.parts = o.optBoolean("parts", true); d.switchOn = o.optInt("switchOn"); d.font = o.optString("font");
                 JSONArray k = o.optJSONArray("keep");
                 for (int j = 0; k != null && j < k.length(); j++) d.keep.add(k.getString(j));
                 designs.add(d);
@@ -143,7 +144,7 @@ public class MainActivity extends Activity {
         try {
             for (Design d : designs) a.put(new JSONObject().put("key", d.key).put("name", d.name).put("shape", d.shape).put("id", d.id)
                     .put("accent", d.accent).put("tiles", d.tiles).put("n", d.n)
-                    .put("icons", d.icons).put("pack", d.pack).put("status", d.status).put("inApps", d.inApps).put("switches", d.switches).put("rest", d.rest).put("aod", d.aod).put("aodClock", d.aodClock).put("parts", d.parts).put("switchOn", d.switchOn).put("keep", new JSONArray(d.keep)));
+                    .put("icons", d.icons).put("pack", d.pack).put("status", d.status).put("inApps", d.inApps).put("switches", d.switches).put("rest", d.rest).put("aod", d.aod).put("aodClock", d.aodClock).put("parts", d.parts).put("switchOn", d.switchOn).put("font", d.font).put("keep", new JSONArray(d.keep)));
         } catch (Exception ignored) {}
         prefs().edit().putString("list", a.toString()).putString("current", cur.key).apply();
     }
@@ -337,6 +338,25 @@ public class MainActivity extends Activity {
         ar.addView(chip(t("Set now", "Поставити"), x -> shizuku(() -> work(this::setAod))));
         ar.addView(chip(t("Previous", "Повернути"), x -> shizuku(() -> work(this::oldAod))));
         col.addView(ar);
+
+        // font
+        head(t("FONT", "ШРИФТ"));
+        fontView = text("", 20, TEXT, false);
+        fontView.setPadding(dp(14), dp(12), dp(14), dp(12));
+        fontView.setBackground(box(CARD, LINE));
+        col.addView(fontView, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+        fontText = text("", 13, DIM, false);
+        fontText.setPadding(0, dp(8), 0, dp(8));
+        col.addView(fontText);
+        LinearLayout fr = row();
+        fr.addView(chip(t("Choose", "Вибрати"), x -> {
+            try { startActivityForResult(new Intent(Intent.ACTION_OPEN_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE).setType("*/*").putExtra(Intent.EXTRA_ALLOW_MULTIPLE, true), PICK_FONT); }
+            catch (Exception e) { toast(t("No file picker", "Немає програми для вибору файлу")); }
+        }));
+        fr.addView(chip(t("Set now", "Поставити"), x -> { if (cur.font.isEmpty()) toast(t("Choose a font first", "Спершу вибери шрифт")); else work(() -> setFont(false)); }));
+        fr.addView(chip(t("Phone's own", "Стоковий"), x -> work(() -> setFont(true))));
+        col.addView(fr);
+        showFont();
 
         // wallpaper
         head(t("WALLPAPER", "ШПАЛЕРИ"));
@@ -612,6 +632,100 @@ public class MainActivity extends Activity {
         ui(() -> toast(m));
     }
 
+    // ---- font. The system's theme service copies it to /data/resource-cache/font and writes the path into the setting custom_font;
+    // every app then draws its text with it. ZTE Themes asks the same service in the same way
+
+    void showFont() {
+        File f = file(cur, "font");
+        fontView.setTypeface(android.graphics.Typeface.DEFAULT);
+        fontView.setText(t("Not chosen", "Не вибрано"));
+        fontText.setText(t("A .ttf, .otf or .ttc file; several files or a .zip of one family give real light and bold weights. Set separately from the theme, no Shizuku needed.",
+                "Файл .ttf, .otf чи .ttc; кілька файлів або .zip однієї родини дадуть справжні тонкі й жирні накреслення. Ставиться окремо від теми, Shizuku не потрібен."));
+        if (cur.font.isEmpty() || !f.exists()) return;
+        android.graphics.Typeface tf = null;
+        for (int i = 1; i >= 0 && tf == null; i--) try { tf = new android.graphics.Typeface.Builder(f).setTtcIndex(i).build(); } catch (Exception ignored) {}
+        if (tf == null) { fontText.setText(t("The phone cannot read this font", "Телефон не може прочитати цей шрифт")); return; }
+        fontView.setTypeface(tf);
+        fontView.setText(cur.font + "\n" + t("The quick brown fox 0123456789", "Ґава їсть щось, єнот мружиться 0123456789"));
+        Design d = cur;
+        work(() -> {
+            try {
+                byte[] b = bytes(f);
+                String no = !Fonts.has(b, Fonts.MUST[0]) ? t("Latin letters or digits", "латинських літер чи цифр") : !Fonts.has(b, Fonts.MUST[1]) ? t("Cyrillic letters", "кирилиці") : !Fonts.has(b, Fonts.MUST[2]) ? t("the letters ґ є і ї", "літер ґ є і ї") : null;
+                String m = no != null ? t("The font has no " + no + ": the phone will draw them with its own.", "У шрифті немає " + no + ": їх телефон малюватиме своїм шрифтом.")
+                        : Fonts.collection(b) ? t("Several weights in one file.", "Кілька накреслень в одному файлі.") : t("One weight: the phone makes the bold one itself.", "Одне накреслення: жирне телефон зробить сам.");
+                ui(() -> { if (cur == d) fontText.setText(m); });
+            } catch (Exception ignored) {}
+        });
+    }
+
+    void ownFont(Intent data) {
+        List<Uri> l = new ArrayList<>();
+        if (data.getClipData() != null) for (int i = 0; i < data.getClipData().getItemCount(); i++) l.add(data.getClipData().getItemAt(i).getUri());
+        else if (data.getData() != null) l.add(data.getData());
+        Design d = cur;
+        work(() -> {
+            try {
+                List<Fonts.Face> faces = new ArrayList<>();
+                for (Uri u : l) try (InputStream in = getContentResolver().openInputStream(u)) { Fonts.read(Fonts.all(in), faces); }
+                StringBuilder n = new StringBuilder();
+                byte[] b = Fonts.pack(faces, n);
+                File tmp = new File(getFilesDir(), "font_tmp"); // the old file may be mapped by the sample on screen: replaced, not overwritten
+                try (OutputStream o = new FileOutputStream(tmp)) { o.write(b); }
+                if (!tmp.renameTo(file(d, "font"))) throw new java.io.IOException("rename");
+                ui(() -> { d.font = n.length() == 0 ? t("Own font", "Свій шрифт") : n.toString(); save(); if (cur == d) showFont(); });
+            } catch (Throwable e) { ui(() -> toast(t("Not a font: ", "Це не шрифт: ") + e.getMessage())); }
+        });
+    }
+
+    // the path of the font in use; null: none or not readable
+    String fontNow() {
+        try { return Settings.System.getString(getContentResolver(), "custom_font"); } catch (Throwable ignored) {} // hidden from apps on some versions
+        if (Shell.ready()) { String s = Shell.run("settings get system custom_font"); return s.equals("null") ? null : s; }
+        try { return (String) android.content.res.Configuration.class.getField("customFont").get(getApplicationContext().getResources().getConfiguration()); } catch (Throwable e) { return null; }
+    }
+
+    void setFont(boolean stock) {
+        String msg;
+        try {
+            android.os.IBinder s = (android.os.IBinder) Class.forName("android.os.ServiceManager").getMethod("getService", String.class).invoke(null, "themes");
+            if (s == null) throw new java.io.IOException(t("the theme service does not answer apps", "служба тем не відповідає додаткам"));
+            String was = fontNow(), name = "nt_" + Long.toString(System.currentTimeMillis(), 36), path = "content://" + FontProvider.AUTHORITY + "/" + name;
+            if (!prefs().contains("fontOld")) prefs().edit().putString("fontOld", was != null && was.contains("default") ? was : "").apply(); // other files are deleted by the system when replaced
+            if (stock) { path = prefs().getString("fontOld", ""); name = "default_font_id"; }
+            else copy(file(cur, "font"), FontProvider.file(this));
+            java.util.concurrent.CountDownLatch done = new java.util.concurrent.CountDownLatch(1);
+            boolean[] ok = {false};
+            android.content.BroadcastReceiver r = new android.content.BroadcastReceiver() {
+                @Override public void onReceive(android.content.Context c, Intent i) { ok[0] = i.getBooleanExtra("change_result", false); done.countDown(); }
+            };
+            android.content.IntentFilter f = new android.content.IntentFilter("com.zte.fontManager.FONT_APPLY_FINISH");
+            if (Build.VERSION.SDK_INT >= 33) getApplicationContext().registerReceiver(r, f, android.content.Context.RECEIVER_EXPORTED); else getApplicationContext().registerReceiver(r, f);
+            boolean answered;
+            android.os.Parcel a = android.os.Parcel.obtain(), b = android.os.Parcel.obtain();
+            try {
+                a.writeInterfaceToken("android.mifavor.IThemeService");
+                a.writeString(path);
+                a.writeString(name);
+                a.writeFloat(0); // the text size stays
+                a.writeInt(stock ? 1 : 0);
+                if (!s.transact(2, a, b, 0)) throw new java.io.IOException("transact");
+                b.readException();
+                answered = done.await(12, java.util.concurrent.TimeUnit.SECONDS);
+            } finally { a.recycle(); b.recycle(); getApplicationContext().unregisterReceiver(r); }
+            String now = fontNow();
+            prefs().edit().putString("fontLog", (stock ? "stock" : cur.font) + ", answered " + answered + " " + ok[0] + ", was " + was + ", now " + now).apply();
+            msg = answered && ok[0] || now != null && now.endsWith(name) ? stock ? t("The phone's font is back", "Стоковий шрифт повернуто") : t("Set. Open apps may need a restart", "Поставлено. Відкриті програми, можливо, треба перезапустити")
+                    : t("The system did not change the font. Send me the report", "Система не змінила шрифт. Скопіюй звіт і надішли");
+        } catch (Throwable e) {
+            Throwable c = e.getCause() != null ? e.getCause() : e;
+            msg = t("Not set: ", "Не вийшло: ") + c.getClass().getSimpleName() + ": " + c.getMessage();
+            prefs().edit().putString("fontLog", msg).apply();
+        }
+        String m = msg;
+        ui(() -> toast(m));
+    }
+
     static void copy(File a, File b) throws java.io.IOException {
         try (InputStream in = new FileInputStream(a); OutputStream o = new FileOutputStream(b)) { pump(in, o); }
     }
@@ -625,8 +739,8 @@ public class MainActivity extends Activity {
 
     void importHelp() {
         new AlertDialog.Builder(this).setTitle(t("Theme from another phone", "Тема з іншого телефона"))
-                .setMessage(t("Xiaomi/Redmi/Poco (.mtz), Huawei/Honor (.hwt), Oppo/Realme (.theme), ZTE/Nubia (.zip).\n\nTaken: app icons, wallpapers, colours, status bar icons, panel tiles, Settings icons, the AOD picture or animation. The layout of the other system (its panel, lock screen, widgets) does not exist here and is left out.",
-                        "Xiaomi/Redmi/Poco (.mtz), Huawei/Honor (.hwt), Oppo/Realme (.theme), ZTE/Nubia (.zip).\n\nБереться: значки програм, шпалери, кольори, значки рядка стану, плитки шторки, значки Налаштувань, картинка або анімація AOD. Розмітки іншої системи (її шторки, екрана блокування, віджетів) тут немає, тому вона пропускається."))
+                .setMessage(t("Xiaomi/Redmi/Poco (.mtz), Huawei/Honor (.hwt), Oppo/Realme (.theme), ZTE/Nubia (.zip).\n\nTaken: app icons, wallpapers, colours, status bar icons, panel tiles, Settings icons, the font, the AOD picture or animation. The layout of the other system (its panel, lock screen, widgets) does not exist here and is left out.",
+                        "Xiaomi/Redmi/Poco (.mtz), Huawei/Honor (.hwt), Oppo/Realme (.theme), ZTE/Nubia (.zip).\n\nБереться: значки програм, шпалери, кольори, значки рядка стану, плитки шторки, значки Налаштувань, шрифт, картинка або анімація AOD. Розмітки іншої системи (її шторки, екрана блокування, віджетів) тут немає, тому вона пропускається."))
                 .setPositiveButton(t("Choose a file", "Вибрати файл"), (d, w) -> pick("*/*", PICK_THEME)).setNegativeButton(t("Cancel", "Скасувати"), null).show();
     }
 
@@ -652,9 +766,10 @@ public class MainActivity extends Activity {
                 to.put("lock", new File(getFilesDir(), "lock_" + d.key + ".jpg"));
                 to.put("aod", file(d, "aod"));
                 to.put("aodgif", file(d, "aodgif"));
+                to.put("font", file(d, "font"));
                 im = new Importer(dir, pts, to, Importer.names(all));
                 try (InputStream in = new java.io.BufferedInputStream(getContentResolver().openInputStream(u))) { im.read(in); }
-                if (im.icons == 0 && !im.home && !im.lock && im.accent == 0) err = t("Nothing usable found: no icons, wallpapers or colours. The file may be encrypted or of another kind.", "Нічого придатного не знайдено: ні значків, ні шпалер, ні кольорів. Можливо, файл зашифрований або іншого типу.");
+                if (im.icons == 0 && !im.home && !im.lock && im.accent == 0 && im.font.isEmpty()) err = t("Nothing usable found: no icons, wallpapers or colours. The file may be encrypted or of another kind.", "Нічого придатного не знайдено: ні значків, ні шпалер, ні кольорів. Можливо, файл зашифрований або іншого типу.");
             } catch (Throwable e) { err = e.getClass().getSimpleName() + ": " + e.getMessage(); }
             if (err == null) {
                 d.name = !im.title.isEmpty() ? im.title : fallback.isEmpty() ? t("Imported", "Імпортована") : fallback;
@@ -664,6 +779,7 @@ public class MainActivity extends Activity {
                 if (Importer.poorPlate(dir)) d.rest = "dark";
                 if (im.icons > 0) d.icons = "import"; else { delete(dir); d.icons = ""; }
                 d.switchOn = im.switchOn;
+                d.font = im.font;
                 d.inApps = true;
                 if (Pictures.hasStatus(pts)) d.status = "import";
                 if (im.aod) d.aod = im.aodGif ? "owngif" : "own";
@@ -680,6 +796,7 @@ public class MainActivity extends Activity {
                 new AlertDialog.Builder(this).setTitle(d.name).setMessage(t("Icons for your apps: ", "Значки для твоїх програм: ") + r.icons + " / " + apps
                         + t("\nHome wallpaper: ", "\nШпалери: ") + (r.home ? yes : no) + t("\nLock screen wallpaper: ", "\nШпалери блокування: ") + (r.lock ? yes : no)
                         + t("\nAccent: ", "\nАкцент: ") + (r.accent != 0 ? t("from the theme", "з теми") : r.home ? t("from the wallpaper", "зі шпалер") : no) + "\nAOD: " + (r.aod ? r.aodGif ? t("animation", "анімація") : yes : no)
+                        + t("\nFont: ", "\nШрифт: ") + (r.font.isEmpty() ? no : r.font)
                         + t("\nStatus bar: ", "\nРядок стану: ") + (Pictures.hasStatus(partsDir(d)) ? yes : no) + t("\nPanel icons: ", "\nЗначки шторки: ") + (Pictures.hasPanel(partsDir(d)) ? yes : no) + t("\nSettings icons: ", "\nЗначки Налаштувань: ") + (r.settings > 0 ? String.valueOf(r.settings) : no)
                         + t("\n\nCheck the colour and build it.", "\n\nПеревір колір і збирай.")).setPositiveButton("OK", null).show();
             });
@@ -690,7 +807,7 @@ public class MainActivity extends Activity {
 
     // every file of a theme
     void remove(Design d) {
-        for (String n : new String[]{"wall_" + d.key + ".jpg", "lock_" + d.key + ".jpg", "aod_" + d.key, "aodgif_" + d.key}) new File(getFilesDir(), n).delete();
+        for (String n : new String[]{"wall_" + d.key + ".jpg", "lock_" + d.key + ".jpg", "aod_" + d.key, "aodgif_" + d.key, "font_" + d.key}) new File(getFilesDir(), n).delete();
         delete(ownDir(d));
         delete(packDir(d));
         delete(partsDir(d));
@@ -1095,6 +1212,8 @@ public class MainActivity extends Activity {
         s.append("\n## icons\nstyle ").append(cur.icons).append(' ').append(cur.pack).append(", status bar ").append(cur.status).append(", in apps ").append(cur.inApps).append(", switches ").append(cur.switches).append(", aod ").append(cur.aod).append('\n');
         if (Shell.ready()) s.append(Shell.run("settings get system AOD_CLOCK_STYLE; ls -l " + AOD_DIR + "; logcat -d 2>/dev/null | grep -E 'DozeFeature|NubiaAodStyle|AodContentView|NubiaOnlineCustom' | tail -20; getprop | grep -E 'sys.icon|theme_name|supprot_icon'; getprop ro.build.display.id; D=/data/resource-cache/cache/icon-cache/icon; ls -ldZ $D $D/icon; ls $D/icon | wc -l; ls -l $D/icon | head -12; "
                 + "logcat -d 2>/dev/null | grep -iE 'IconPackHelper|multeme|unZip|icons_cur' | tail -30")).append('\n');
+        s.append("\n## font\n").append(prefs().getString("fontLog", "not set yet")).append('\n');
+        if (Shell.ready()) s.append(Shell.run("settings get system custom_font; ls -lZ /data/resource-cache/font; logcat -d 2>/dev/null | grep -iE 'doApplyFont|debug_font|multheme|3rdParty|customFont|themes.*denied' | tail -30")).append('\n');
         if (Shell.ready()) s.append("\n## crashes\n").append(Shell.run("logcat -b crash -d -v time 2>/dev/null | grep -v '^-----' | tail -140 | cut -c1-300")).append('\n');
         Arsc.Table l = m.get(LAUNCHER);
         s.append("\n## launcher\n");
@@ -1162,6 +1281,7 @@ public class MainActivity extends Activity {
     @Override protected void onActivityResult(int req, int res, Intent data) {
         super.onActivityResult(req, res, data);
         if (req == PICK_ICON && res == RESULT_OK && data != null && data.getData() != null && pickFor != null) { ownIcon(data.getData(), pickFor); return; }
+        if (req == PICK_FONT) { if (res == RESULT_OK && data != null) ownFont(data); return; }
         if (res != RESULT_OK || data == null || data.getData() == null) return;
         Uri u = data.getData();
         if (req == PICK_THEME) { importTheme(u); return; }
