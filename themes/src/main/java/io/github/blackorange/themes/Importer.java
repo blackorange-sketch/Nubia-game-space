@@ -34,7 +34,10 @@ final class Importer {
     static final long MAX_ALL = 900L << 20;
 
     String title = "";
-    int icons, accent;          // accent 0: the theme names none
+    int icons, accent, switchOn; // colours: 0 = the theme names none
+    int status, settings;       // status bar pictures and icons of Settings found
+    private final File parts;   // pictures for the status bar and Settings
+    private final Map<String, java.util.TreeMap<Integer, byte[]>> films = new HashMap<>(); // numbered pictures of the always-on display
     boolean home, lock, aod, aodGif;
     private long total;
     private final File dir;     // of the imported icons
@@ -74,7 +77,7 @@ final class Importer {
     };
 
     // spots: "home", "lock", "aod", "aodgif" -> where to put the found picture
-    Importer(File dir, Map<String, File> spots, Set<String> installed) { this.dir = dir; this.spots = spots; this.installed = installed; }
+    Importer(File dir, File parts, Map<String, File> spots, Set<String> installed) { this.dir = dir; this.parts = parts; this.spots = spots; this.installed = installed; }
 
     void read(InputStream in) throws IOException {
         byte[] head = new byte[2];
@@ -84,6 +87,7 @@ final class Importer {
         if (n < 2 || head[0] != 'P' || head[1] != 'K') throw new IOException("not a theme archive");
         walk(p, "", 0);
         aliases();
+        film();
         accent = strongest();
     }
 
@@ -143,7 +147,30 @@ final class Importer {
             if (pkg != null) icon(pkg, b);
             return;
         }
+        if (low.contains("nightmode/")) return;
+        boolean ui = low.contains("systemui");
+        if (ui && low.endsWith(".png") && lb.matches("stat_sys_signal_[0-5]|stat_sys_wifi_signal_[0-4]|stat_sys_battery")) { write(new File(parts, lb + ".png"), b); status++; return; }
+        if (ui && low.endsWith(".png") && !low.endsWith(".9.png") && lb.equals("qs_background_enabled")) { write(new File(parts, "tile.png"), b); return; }
+        if (low.contains("com.android.settings/") && low.endsWith(".png")) {
+            for (int i = 0; i < SETTINGS.length; i++) for (int k = 1; k < SETTINGS[i].length; k++) {
+                if (!lb.equals(SETTINGS[i][k])) continue;
+                Integer had = settingRank.get(i);
+                if (had != null && had <= k) continue;
+                if (had == null) settings++;
+                settingRank.put(i, k);
+                keep(b, new File(parts, "set_" + SETTINGS[i][0] + ".png"), 272);
+            }
+            return;
+        }
         if (low.contains("aod/") || low.contains("/aod")) {
+            Matcher f = FILM.matcher(lb);
+            if (f.matches() && !low.endsWith(".gif")) {
+                String k = at(name) + f.group(1);
+                java.util.TreeMap<Integer, byte[]> t = films.get(k);
+                if (t == null) films.put(k, t = new java.util.TreeMap<>());
+                if (t.size() < 200) t.put(Integer.parseInt(f.group(2)), b);
+                return;
+            }
             int[] s = size(b);
             if (s[0] >= 300 && s[1] >= 200 && s[0] * s[1] > aodArea) {
                 aodArea = s[0] * s[1];
@@ -160,6 +187,58 @@ final class Importer {
         int rank = (lb.contains("default") || lb.endsWith("_0") || lb.equals("wallpaper1") ? 2 : 1) + (low.contains("com.") ? 0 : 1);
         if (l && rank > lockRank) { lockRank = rank; lock = jpeg(b, spots.get("lock")); }
         else if (!l && rank > homeRank) { homeRank = rank; home = jpeg(b, spots.get("home")); }
+    }
+
+    private static final Pattern FILM = Pattern.compile("(.*?)_?(\\d{1,4})");
+    private static String at(String name) { return name.substring(0, name.lastIndexOf('/') + 1); }
+
+    // rows of ZTE's Settings and what Xiaomi calls the same icons, best first
+    private static final String[][] SETTINGS = {
+            {"settings_signal_wifi_4_bar", "ic_wifi_settings"}, {"settings_bluetooth", "ic_bluetooth_settings"}, {"settings_data", "ic_settings_dualsim", "ic_portable_wlan_hotspot_settings"},
+            {"settings_phonelink", "ic_device_connection", "ic_interconnection"}, {"settings_change_skin", "ic_wallpaper_settings", "ic_miui_home_settings"}, {"settings_brightness_medium", "ic_display_settings"},
+            {"settings_sms", "ic_notification_center"}, {"settings_volume_up", "ic_sound_settings"}, {"settings_lock", "ic_unlock_set_settings", "ic_security_settings_settings"},
+            {"settings_app_manager", "ic_system_app_settings"}, {"settings_perm_device_info", "ic_my_device"}, {"settings_info", "ic_other_advanced_settings"},
+            {"settings_privacy_lock", "ic_privacy_protection", "ic_privacy_settings", "ic_set_privacy"}, {"settings_perm_identity", "ic_account_settings", "xiaomi_account"},
+            {"settings_place", "ic_location_settings", "ic_location_info_settings"}};
+    private final Map<Integer, Integer> settingRank = new HashMap<>();
+
+    // the longest series of numbered pictures becomes a gif: ZTE's always-on display plays those, Xiaomi's scripts it cannot
+    private void film() throws IOException {
+        java.util.TreeMap<Integer, byte[]> best = null;
+        for (java.util.TreeMap<Integer, byte[]> t : films.values()) {
+            int[] s = size(t.lastEntry().getValue());
+            if (s[0] < 150 || s[1] < 150) continue; // digits of a clock
+            if (best == null || t.size() > best.size()) best = t;
+        }
+        films.clear();
+        if (best == null) return;
+        if (best.size() < 8) {
+            if (!aod) { keep(best.lastEntry().getValue(), spots.get("aod"), 1440); aod = true; }
+            return;
+        }
+        java.util.List<byte[]> l = new java.util.ArrayList<>(best.values());
+        int[] s = size(l.get(0));
+        float k = Math.min(1, Math.min(720f / s[0], 400f / s[1]));
+        int w = Math.max(1, Math.round(s[0] * k)), h = Math.max(1, Math.round(s[1] * k)), n = Math.min(40, l.size());
+        int[][] px = new int[n][];
+        int[] hist = new int[32768];
+        for (int i = 0; i < n; i++) {
+            Bitmap f = decode(l.get(n == 1 ? 0 : Math.round(i * (l.size() - 1f) / (n - 1))), 4000), m = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888);
+            Canvas c = new Canvas(m);
+            c.drawColor(0xff000000);
+            if (f != null) { c.drawBitmap(f, null, new Rect(0, 0, w, h), new Paint(Paint.FILTER_BITMAP_FLAG)); f.recycle(); }
+            px[i] = new int[w * h];
+            m.getPixels(px[i], 0, w, 0, 0, w, h);
+            m.recycle();
+            for (int c1 : px[i]) hist[Gif.key(c1)]++;
+        }
+        try (OutputStream o = new java.io.BufferedOutputStream(new FileOutputStream(spots.get("aodgif")))) {
+            Gif g = new Gif(o, w, h, hist);
+            int step = Math.max(3, Math.min(10, Math.round(l.size() * 100f / 30 / n))); // the originals run at about 30 frames a second
+            for (int[] f : px) g.frame(f, step);
+            g.end();
+        }
+        aod = aodGif = true;
     }
 
     // ZTE writes com_android_settings-com_android_settings_Settings
@@ -231,7 +310,8 @@ final class Importer {
     // ---- colours and the name
 
     private static final Pattern COLOUR = Pattern.compile("<color\\s+name=\"([^\"]+)\"\\s*>\\s*#([0-9a-fA-F]{6}|[0-9a-fA-F]{8})\\s*</color>");
-    private static final Pattern TITLE = Pattern.compile("<(title|name|title-en|name-en)>\\s*(?:<!\\[CDATA\\[)?([^<\\]]{1,60})");
+    private static final Pattern TITLE = Pattern.compile("<(title|name|title-en|name-en)(?:\\s[^>]*)?>\\s*(?:<!\\[CDATA\\[)?([^<]{1,60}?)\\s*(?:\\]\\]>)?\\s*</");
+    private static final Pattern FIT = Pattern.compile("fromX=\"0(?:\\.0+)?\"\\s+fromY=\"0(?:\\.0+)?\"\\s+toX=\"(-?[0-9.]+)\"");
     private static final Pattern ITEM = Pattern.compile("key=\"label-en\"\\s+value=\"([^\"]{1,60})\"");
 
     private void text(String name, String low, byte[] b) throws IOException {
@@ -240,6 +320,11 @@ final class Importer {
         if (low.endsWith("description.xml") && title.isEmpty()) {
             Matcher m = TITLE.matcher(s), i = ITEM.matcher(s);
             if (i.find()) title = i.group(1).trim(); else if (m.find()) title = m.group(2).trim();
+        }
+        if (low.endsWith("icons/transform_config.xml")) {
+            Matcher m = FIT.matcher(s);
+            if (m.find()) write(new File(dir, "-fit"), m.group(1).getBytes("UTF-8"));
+            return;
         }
         if (!low.contains("systemui") && !low.contains("settings") && !low.contains("framework") && !low.contains("theme_values") && !low.endsWith("theme.xml")) return;
         for (Matcher m = COLOUR.matcher(s); m.find(); ) {
@@ -250,8 +335,9 @@ final class Importer {
             float[] v = new float[3];
             Color.colorToHSV(c, v);
             if (v[1] < .28f || v[2] < .35f) continue;
-            double w = 1;
-            if (n.matches(".*(accent|primary|highlight|checked|enabled|active|_on(_|$)|slid|progress|theme_color|selected).*")) w = 6;
+            if (n.matches("miuix_appcompat_sliding_button_bar_on(_light)?") && switchOn == 0) { switchOn = c | 0xff000000; continue; }
+            double w = n.equals("miuix_color_blue_light_primary_default") ? 200 : 1; // the accent of new MIUI and HyperOS
+            if (w < 100 && n.matches(".*(accent|primary|highlight|checked|enabled|active|_on(_|$)|slid|progress|theme_color|selected).*")) w = 6;
             if (n.matches(".*(warn|error|delete|red|battery_low|danger|call_end|disabled|_off).*")) w = .2;
             c |= 0xff000000;
             Double had = colours.get(c);
@@ -297,20 +383,24 @@ final class Importer {
         File plate = new File(dir, "-plate.png"), mask = new File(dir, "-mask.png"), border = new File(dir, "-border.png");
         if (!plate.exists() && !mask.exists()) return null;
         int s = Icons.SIZE;
-        Bitmap b = Bitmap.createBitmap(s, s, Bitmap.Config.ARGB_8888);
-        Canvas c = new Canvas(b);
+        Bitmap b = Bitmap.createBitmap(s, s, Bitmap.Config.ARGB_8888), top = Bitmap.createBitmap(s, s, Bitmap.Config.ARGB_8888);
+        Canvas c = new Canvas(b), t = new Canvas(top);
         Paint p = new Paint(Paint.FILTER_BITMAP_FLAG | Paint.ANTI_ALIAS_FLAG);
         Rect all = new Rect(0, 0, s, s);
         Bitmap bg = plate.exists() ? BitmapFactory.decodeFile(plate.getPath()) : null;
         if (bg != null) c.drawBitmap(bg, null, all, p);
-        int m = bg != null ? s * 15 / 100 : 0;
-        c.drawBitmap(icon, null, new Rect(m, m, s - m, s - m), p);
+        // transform_config.xml tells where the icon goes on a field of 90; the mask cuts the icon, not the plate
+        float fit = bg != null ? 13 : 0;
+        try { fit = Float.parseFloat(new String(MainActivity.bytes(new File(dir, "-fit")), "UTF-8")); } catch (Exception ignored) {}
+        int m = Math.round(s * Math.max(-8, Math.min(30, fit)) / 90);
+        t.drawBitmap(icon, null, new Rect(m, m, s - m, s - m), p);
         Bitmap cut = mask.exists() ? BitmapFactory.decodeFile(mask.getPath()) : null;
         if (cut != null) {
             p.setXfermode(new PorterDuffXfermode(PorterDuff.Mode.DST_IN));
-            c.drawBitmap(cut, null, all, p);
+            t.drawBitmap(cut, null, all, p);
             p.setXfermode(null);
         }
+        c.drawBitmap(top, null, all, p);
         Bitmap rim = border.exists() ? BitmapFactory.decodeFile(border.getPath()) : null;
         if (rim != null) c.drawBitmap(rim, null, all, p);
         return b;

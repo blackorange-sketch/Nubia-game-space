@@ -1,0 +1,173 @@
+package io.github.blackorange.themes;
+
+import android.graphics.Bitmap;
+import android.graphics.BitmapFactory;
+import android.graphics.Canvas;
+import android.graphics.Paint;
+import android.graphics.Rect;
+import android.graphics.RectF;
+
+import java.io.File;
+import java.util.LinkedHashMap;
+import java.util.Map;
+
+// Turns the pictures of an imported theme into drawables of this phone: status bar, panel tile, rows of Settings
+final class Pictures {
+    private Pictures() {}
+
+    private static Bitmap load(File dir, String n) { File f = new File(dir, n + ".png"); return f.exists() ? BitmapFactory.decodeFile(f.getPath()) : null; }
+
+    static boolean hasStatus(File dir) { return new File(dir, "stat_sys_signal_3.png").exists() && new File(dir, "stat_sys_wifi_signal_3.png").exists(); }
+    static boolean hasSettings(File dir) { String[] l = dir.list(); if (l != null) for (String n : l) if (n.startsWith("set_")) return true; return false; }
+
+    private static int[] pixels(Bitmap b) { int[] p = new int[b.getWidth() * b.getHeight()]; b.getPixels(p, 0, b.getWidth(), 0, 0, b.getWidth(), b.getHeight()); return p; }
+
+    static boolean coloured(Bitmap b) {
+        int n = 0, all = 0;
+        for (int x : pixels(b)) {
+            if (x >>> 24 < 200) continue;
+            int r = x >> 16 & 255, g = x >> 8 & 255, k = x & 255;
+            all++;
+            if (Math.max(r, Math.max(g, k)) - Math.min(r, Math.min(g, k)) > 50) n++;
+        }
+        return all > 0 && n > all * .2f;
+    }
+
+    private static Rect box(Bitmap b) {
+        int w = b.getWidth(), h = b.getHeight(), l = w, t = h, r = 0, o = 0;
+        int[] p = pixels(b);
+        for (int y = 0; y < h; y++) for (int x = 0; x < w; x++) if (p[y * w + x] >>> 24 > 20) { l = Math.min(l, x); r = Math.max(r, x + 1); t = Math.min(t, y); o = Math.max(o, y + 1); }
+        return r <= l ? new Rect(0, 0, w, h) : new Rect(l, t, r, o);
+    }
+
+    // the part "from" of a picture inside "to" of a w x h field, right: against its right edge
+    private static Bitmap place(Bitmap in, Rect from, int w, int h, RectF to, boolean right, int alpha) {
+        Bitmap b = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888);
+        float fw = from.right - from.left, fh = from.bottom - from.top, k = Math.min((to.right - to.left) / fw, (to.bottom - to.top) / fh);
+        float x = right ? to.right - fw * k : (to.left + to.right - fw * k) / 2, y = (to.top + to.bottom - fh * k) / 2;
+        Paint p = new Paint(Paint.FILTER_BITMAP_FLAG);
+        p.setAlpha(alpha);
+        new Canvas(b).drawBitmap(in, from, new RectF(x, y, x + fw * k, y + fh * k), p);
+        return b;
+    }
+
+    // drawn frames of the battery strip, one under another from empty to full
+    private static Bitmap[] frames(Bitmap strip) {
+        int w = strip.getWidth(), h = strip.getHeight(), n = 0;
+        int[] p = pixels(strip);
+        boolean was = false;
+        for (int y = 0; y < h; y++) {
+            boolean ink = false;
+            for (int x = 0; x < w; x++) if (p[y * w + x] >>> 24 > 20) { ink = true; break; }
+            if (ink && !was) n++;
+            was = ink;
+        }
+        if (n < 4 || n > 101 || h % n != 0) { n = Math.round(h / 60f); if (n < 4) return new Bitmap[0]; }
+        Bitmap[] f = new Bitmap[n];
+        for (int i = 0; i < n; i++) f[i] = Bitmap.createBitmap(strip, 0, i * (h / n), w, h / n);
+        return f;
+    }
+
+    static Map<String, ThemeBuilder.Picture> status(File dir) {
+        Map<String, ThemeBuilder.Picture> m = new LinkedHashMap<>();
+        Bitmap full = load(dir, "stat_sys_signal_5");
+        if (full == null) full = load(dir, "stat_sys_signal_4");
+        if (full != null) {
+            boolean c = coloured(full);
+            Rect r = box(full);
+            for (int i = 0; i <= 5; i++) {
+                Bitmap b = load(dir, "stat_sys_signal_" + i);
+                if (b == null || b.getWidth() != full.getWidth() || b.getHeight() != full.getHeight()) continue;
+                ThemeBuilder.Picture p = new ThemeBuilder.Picture(Icons.png(place(b, r, 86, 56, new RectF(22, 7, 82, 49), true, 255)), c);
+                m.put("signal_cellular_" + i + "_bar", p);
+                m.put("signal_cellular_" + i + "_bar_single", p);
+            }
+        }
+        full = load(dir, "stat_sys_wifi_signal_4");
+        if (full != null) {
+            boolean c = coloured(full);
+            Rect r = box(full);
+            for (int i = 0; i <= 4; i++) {
+                Bitmap b = load(dir, "stat_sys_wifi_signal_" + i);
+                if (b == null || b.getWidth() != full.getWidth() || b.getHeight() != full.getHeight()) continue;
+                ThemeBuilder.Picture ok = new ThemeBuilder.Picture(Icons.png(place(b, r, 60, 56, new RectF(2, 7, 58, 49), false, 255)), c),
+                        no = new ThemeBuilder.Picture(Icons.png(place(b, r, 60, 56, new RectF(2, 7, 58, 49), false, 110)), c); // no internet: pale
+                for (String n : new String[]{"zte_stat_sys_wifi_signal_" + i + "_fully", "signal_wifi_" + i + "_link_bar", "signal_wifi6_" + i + "_bar", "signal_wifi6_" + i + "_link_bar", "statusbar_wifi7_" + i, "statusbar_wifi7_hs_" + i}) m.put(n, ok);
+                for (String n : new String[]{"signal_wifi_" + i + "_no_link_bar", "signal_wifi_statusbar_connected_no_internet" + (i == 0 ? "" : "_" + i), "signal_wifi6_" + i + "_no_bar", "signal_wifi6_" + i + "_no_link_bar", "statusbar_wifi7_nointernet_" + i, "statusbar_wifi7_hs_nointernet_" + i}) m.put(n, no);
+            }
+        }
+        Bitmap strip = load(dir, "stat_sys_battery");
+        Bitmap[] f = strip == null ? new Bitmap[0] : frames(strip);
+        if (f.length > 0) {
+            boolean c = coloured(f[f.length - 1]);
+            Rect r = box(f[f.length - 1]);
+            int w = f[0].getWidth(), h = f[0].getHeight();
+            // the body is what all frames share; the phone fades the charge behind the percentage but not the body
+            int[] body = pixels(f[f.length - 1]);
+            for (Bitmap b : f) { int[] p = pixels(b); for (int i = 0; i < p.length; i++) if (p[i] >>> 24 < body[i] >>> 24) body[i] = p[i]; }
+            Bitmap shell = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888);
+            shell.setPixels(body, 0, w, 0, 0, w, h);
+            RectF to = new RectF(3, 8, 89, 48);
+            m.put("sys_stat_battery_outside", new ThemeBuilder.Picture(Icons.png(place(shell, r, 92, 56, to, false, 255)), c));
+            for (int k = 1; k <= 10; k++) {
+                int[] p = pixels(f[Math.min(f.length - 1, Math.round((f.length - 1) * k / 10f))]);
+                for (int i = 0; i < p.length; i++) { int a = (p[i] >>> 24) - (body[i] >>> 24); p[i] = p[i] & 0xffffff | Math.max(0, a) << 24; }
+                Bitmap charge = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888);
+                charge.setPixels(p, 0, w, 0, 0, w, h);
+                ThemeBuilder.Picture pic = new ThemeBuilder.Picture(Icons.png(place(charge, r, 92, 56, to, false, 255)), c);
+                String n = k == 10 ? "full" : String.valueOf(k * 10);
+                m.put("sys_stat_battery_" + n, pic);
+                for (String s : new String[]{"fast_charging", "lightning_charging", "super_fast_charging", "game"}) m.put("statusbar_battery_" + s + "_" + n, pic);
+            }
+        }
+        return m;
+    }
+
+    // signal, Wi-Fi, battery for the preview
+    static Bitmap[] sample(File dir) {
+        Bitmap[] r = new Bitmap[3];
+        Bitmap s = load(dir, "stat_sys_signal_3"), w = load(dir, "stat_sys_wifi_signal_3"), strip = load(dir, "stat_sys_battery");
+        if (s != null) r[0] = place(s, box(s), 60, 56, new RectF(2, 7, 58, 49), false, 255);
+        if (w != null) r[1] = place(w, box(w), 60, 56, new RectF(2, 7, 58, 49), false, 255);
+        if (strip != null) { Bitmap[] f = frames(strip); if (f.length > 0) { Bitmap b = f[f.length * 7 / 10]; r[2] = place(b, box(b), 92, 56, new RectF(3, 8, 89, 48), false, 255); } }
+        return r;
+    }
+
+    // the round field behind the icons of the panel; the phone colours it itself, so only its outline is taken
+    static ThemeBuilder.Picture tile(File dir) {
+        Bitmap b = load(dir, "tile");
+        if (b == null) return null;
+        int[] p = pixels(b);
+        int top = 1;
+        for (int x : p) top = Math.max(top, x >>> 24);
+        for (int i = 0; i < p.length; i++) p[i] = 0xffffff | Math.min(255, (p[i] >>> 24) * 255 / top) << 24;
+        Bitmap w = Bitmap.createBitmap(b.getWidth(), b.getHeight(), Bitmap.Config.ARGB_8888);
+        w.setPixels(p, 0, w.getWidth(), 0, 0, w.getWidth(), w.getHeight());
+        return new ThemeBuilder.Picture(Icons.png(place(w, box(w), 160, 160, new RectF(0, 0, 160, 160), false, 255)), false);
+    }
+
+    // full-colour icons for the rows of Settings, 34 dp; one that is only a rim gets a dark plate, else ZTE's gradient shows through
+    static Map<String, ThemeBuilder.Picture> settings(File dir) {
+        Map<String, ThemeBuilder.Picture> m = new LinkedHashMap<>();
+        String[] l = dir.list();
+        if (l == null) return m;
+        java.util.Arrays.sort(l);
+        for (String n : l) {
+            if (!n.startsWith("set_") || !n.endsWith(".png")) continue;
+            String name = n.substring(4, n.length() - 4);
+            Bitmap b = load(dir, "set_" + name);
+            if (b == null) continue;
+            int ink = 0;
+            int[] p = pixels(b);
+            for (int x : p) if (x >>> 24 > 200) ink++;
+            Bitmap o = Bitmap.createBitmap(136, 136, Bitmap.Config.ARGB_8888);
+            Canvas c = new Canvas(o);
+            Paint q = new Paint(Paint.ANTI_ALIAS_FLAG | Paint.FILTER_BITMAP_FLAG);
+            if (ink < p.length * .6f) { q.setColor(0xff17191d); c.drawRoundRect(new RectF(0, 0, 136, 136), 38, 38, q); }
+            Bitmap i = place(b, box(b), 136, 136, new RectF(0, 0, 136, 136), false, 255);
+            c.drawBitmap(i, null, new Rect(0, 0, 136, 136), q);
+            m.put(name, new ThemeBuilder.Picture(Icons.png(o), true));
+        }
+        return m;
+    }
+}

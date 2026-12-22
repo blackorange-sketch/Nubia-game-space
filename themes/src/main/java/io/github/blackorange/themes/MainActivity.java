@@ -63,7 +63,8 @@ public class MainActivity extends Activity {
         String key = Long.toString(System.currentTimeMillis(), 36), name = "", shape = "squircle", id = "";
         int accent = PRESETS[0], tiles = 0, n = 0;
         String icons = "shape", pack = "", status = "", switches = "", aod = "";
-        boolean inApps = true, aodClock = true;
+        boolean inApps = true, aodClock = true, parts = true; // parts: Settings icons and panel tiles of the imported theme
+        int switchOn = 0;
         final java.util.Set<String> keep = new java.util.TreeSet<>(); // apps whose own icon stays
     }
 
@@ -77,7 +78,9 @@ public class MainActivity extends Activity {
     TextView tabAccent, tabTiles, install, wallText;
     LinearLayout shapes, list, styles, sets, toggles, aods;
     TextView aodText, aodClock;
-    TextView packText, ownText, inApps;
+    TextView packText, ownText, inApps, parts;
+    Bitmap[] bar = {};               // status bar of the imported theme
+    String barOf = "";
     Icons icons;
     List<Icons.App> all;             // launchable apps, read in the background
     Icons.Style shown;               // what the preview icons were drawn for
@@ -121,7 +124,7 @@ public class MainActivity extends Activity {
                 d.key = o.getString("key"); d.name = o.optString("name"); d.shape = o.optString("shape", "squircle"); d.id = o.optString("id");
                 d.accent = o.optInt("accent", PRESETS[0]); d.tiles = o.optInt("tiles"); d.n = o.optInt("n");
                 d.icons = o.optString("icons"); d.pack = o.optString("pack"); d.status = o.optString("status"); d.inApps = o.optBoolean("inApps", true);
-                d.switches = o.optString("switches"); d.aod = o.optString("aod"); d.aodClock = o.optBoolean("aodClock", true);
+                d.switches = o.optString("switches"); d.aod = o.optString("aod"); d.aodClock = o.optBoolean("aodClock", true); d.parts = o.optBoolean("parts", true); d.switchOn = o.optInt("switchOn");
                 JSONArray k = o.optJSONArray("keep");
                 for (int j = 0; k != null && j < k.length(); j++) d.keep.add(k.getString(j));
                 designs.add(d);
@@ -138,7 +141,7 @@ public class MainActivity extends Activity {
         try {
             for (Design d : designs) a.put(new JSONObject().put("key", d.key).put("name", d.name).put("shape", d.shape).put("id", d.id)
                     .put("accent", d.accent).put("tiles", d.tiles).put("n", d.n)
-                    .put("icons", d.icons).put("pack", d.pack).put("status", d.status).put("inApps", d.inApps).put("switches", d.switches).put("aod", d.aod).put("aodClock", d.aodClock).put("keep", new JSONArray(d.keep)));
+                    .put("icons", d.icons).put("pack", d.pack).put("status", d.status).put("inApps", d.inApps).put("switches", d.switches).put("aod", d.aod).put("aodClock", d.aodClock).put("parts", d.parts).put("switchOn", d.switchOn).put("keep", new JSONArray(d.keep)));
         } catch (Exception ignored) {}
         prefs().edit().putString("list", a.toString()).putString("current", cur.key).apply();
     }
@@ -302,6 +305,9 @@ public class MainActivity extends Activity {
         head(t("INSIDE SYSTEM APPS", "У СИСТЕМНИХ ДОДАТКАХ"));
         inApps = chip("", x -> { cur.inApps = !cur.inApps; refresh(false); });
         col.addView(inApps);
+        parts = chip("", x -> { cur.parts = !cur.parts; refresh(false); });
+        col.addView(parts);
+        ((LinearLayout.LayoutParams) parts.getLayoutParams()).topMargin = dp(8);
 
         // always-on display
         head("ALWAYS-ON DISPLAY (AOD)");
@@ -382,7 +388,11 @@ public class MainActivity extends Activity {
         tabAccent.setBackground(box(CARD, editTiles ? LINE : cur.accent));
         tabTiles.setBackground(box(CARD, editTiles ? tiles() : LINE));
         for (SeekBar b : hsv) { b.getProgressDrawable().setTint(color()); b.getThumb().setTint(color()); }
-        for (Preview p : previews) { p.accent = cur.accent; p.tiles = tiles(); p.shape = cur.shape; p.wallpaper = wall; p.status = cur.status; p.switches = cur.switches; p.icons = sample; p.invalidate(); }
+        if (!barOf.equals(cur.key)) {
+            barOf = cur.key;
+            bar = Pictures.hasStatus(partsDir(cur)) ? Pictures.sample(partsDir(cur)) : new Bitmap[0];
+        }
+        for (Preview p : previews) { p.bar = bar; p.accent = cur.accent; p.tiles = tiles(); p.shape = cur.shape; p.wallpaper = wall; p.status = cur.status; p.switches = cur.switches; p.icons = sample; p.invalidate(); }
         shapes.removeAllViews();
         for (String k : Shapes.KEYS) {
             View v = new View(this) {
@@ -464,6 +474,16 @@ public class MainActivity extends Activity {
             if (i >= 0) lp.leftMargin = dp(8);
             sets.addView(v, lp);
         }
+        if (Pictures.hasStatus(partsDir(cur))) option(sets, 0, dp(46), cur.status.equals("import"), (c, w, h) -> {
+            float f = w / 68f, y = h / 2f - 7 * f;
+            float[] at = {7, 24, 42};
+            Paint p = new Paint(Paint.FILTER_BITMAP_FLAG);
+            for (int i = 0; i < bar.length; i++) if (bar[i] != null) c.drawBitmap(bar[i], null, new android.graphics.RectF(at[i] * f, y, at[i] * f + bar[i].getWidth() / 4f * f, y + 14 * f), p);
+        }, x -> { cur.status = "import"; refresh(false); });
+        boolean tile = new File(partsDir(cur), "tile.png").exists(), rows = Pictures.hasSettings(partsDir(cur));
+        parts.setVisibility(tile || rows ? View.VISIBLE : View.GONE);
+        parts.setText((cur.parts ? "✓ " : "") + (rows ? tile ? t("Settings icons and panel tiles of the theme", "Значки Налаштувань і плитки шторки з теми") : t("Settings icons of the theme", "Значки Налаштувань із теми") : t("Panel tiles of the theme", "Плитки шторки з теми")));
+        parts.setBackground(box(CARD, cur.parts ? cur.accent : LINE));
         toggles.removeAllViews();
         for (int i = -1; i < Switches.KEYS.length; i++) {
             String k = i < 0 ? "" : Switches.KEYS[i];
@@ -576,10 +596,12 @@ public class MainActivity extends Activity {
 
     File packDir(Design d) { return new File(getFilesDir(), "import_" + d.key); }
 
+    File partsDir(Design d) { return new File(getFilesDir(), "parts_" + d.key); }
+
     void importHelp() {
         new AlertDialog.Builder(this).setTitle(t("Theme from another phone", "Тема з іншого телефона"))
-                .setMessage(t("Xiaomi/Redmi/Poco (.mtz), Huawei/Honor (.hwt), Oppo/Realme (.theme), ZTE/Nubia (.zip).\n\nTaken: app icons, wallpapers, the accent colour, the AOD picture. The layout of the other system (its panel, lock screen, widgets) does not exist here and is left out.",
-                        "Xiaomi/Redmi/Poco (.mtz), Huawei/Honor (.hwt), Oppo/Realme (.theme), ZTE/Nubia (.zip).\n\nБереться: значки програм, шпалери, колір акценту, картинка AOD. Розмітки іншої системи (її шторки, екрана блокування, віджетів) тут немає, тому вона пропускається."))
+                .setMessage(t("Xiaomi/Redmi/Poco (.mtz), Huawei/Honor (.hwt), Oppo/Realme (.theme), ZTE/Nubia (.zip).\n\nTaken: app icons, wallpapers, colours, status bar icons, panel tiles, Settings icons, the AOD picture or animation. The layout of the other system (its panel, lock screen, widgets) does not exist here and is left out.",
+                        "Xiaomi/Redmi/Poco (.mtz), Huawei/Honor (.hwt), Oppo/Realme (.theme), ZTE/Nubia (.zip).\n\nБереться: значки програм, шпалери, кольори, значки рядка стану, плитки шторки, значки Налаштувань, картинка або анімація AOD. Розмітки іншої системи (її шторки, екрана блокування, віджетів) тут немає, тому вона пропускається."))
                 .setPositiveButton(t("Choose a file", "Вибрати файл"), (d, w) -> pick("*/*", PICK_THEME)).setNegativeButton(t("Cancel", "Скасувати"), null).show();
     }
 
@@ -593,18 +615,19 @@ public class MainActivity extends Activity {
         try (android.database.Cursor c = getContentResolver().query(u, new String[]{android.provider.OpenableColumns.DISPLAY_NAME}, null, null, null)) { if (c != null && c.moveToFirst()) file = String.valueOf(c.getString(0)); } catch (Exception ignored) {}
         String fallback = file.replaceAll("\\.[A-Za-z0-9]+$", "");
         work(() -> {
-            File dir = packDir(d);
+            File dir = packDir(d), pts = partsDir(d);
             Importer im = null;
             String err = null;
             try {
                 dir.mkdirs();
+                pts.mkdirs();
                 if (all == null) all = icons.apps();
                 Map<String, File> to = new java.util.HashMap<>();
                 to.put("home", new File(getFilesDir(), "wall_" + d.key + ".jpg"));
                 to.put("lock", new File(getFilesDir(), "lock_" + d.key + ".jpg"));
                 to.put("aod", file(d, "aod"));
                 to.put("aodgif", file(d, "aodgif"));
-                im = new Importer(dir, to, Importer.names(all));
+                im = new Importer(dir, pts, to, Importer.names(all));
                 try (InputStream in = new java.io.BufferedInputStream(getContentResolver().openInputStream(u))) { im.read(in); }
                 if (im.icons == 0 && !im.home && !im.lock && im.accent == 0) err = t("Nothing usable found: no icons, wallpapers or colours. The file may be encrypted or of another kind.", "Нічого придатного не знайдено: ні значків, ні шпалер, ні кольорів. Можливо, файл зашифрований або іншого типу.");
             } catch (Throwable e) { err = e.getClass().getSimpleName() + ": " + e.getMessage(); }
@@ -614,8 +637,11 @@ public class MainActivity extends Activity {
                 if (a == 0 && im.home) { Bitmap b = BitmapFactory.decodeFile(new File(getFilesDir(), "wall_" + d.key + ".jpg").getPath()); if (b != null) a = Importer.accentOf(b); }
                 if (a != 0) d.accent = a;
                 if (im.icons > 0) d.icons = "import"; else { delete(dir); d.icons = ""; }
+                d.switchOn = im.switchOn;
+                d.inApps = true;
+                if (Pictures.hasStatus(pts)) d.status = "import";
                 if (im.aod) d.aod = im.aodGif ? "owngif" : "own";
-            } else { delete(dir); remove(d); }
+            } else remove(d);
             String error = err;
             Importer r = im;
             int apps = all == null ? 0 : all.size();
@@ -627,7 +653,8 @@ public class MainActivity extends Activity {
                 String yes = t("yes", "є"), no = t("none", "немає");
                 new AlertDialog.Builder(this).setTitle(d.name).setMessage(t("Icons for your apps: ", "Значки для твоїх програм: ") + r.icons + " / " + apps
                         + t("\nHome wallpaper: ", "\nШпалери: ") + (r.home ? yes : no) + t("\nLock screen wallpaper: ", "\nШпалери блокування: ") + (r.lock ? yes : no)
-                        + t("\nAccent: ", "\nАкцент: ") + (r.accent != 0 ? t("from the theme", "з теми") : r.home ? t("from the wallpaper", "зі шпалер") : no) + "\nAOD: " + (r.aod ? yes : no)
+                        + t("\nAccent: ", "\nАкцент: ") + (r.accent != 0 ? t("from the theme", "з теми") : r.home ? t("from the wallpaper", "зі шпалер") : no) + "\nAOD: " + (r.aod ? r.aodGif ? t("animation", "анімація") : yes : no)
+                        + t("\nStatus bar: ", "\nРядок стану: ") + (Pictures.hasStatus(partsDir(d)) ? yes : no) + t("\nSettings icons: ", "\nЗначки Налаштувань: ") + (r.settings > 0 ? String.valueOf(r.settings) : no)
                         + t("\n\nCheck the colour and build it.", "\n\nПеревір колір і збирай.")).setPositiveButton("OK", null).show();
             });
         });
@@ -640,6 +667,7 @@ public class MainActivity extends Activity {
         for (String n : new String[]{"wall_" + d.key + ".jpg", "lock_" + d.key + ".jpg", "aod_" + d.key, "aodgif_" + d.key}) new File(getFilesDir(), n).delete();
         delete(ownDir(d));
         delete(packDir(d));
+        delete(partsDir(d));
     }
 
     void open(Design d) { cur = d; shown = null; editTiles = false; loadWall(); save(); build(); }
@@ -856,6 +884,15 @@ public class MainActivity extends Activity {
         d.shortcut = gradient(c.accent);
         d.status = c.status;
         d.inApps = c.inApps;
+        d.switchOn = c.switchOn;
+        Map<String, ThemeBuilder.Picture> ui = new LinkedHashMap<>();
+        if (c.status.equals("import")) ui.putAll(Pictures.status(partsDir(c)));
+        if (c.parts) {
+            ThemeBuilder.Picture tile = Pictures.tile(partsDir(c));
+            if (tile != null) ui.put("mfv_qs_tile_bg_circle", tile);
+            d.pictures.put("com.android.settings", Pictures.settings(partsDir(c)));
+        }
+        d.pictures.put("com.android.systemui", ui);
         d.switches = c.switches;
         d.knobs = Switches.colouredKnob(c.switches);
         d.images = new ThemeBuilder.Images() {
@@ -866,6 +903,7 @@ public class MainActivity extends Activity {
         if (zip != null) d.extra.put(Icons.PATH, zip);
         Preview p = new Preview(this, 0);
         p.status = c.status;
+        p.bar = c.status.equals("import") ? Pictures.sample(partsDir(c)) : new Bitmap[0];
         p.switches = c.switches;
         p.icons = sample;
         p.accent = c.accent; p.tiles = c.tiles != 0 ? c.tiles : c.accent; p.shape = c.shape; p.wallpaper = wall;

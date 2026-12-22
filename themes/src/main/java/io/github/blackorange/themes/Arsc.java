@@ -46,6 +46,7 @@ final class Arsc {
     static final class Table {
         String pkg = "", apk = "";
         final List<FileRes> files = new ArrayList<>();
+        final Map<String, Integer> drawables = new java.util.HashMap<>(); // name -> id
         final Map<String, List<Variant>> colors = new TreeMap<>();
         final Map<Integer, String> idToName = new LinkedHashMap<>();
 
@@ -127,6 +128,7 @@ final class Arsc {
                     v = new Value(b.get(val + 3) & 0xff, b.getInt(val + 4));
                 }
                 if (v.type == STRING) t.files.add(new FileRes(type == color ? "color" : "drawable", key, config, string(b, global, v.data)));
+                if (type == drawable) t.drawables.put(key, id << 24 | drawable << 16 | entry);
                 if (type != color) continue;
                 t.idToName.put(id << 24 | color << 16 | entry, key);
                 List<Variant> l = t.colors.get(key);
@@ -178,6 +180,13 @@ final class Arsc {
             List<Variant> l = t.get(name);
             if (l == null) t.put(name, l = new ArrayList<>());
             l.add(new Variant(config, new Value(valueType, data)));
+        }
+
+        void remove(String type, String name) {
+            Map<String, List<Variant>> t = types.get(type);
+            if (t == null) return;
+            t.remove(name);
+            if (t.isEmpty()) types.remove(type);
         }
 
         void add(String type, String name, byte[] config, String value) {
@@ -285,6 +294,17 @@ final class Arsc {
     }
 
     private static int dp(float v) { return Math.round(v * 128) << 8 | 0x10 | 1; } // fixed point 16.7, unit dp
+
+    // <bitmap src tintMode="multiply">: the apps tint their icons white; multiplied by white a picture keeps its colours
+    static byte[] bitmap(int src) {
+        byte[] pool = pool(java.util.Arrays.asList("src", "tintMode", "android", "http://schemas.android.com/apk/res/android", "bitmap"));
+        Out x = new Out().u16(0x180).u16(8).i32(16).i32(0x01010119).i32(0x010103fb);
+        ns(x, 0x100, 2);
+        start(x, 4, new int[][]{{3, 0, -1, REF, src}, {3, 1, -1, 0x10, 14}});
+        end(x, 4);
+        ns(x, 0x101, 2);
+        return new Out().u16(3).u16(8).i32(8 + pool.length + x.size()).raw(pool).raw(x.bytes()).bytes();
+    }
 
     interface Tint { int to(int color); } // the same colour when it is to stay
 

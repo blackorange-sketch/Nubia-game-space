@@ -19,7 +19,7 @@ final class StatusIcons {
     // ---- drawables, by SystemUI's names; only those this SystemUI has
 
     static void add(String set, Arsc.Table t, Arsc.Builder b, Map<String, byte[]> files) {
-        if (set == null || set.isEmpty()) return;
+        if (set == null || set.isEmpty() || set.equals("import")) return; // imported ones are pictures
         Map<String, byte[]> m = new LinkedHashMap<>();
         for (int i = 0; i <= 5; i++) {
             byte[] v = Arsc.vector(0xff000000, 21.5f, 14, signal(set, i));

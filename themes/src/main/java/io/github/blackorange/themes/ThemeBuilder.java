@@ -73,6 +73,8 @@ final class ThemeBuilder {
         String switches = "";     // look of the on/off switches, "" = the phone's own
         boolean inApps = true;    // icons and buttons inside the system apps too
         Images images;            // recolours pictures; null: xml only
+        int switchOn = 0;         // colour of a switch that is on, 0 = accent
+        final Map<String, Map<String, Picture>> pictures = new LinkedHashMap<>(); // app -> drawable -> its new picture
         boolean knobs;            // switch knobs take the accent (on) and grey (off)
         byte[] shortcut; // png behind the shortcut icons in the panel and Settings
     }
@@ -145,6 +147,54 @@ final class ThemeBuilder {
         return true;
     }
 
+    // a png at 640 dpi: 4 pixels per dp
+    static final class Picture {
+        final byte[] png;
+        final boolean colours; // keep them although the app tints the icon
+        Picture(byte[] png, boolean colours) { this.png = png; this.colours = colours; }
+    }
+
+    // A file of an overlay can point only to resources the app itself has. So a picture that keeps its colours is put in the
+    // place of one that is never shown on this phone (icons of Vertu, SoftBank, a tablet's pencil), and the icon points there
+    private static final String SPARE = "vertu_.*|signal_cellular_[0-4]_bar_sb.*|pencil_battery_.*";
+
+    private static void pictures(Map<String, Picture> m, Arsc.Table t, Arsc.Builder b, Map<String, byte[]> files) {
+        Map<String, Integer> variants = new java.util.TreeMap<>();
+        for (Arsc.FileRes f : t.files) {
+            if (!f.type.equals("drawable")) continue;
+            boolean plain = f.config[14] == 0 && f.config[15] == 0 && (f.config[29] & 0x30) == 0;
+            Integer n = variants.get(f.name);
+            variants.put(f.name, (n == null ? 0 : n) + (plain ? 1 : 100));
+        }
+        java.util.Iterator<String> spare = variants.keySet().iterator();
+        Map<Picture, Integer> put = new java.util.HashMap<>(); // one picture may serve several icons
+        for (Map.Entry<String, Picture> e : m.entrySet()) {
+            String n = e.getKey();
+            if (!variants.containsKey(n)) continue;
+            Picture p = e.getValue();
+            if (!p.colours) { b.remove("drawable", n); b.add("drawable", n, Arsc.config(false, 640), png(files, n, p)); continue; }
+            Integer id = put.get(p);
+            while (id == null && spare.hasNext()) {
+                String s = spare.next();
+                if (!s.matches(SPARE) || variants.get(s) != 1 || t.drawables.get(s) == null) continue;
+                b.remove("drawable", s);
+                b.add("drawable", s, Arsc.config(false, 640), png(files, s, p));
+                put.put(p, id = t.drawables.get(s));
+            }
+            if (id == null) continue; // no place left: the phone's own icon stays
+            String f = "res/drawable/" + n + ".xml";
+            files.put(f, Arsc.bitmap(id));
+            b.remove("drawable", n);
+            b.add("drawable", n, Arsc.config(false, 0), f);
+        }
+    }
+
+    private static String png(Map<String, byte[]> files, String name, Picture p) {
+        String f = "res/drawable-xxxhdpi-v4/" + name + ".png";
+        files.put(f, p.png);
+        return f;
+    }
+
     static boolean ours(String name) {
         String n = name.toLowerCase(java.util.Locale.ROOT);
         if (n.contains("_off")) return false;
@@ -169,9 +219,10 @@ final class ThemeBuilder {
             boolean known = KNOWN.contains(n) || n.startsWith("mfvc_primary_main_color");
             for (Arsc.Variant v : e.getValue()) {
                 if (d.knobs && (n.equals("mfv_common_sw_on") || n.equals("mfv_common_sw_off"))) {
-                    b.add("color", n, v.config, Arsc.ARGB8, n.endsWith("on") ? d.accent | 0xff000000 : 0xff8a9099);
+                    b.add("color", n, v.config, Arsc.ARGB8, n.endsWith("on") ? (d.switchOn != 0 ? d.switchOn : d.accent) | 0xff000000 : 0xff8a9099);
                     continue;
                 }
+                if (d.switchOn != 0 && (n.equals("mfv_common_sw_bg_on") || n.equals("mfv_common_sw_bg_on_dark"))) { b.add("color", n, v.config, Arsc.ARGB8, d.switchOn); continue; }
                 Integer c = t.resolve(v.value, v.night());
                 if (c == null || !(known || blue(c) && ours(n))) continue;
                 int to = d.tiles != 0 && n.startsWith("mfv_qs_") ? d.tiles : d.accent;
@@ -187,6 +238,7 @@ final class ThemeBuilder {
         Map<String, byte[]> files = new LinkedHashMap<>();
         drawables(t, b, files, d);
         if (pkg.equals("com.android.systemui")) StatusIcons.add(d.status, t, b, files);
+        if (d.pictures.containsKey(pkg)) pictures(d.pictures.get(pkg), t, b, files);
         if (b.types.isEmpty() && !pkg.equals("androidzte")) return null;
         files.put("AndroidManifest.xml", Arsc.manifest(pkg));
         if (d.shortcut != null && (pkg.equals("com.android.systemui") || pkg.equals("com.android.settings"))) {

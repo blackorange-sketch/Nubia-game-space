@@ -17,6 +17,7 @@ final class Preview extends View {
     String shape = "squircle";
     String status = "", switches = "";
     Bitmap wallpaper;
+    Bitmap[] bar = {}; // status bar icons of an imported theme
     Bitmap[] icons = {}; // real apps in the theme's style
     private static final int[] ICONS = {0xffef5350, 0xffffb300, 0xff66bb6a, 0xff42a5f5, 0xffab47bc, 0xff8d6e63, 0xff26a69a, 0xffec407a};
 
@@ -124,8 +125,14 @@ final class Preview extends View {
 
     // signal, Wi-Fi and battery of the chosen set in the top right corner; the phone's own look like "thin"
     private void bar(Canvas c, float u) {
-        String set = status.isEmpty() ? "thin" : status;
         float k = .52f * u, y = 3.5f * u;
+        if (status.equals("import") && bar.length == 3) {
+            float[] at = {62, 71.5f, 81};
+            Paint p = new Paint(Paint.FILTER_BITMAP_FLAG);
+            for (int i = 0; i < 3; i++) if (bar[i] != null) c.drawBitmap(bar[i], null, new RectF(at[i] * u, y, at[i] * u + bar[i].getWidth() / 4f * k, y + 14 * k), p);
+            return;
+        }
+        String set = status.isEmpty() || status.equals("import") ? "thin" : status;
         Icons.draw(c, StatusIcons.signal(set, 3), 59 * u, y, k, 0xffffffff);
         Icons.draw(c, StatusIcons.wifi(set, 3, 0, false), 71.5f * u, y, k, 0xffffffff);
         Icons.draw(c, StatusIcons.shell(set), 81 * u, y, k, 0xffffffff);
