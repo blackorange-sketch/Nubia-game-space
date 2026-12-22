@@ -184,16 +184,14 @@ public class ExtrasActivity extends Activity {
                         .setMessage(out.trim()).setPositiveButton("OK", null).show());
             }).start();
         }));
-        // our own theme goes in through the stock theme app: only it may apply one (the service can't read our files)
-        col.addView(row("Test theme (turquoise)", "Experimental: puts Game Space's theme into the ZTE Themes app; apply it there like any other",
-                "IMPORT", false, v -> {
+        // the ZTE theme app can't take our themes on the global ROM, so: Android's own runtime overlays, made by the shell
+        col.addView(row("Accent test (turquoise)", "Experimental: recolours the panel and Settings accents with Android overlays. UNDO turns them off",
+                "TRY", false, v -> {
             if (!Grant.shizukuRunning() || !Grant.shizukuAllowed()) { toast("Start Shizuku and allow Game Space"); return; }
-            new android.app.AlertDialog.Builder(this).setTitle("Import the test theme")
-                    .setMessage("First try COPY, then look for \"GS Turquoise\" among your themes in ZTE Themes.\n\n"
-                            + "The app looks for new files only once. If the theme is not there, use RESET + COPY: it erases the ZTE Themes app data, "
-                            + "including themes you downloaded there.")
-                    .setPositiveButton("COPY", (d, w) -> importTheme(false))
-                    .setNeutralButton("RESET + COPY", (d, w) -> importTheme(true))
+            new android.app.AlertDialog.Builder(this).setTitle("Accent test")
+                    .setMessage("The screen may flicker. It takes up to a minute.")
+                    .setPositiveButton("APPLY", (d, w) -> accent(true))
+                    .setNeutralButton("UNDO", (d, w) -> accent(false))
                     .setNegativeButton("Cancel", null).show();
         }));
         col.addView(row("ZTE Themes", "The phone's own theme app: go back to a stock theme here", "OPEN", false, v -> openThemes()));
@@ -306,27 +304,32 @@ public class ExtrasActivity extends Activity {
         try { startActivity(i); } catch (Exception e) { toast("Open it from Settings → personalisation"); }
     }
 
-    // copies the bundled theme into both folders the ZTE theme app scans for third-party themes
-    void importTheme(boolean reset) {
-        toast("Copying…");
+    // Android 13 "cmd overlay fabricate" takes one resource per overlay, so there is one overlay per colour (gs_ac_N)
+    void accent(boolean on) {
+        toast(on ? "Applying…" : "Removing…");
         new Thread(() -> {
-            java.io.File src = new java.io.File(getExternalFilesDir(null), "gs_turquoise.zip");
-            try (java.io.InputStream in = getAssets().open("test_theme.zmtp");
-                 java.io.OutputStream o = new java.io.FileOutputStream(src)) {
-                byte[] buf = new byte[4096];
-                int n;
-                while ((n = in.read(buf)) > 0) o.write(buf, 0, n);
-            } catch (Exception e) { runOnUiThread(() -> toast("No theme file in the app")); return; }
-            String out = Grant.sh((reset ? "echo \"reset: $(pm clear com.zte.beautify)\"; " : "am force-stop com.zte.beautify; ")
-                    + "for d in /sdcard/Android/data/com.zte.beautify/files/LiveStore/theme /sdcard/launcherBeautify/theme; do "
-                    + "mkdir -p $d; cp " + src.getAbsolutePath() + " $d/; ls -l $d; done");
+            StringBuilder sh = new StringBuilder("ok=0; bad=0; err=; ");
+            try (java.io.BufferedReader r = new java.io.BufferedReader(new java.io.InputStreamReader(getAssets().open("accent_colors.txt")))) {
+                String line;
+                for (int i = 0; (line = r.readLine()) != null; i++) {
+                    String[] p = line.trim().split(" ");
+                    if (p.length != 2) continue;
+                    String id = "com.android.shell:gs_ac_" + i;
+                    String cmd = on ? "cmd overlay fabricate --target " + p[0] + " --name gs_ac_" + i + " " + p[0] + ":color/" + p[1]
+                            + " 0x1c 0xff00bcd4 && cmd overlay enable --user current " + id
+                            : "cmd overlay disable --user current " + id;
+                    sh.append("if e=$({ ").append(cmd).append("; } 2>&1); then ok=$((ok+1)); else bad=$((bad+1)); err=\"$e\"; fi; ");
+                }
+            } catch (Exception e) { runOnUiThread(() -> toast("No colour list in the app")); return; }
+            sh.append("echo \"done: $ok, failed: $bad\"; echo \"last error: $err\" | head -8; ")
+              .append("echo \"enabled now: $(cmd overlay list | grep -c '\\[x\\].*gs_ac_')\"");
+            String out = Grant.sh(sh.toString());
             runOnUiThread(() -> {
                 if (isFinishing()) return;
-                new android.app.AlertDialog.Builder(this).setTitle("Test theme").setMessage(out)
-                        .setPositiveButton("OPEN ZTE THEMES", (d, w) -> openThemes())
+                new android.app.AlertDialog.Builder(this).setTitle("Accent test").setMessage(out)
+                        .setPositiveButton("OK", null)
                         .setNeutralButton("COPY", (d, w) -> ((android.content.ClipboardManager) getSystemService(CLIPBOARD_SERVICE))
-                                .setPrimaryClip(android.content.ClipData.newPlainText("theme", out)))
-                        .setNegativeButton("CLOSE", null).show();
+                                .setPrimaryClip(android.content.ClipData.newPlainText("accent", out))).show();
             });
         }).start();
     }
