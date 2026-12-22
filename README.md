@@ -13,7 +13,7 @@ tick. No root needed.
 **719 MHz** (`max_pwrlevel 0`) from the first second of the game, after one restart of the phone.
 
 The repository also holds **Nubia Themes** (`themes/`, `nubia-themes.apk` in the release): makes themes for MyOS 13.5 on the
-phone - accent colour, icon shape, wallpaper - and hands them to the Chinese ZTE Themes app (14.5), without root.
+phone - accent colour, app icons, status bar icons, icon shape, wallpaper - and hands them to the Chinese ZTE Themes app (14.5), without root.
 
 ## How the ROM reads the list
 
