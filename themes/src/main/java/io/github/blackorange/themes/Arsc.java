@@ -315,6 +315,23 @@ final class Arsc {
         return new Out().u16(3).u16(8).i32(8 + pool.length + x.size()).raw(pool).raw(x.bytes()).bytes();
     }
 
+    // the same several times over: SystemUI draws the charge behind the percentage with alpha 68, and three such layers give 155
+    static byte[] layers(int src, int count) {
+        byte[] pool = pool(java.util.Arrays.asList("src", "tintMode", "android", "http://schemas.android.com/apk/res/android", "bitmap", "layer-list", "item"));
+        Out x = new Out().u16(0x180).u16(8).i32(16).i32(0x01010119).i32(0x010103fb);
+        ns(x, 0x100, 2);
+        start(x, 5, new int[0][]);
+        for (int i = 0; i < count; i++) {
+            start(x, 6, new int[0][]);
+            start(x, 4, new int[][]{{3, 0, -1, REF, src}, {3, 1, -1, 0x10, 14}});
+            end(x, 4);
+            end(x, 6);
+        }
+        end(x, 5);
+        ns(x, 0x101, 2);
+        return new Out().u16(3).u16(8).i32(8 + pool.length + x.size()).raw(pool).raw(x.bytes()).bytes();
+    }
+
     interface Tint { int to(int color); } // the same colour when it is to stay
 
     // changes the literal colours of a compiled xml in place; null when there is nothing to change or when the file cannot be

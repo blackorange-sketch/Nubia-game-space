@@ -68,6 +68,21 @@ final class Pictures {
         return f;
     }
 
+    // in some strips the battery jumps by a pixel or two from frame to frame: all of them go where the first one is
+    private static Bitmap[] level(Bitmap[] f) {
+        Rect r = box(f[0]);
+        for (Bitmap b : f) { Rect q = box(b); if (Math.abs(q.right - q.left - r.right + r.left) > 2 || Math.abs(q.bottom - q.top - r.bottom + r.top) > 2) return f; } // no outline, only the charge
+        Bitmap[] o = new Bitmap[f.length];
+        for (int i = 0; i < f.length; i++) {
+            Rect q = box(f[i]);
+            if (q.left == r.left && q.top == r.top && q.right == r.right && q.bottom == r.bottom) { o[i] = f[i]; continue; }
+            Paint p = new Paint(Paint.FILTER_BITMAP_FLAG);
+            o[i] = Bitmap.createBitmap(f[i].getWidth(), f[i].getHeight(), Bitmap.Config.ARGB_8888);
+            new Canvas(o[i]).drawBitmap(f[i], q, new RectF(r.left, r.top, r.right, r.bottom), p);
+        }
+        return o;
+    }
+
     static Map<String, ThemeBuilder.Picture> status(File dir) {
         Map<String, ThemeBuilder.Picture> m = new LinkedHashMap<>();
         Bitmap full = load(dir, "stat_sys_signal_5");
@@ -100,12 +115,23 @@ final class Pictures {
         Bitmap[] f = strip == null ? new Bitmap[0] : frames(strip);
         if (f.length > 0) {
             boolean c = coloured(f[f.length - 1]);
+            f = level(f);
             Rect r = box(f[f.length - 1]);
-            for (Bitmap b : f) { Rect q = box(b); r = new Rect(Math.min(r.left, q.left), Math.min(r.top, q.top), Math.max(r.right, q.right), Math.max(r.bottom, q.bottom)); } // the frames of some strips sit unevenly
+            for (Bitmap b : f) { Rect q = box(b); r = new Rect(Math.min(r.left, q.left), Math.min(r.top, q.top), Math.max(r.right, q.right), Math.max(r.bottom, q.bottom)); }
             int w = f[0].getWidth(), h = f[0].getHeight();
-            // the body is what all frames share; the phone fades the charge behind the percentage but not the body
+            // the body is what all frames share, without the coloured parts (the last bit of charge is there even at 0 %);
+            // the phone fades the charge behind the percentage but not the body
             int[] body = pixels(f[f.length - 1]);
-            for (Bitmap b : f) { int[] p = pixels(b); for (int i = 0; i < p.length; i++) if (p[i] >>> 24 < body[i] >>> 24) body[i] = p[i]; }
+            boolean[] charged = new boolean[body.length];
+            for (Bitmap b : f) {
+                int[] p = pixels(b);
+                for (int i = 0; i < p.length; i++) {
+                    if (p[i] >>> 24 < body[i] >>> 24) body[i] = p[i];
+                    int x = p[i] >> 16 & 255, y = p[i] >> 8 & 255, z = p[i] & 255;
+                    if (p[i] >>> 24 > 100 && Math.max(x, Math.max(y, z)) - Math.min(x, Math.min(y, z)) > 60) charged[i] = true;
+                }
+            }
+            for (int i = 0; i < body.length; i++) if (charged[i]) body[i] = 0;
             Bitmap shell = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888);
             shell.setPixels(body, 0, w, 0, 0, w, h);
             RectF to = new RectF(3, 8, 89, 48);
@@ -116,6 +142,7 @@ final class Pictures {
                 Bitmap charge = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888);
                 charge.setPixels(p, 0, w, 0, 0, w, h);
                 ThemeBuilder.Picture pic = new ThemeBuilder.Picture(Icons.png(place(charge, r, 92, 56, to, false, 255)), c);
+                if (c) pic.layers = 3;
                 String n = k == 10 ? "full" : String.valueOf(k * 10);
                 m.put("sys_stat_battery_" + n, pic);
                 for (String s : new String[]{"fast_charging", "lightning_charging", "super_fast_charging", "game"}) m.put("statusbar_battery_" + s + "_" + n, pic);

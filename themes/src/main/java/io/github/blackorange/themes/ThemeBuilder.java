@@ -156,6 +156,7 @@ final class ThemeBuilder {
     static final class Picture {
         final byte[] png;
         boolean night;         // for the dark mode only
+        int layers = 1;
         final boolean colours; // keep them although the app tints the icon
         Picture(byte[] png, boolean colours) { this.png = png; this.colours = colours; }
     }
@@ -190,7 +191,7 @@ final class ThemeBuilder {
             }
             if (id == null) continue; // no place left: the phone's own icon stays
             String f = "res/drawable/" + n + ".xml";
-            links.put(f, id);
+            links.put(f, p.layers + ":" + id);
             b.remove("drawable", n);
             b.add("drawable", n, Arsc.config(false, 0), f);
         }
@@ -248,7 +249,7 @@ final class ThemeBuilder {
     static byte[] overlay(String pkg, Arsc.Table t, Design d) throws IOException {
         Arsc.Builder b = colors(t, pkg, d);
         Map<String, byte[]> files = new LinkedHashMap<>();
-        Map<String, String> links = new LinkedHashMap<>(); // file -> name of the picture it shows
+        Map<String, String> links = new LinkedHashMap<>(); // file -> layers:name of the picture it shows
         drawables(t, b, files, d);
         if (pkg.equals("com.android.systemui")) StatusIcons.add(d.status, t, b, files);
         if (d.pictures.containsKey(pkg)) pictures(d.pictures.get(pkg), t, b, files, links);
@@ -264,7 +265,10 @@ final class ThemeBuilder {
         }
         // the widgets shared by all ZTE apps, and the icon shape
         if (pkg.equals("androidzte")) b.add("string", "config_icon_zte", Arsc.config(false, 0), d.shape);
-        for (Map.Entry<String, String> l : links.entrySet()) files.put(l.getKey(), Arsc.bitmap(b.id("drawable", l.getValue())));
+        for (Map.Entry<String, String> l : links.entrySet()) {
+            int c = l.getValue().indexOf(':'), n = Integer.parseInt(l.getValue().substring(0, c)), id = b.id("drawable", l.getValue().substring(c + 1));
+            files.put(l.getKey(), n == 1 ? Arsc.bitmap(id) : Arsc.layers(id, n));
+        }
         files.put("resources.arsc", b.build(pkg + "overLayZTE"));
         java.io.ByteArrayOutputStream o = new java.io.ByteArrayOutputStream();
         try (ZipOutputStream z = new ZipOutputStream(o)) {
