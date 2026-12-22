@@ -505,7 +505,7 @@ public class MainActivity extends Activity {
             Paint p = new Paint(Paint.FILTER_BITMAP_FLAG);
             for (int i = 0; i < bar.length; i++) if (bar[i] != null) c.drawBitmap(bar[i], null, new android.graphics.RectF(at[i] * f, y, at[i] * f + bar[i].getWidth() / 4f * f, y + 14 * f), p);
         }, x -> { cur.status = "import"; refresh(false); });
-        boolean tile = new File(partsDir(cur), "tile.png").exists(), rows = Pictures.hasSettings(partsDir(cur));
+        boolean tile = new File(partsDir(cur), "tile.png").exists(), rows = ThemeBuilder.COLOURED && Pictures.hasSettings(partsDir(cur));
         parts.setVisibility(tile || rows ? View.VISIBLE : View.GONE);
         parts.setText((cur.parts ? "✓ " : "") + (rows ? tile ? t("Settings icons and panel tiles of the theme", "Значки Налаштувань і плитки шторки з теми") : t("Settings icons of the theme", "Значки Налаштувань із теми") : t("Panel tiles of the theme", "Плитки шторки з теми")));
         parts.setBackground(box(CARD, cur.parts ? cur.accent : LINE));
@@ -680,7 +680,7 @@ public class MainActivity extends Activity {
                 new AlertDialog.Builder(this).setTitle(d.name).setMessage(t("Icons for your apps: ", "Значки для твоїх програм: ") + r.icons + " / " + apps
                         + t("\nHome wallpaper: ", "\nШпалери: ") + (r.home ? yes : no) + t("\nLock screen wallpaper: ", "\nШпалери блокування: ") + (r.lock ? yes : no)
                         + t("\nAccent: ", "\nАкцент: ") + (r.accent != 0 ? t("from the theme", "з теми") : r.home ? t("from the wallpaper", "зі шпалер") : no) + "\nAOD: " + (r.aod ? r.aodGif ? t("animation", "анімація") : yes : no)
-                        + t("\nStatus bar: ", "\nРядок стану: ") + (Pictures.hasStatus(partsDir(d)) ? yes : no) + t("\nSettings icons: ", "\nЗначки Налаштувань: ") + (r.settings > 0 ? String.valueOf(r.settings) : no)
+                        + t("\nStatus bar: ", "\nРядок стану: ") + (Pictures.hasStatus(partsDir(d)) ? yes : no) + t("\nSettings icons: ", "\nЗначки Налаштувань: ") + (ThemeBuilder.COLOURED && r.settings > 0 ? String.valueOf(r.settings) : no)
                         + t("\n\nCheck the colour and build it.", "\n\nПеревір колір і збирай.")).setPositiveButton("OK", null).show();
             });
         });
@@ -1091,6 +1091,7 @@ public class MainActivity extends Activity {
         s.append("\n## icons\nstyle ").append(cur.icons).append(' ').append(cur.pack).append(", status bar ").append(cur.status).append(", in apps ").append(cur.inApps).append(", switches ").append(cur.switches).append(", aod ").append(cur.aod).append('\n');
         if (Shell.ready()) s.append(Shell.run("settings get system AOD_CLOCK_STYLE; ls -l " + AOD_DIR + "; logcat -d 2>/dev/null | grep -E 'DozeFeature|NubiaAodStyle|AodContentView|NubiaOnlineCustom' | tail -20; getprop | grep -E 'sys.icon|theme_name|supprot_icon'; getprop ro.build.display.id; D=/data/resource-cache/cache/icon-cache/icon; ls -ldZ $D $D/icon; ls $D/icon | wc -l; ls -l $D/icon | head -12; "
                 + "logcat -d 2>/dev/null | grep -iE 'IconPackHelper|multeme|unZip|icons_cur' | tail -30")).append('\n');
+        if (Shell.ready()) s.append("\n## crashes\n").append(Shell.run("logcat -b crash -d -v time 2>/dev/null | grep -v '^-----' | tail -140 | cut -c1-300")).append('\n');
         Arsc.Table l = m.get(LAUNCHER);
         s.append("\n## launcher\n");
         if (l == null) s.append("not readable\n");

@@ -164,6 +164,10 @@ final class ThemeBuilder {
     // place of one that is never shown on this phone (icons of Vertu, SoftBank, a tablet's pencil), and the icon points there
     private static final String SPARE = "vertu_.*|signal_cellular_[0-4]_bar_sb.*|pencil_battery_.*";
 
+    // Off: with such icons in a theme Settings stopped opening (HyperOS 4.0 MOD v3, 2026-12-22), the cause is not known yet.
+    // In SystemUI the same failure would take the panel and the status bar with it
+    static final boolean COLOURED = false;
+
     private static void pictures(Map<String, Picture> m, Arsc.Table t, Arsc.Builder b, Map<String, byte[]> files) {
         Map<String, Integer> variants = new java.util.TreeMap<>();
         for (Arsc.FileRes f : t.files) {
@@ -178,6 +182,7 @@ final class ThemeBuilder {
             String n = e.getKey();
             if (!variants.containsKey(n)) continue;
             Picture p = e.getValue();
+            if (p.colours && !COLOURED) continue;
             if (!p.colours) { b.remove("drawable", n); b.add("drawable", n, Arsc.config(false, 640), png(files, n, p)); continue; }
             Integer id = put.get(p);
             while (id == null && spare.hasNext()) {
