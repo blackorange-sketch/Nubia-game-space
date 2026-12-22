@@ -381,6 +381,10 @@ public class MainActivity extends Activity {
         mr.addView(chip(t("From this theme", "Зі шпалер теми"), x -> work(this::motion)));
         mr.addView(chip(t("From a video", "З відео"), x -> pick("video/*", PICK_VIDEO)));
         col.addView(mr);
+        LinearLayout ms = row();
+        ms.setPadding(0, dp(8), 0, 0);
+        ms.addView(chip(t("Xiaomi super wallpaper", "Супершпалери Xiaomi"), x -> planets()));
+        col.addView(ms);
 
         // install
         install = button("", x -> install());
@@ -679,13 +683,60 @@ public class MainActivity extends Activity {
         } catch (Exception e) { ui(() -> toast(e.getClass().getSimpleName() + ": " + e.getMessage())); }
     }
 
+    // Xiaomi's super wallpapers rebuilt for other phones (by linuxct) are ordinary live wallpapers. They fly from the always-on
+    // display to the lock screen only when Xiaomi's setting aod_using_super_wallpaper is on, otherwise they start at the lock screen
+    void planets() {
+        List<android.content.pm.ServiceInfo> l = new ArrayList<>();
+        for (android.content.pm.ResolveInfo r : getPackageManager().queryIntentServices(new Intent("android.service.wallpaper.WallpaperService"), android.content.pm.PackageManager.GET_META_DATA))
+            if (r.serviceInfo.packageName.startsWith("com.miui.miwallpaper") && !r.serviceInfo.name.contains("Preview")) l.add(r.serviceInfo);
+        if (l.isEmpty()) {
+            boolean old = Build.SUPPORTED_32_BIT_ABIS.length > 0;
+            new AlertDialog.Builder(this).setTitle(t("Xiaomi super wallpaper", "Супершпалери Xiaomi"))
+                    .setMessage(t("None installed. Install the APK of Mars, Earth or Saturn made for other phones (by linuxct), then press this button again.", "Жодних не встановлено. Установи APK Марса, Землі чи Сатурна, зроблений для інших телефонів (автор linuxct), і натисни цю кнопку ще раз.")
+                            + (old ? "" : t("\n\nThis phone runs only 64-bit apps, and some of these are 32-bit: they will not install.", "\n\nЦей телефон запускає лише 64-бітні програми, а частина цих шпалер 32-бітна: такі не встановляться.")))
+                    .setPositiveButton("OK", null).show();
+            return;
+        }
+        String[] n = new String[l.size()];
+        for (int i = 0; i < n.length; i++) n[i] = label(l.get(i).packageName);
+        android.content.DialogInterface.OnClickListener go = (x, i) -> shizuku(() -> work(() -> planet(l.get(i))));
+        if (n.length == 1) go.onClick(null, 0); else new AlertDialog.Builder(this).setTitle(t("Xiaomi super wallpaper", "Супершпалери Xiaomi")).setItems(n, go).show();
+    }
+
+    void planet(android.content.pm.ServiceInfo s) {
+        Shell.run("settings put secure aod_using_super_wallpaper 1");
+        Design d = cur;
+        try { // its picture of the always-on display: the planet without the empty space
+            int id = s.metaData == null ? 0 : s.metaData.getInt("aod_small_preview");
+            Bitmap b = id == 0 ? null : BitmapFactory.decodeResource(getPackageManager().getResourcesForApplication(s.applicationInfo), id);
+            if (b != null) {
+                int w = b.getWidth(), h = b.getHeight(), top = h, end = 0;
+                int[] p = new int[w * h];
+                b.getPixels(p, 0, w, 0, 0, w, h);
+                for (int y = 0; y < h; y++) for (int x = 0; x < w; x++) if (Color.red(p[y * w + x]) + Color.green(p[y * w + x]) + Color.blue(p[y * w + x]) > 60) { top = Math.min(top, y); end = Math.max(end, y + 1); }
+                if (end > top) {
+                    top = Math.max(0, top - h / 60);
+                    end = Math.min(h, end + h / 60);
+                    Bitmap m = Bitmap.createScaledBitmap(Bitmap.createBitmap(b, 0, top, w, end - top), 1080, Math.round(1080f * (end - top) / w), true);
+                    try (OutputStream o = new FileOutputStream(file(d, "aod"))) { m.compress(Bitmap.CompressFormat.PNG, 100, o); }
+                    d.aod = "own";
+                    save();
+                    setAod();
+                }
+            }
+        } catch (Throwable e) { ui(() -> toast("AOD: " + e.getClass().getSimpleName())); }
+        ui(() -> { if (cur == d) refresh(false); live(new ComponentName(s.packageName, s.name)); });
+    }
+
     File file(Design d, String kind, String ext) { return new File(getFilesDir(), kind + "_" + d.key + ext); }
 
-    void live(Class<?> c) {
+    void live(Class<?> k) { live(new ComponentName(this, k)); }
+
+    void live(ComponentName c) {
         Motion.changed(this);
         android.app.WallpaperInfo now = android.app.WallpaperManager.getInstance(this).getWallpaperInfo();
-        if (now != null && now.getComponent().equals(new ComponentName(this, c))) { freeLock(); toast(t("Updated", "Оновлено")); return; }
-        Intent i = new Intent(android.app.WallpaperManager.ACTION_CHANGE_LIVE_WALLPAPER).putExtra(android.app.WallpaperManager.EXTRA_LIVE_WALLPAPER_COMPONENT, new ComponentName(this, c));
+        if (now != null && now.getComponent().equals(c)) { freeLock(); toast(t("Updated", "Оновлено")); return; }
+        Intent i = new Intent(android.app.WallpaperManager.ACTION_CHANGE_LIVE_WALLPAPER).putExtra(android.app.WallpaperManager.EXTRA_LIVE_WALLPAPER_COMPONENT, c);
         try { startActivityForResult(i, SET_LIVE); }
         catch (Exception e) {
             try { startActivityForResult(new Intent(android.app.WallpaperManager.ACTION_LIVE_WALLPAPER_CHOOSER), SET_LIVE); toast(t("Choose Nubia Themes in the list", "Вибери Nubia Themes у списку")); }
@@ -697,7 +748,7 @@ public class MainActivity extends Activity {
     void freeLock() {
         android.app.WallpaperManager m = android.app.WallpaperManager.getInstance(this);
         android.app.WallpaperInfo now = m.getWallpaperInfo();
-        if (now == null || !now.getPackageName().equals(getPackageName())) return;
+        if (now == null || !now.getPackageName().equals(getPackageName()) && !now.getPackageName().startsWith("com.miui.miwallpaper")) return;
         work(() -> { try { m.clear(android.app.WallpaperManager.FLAG_LOCK); } catch (Exception ignored) {} });
     }
 
@@ -1390,7 +1441,7 @@ public class MainActivity extends Activity {
             s.append(a.getKey()).append(' ').append(b.types.isEmpty() ? 0 : b.types.get("color").size()).append('/').append(a.getValue().colors.size()).append('\n');
         }
         s.append("\n## icons\nstyle ").append(cur.icons).append(' ').append(cur.pack).append(", status bar ").append(cur.status).append(", in apps ").append(cur.inApps).append(", switches ").append(cur.switches).append(", aod ").append(cur.aod).append('\n');
-        if (Shell.ready()) s.append(Shell.run("for k in mfv_close_display_ctl mfv_close_display_mode mfv_close_display_low_battery aod_repeat_mode doze_always_on doze_enabled; do echo $k $(settings get secure $k); done; echo in_time $(settings get system doze_in_display_time) saver $(settings get global low_power); dumpsys wallpaper | grep -E 'mWallpaperComponent|User|mAllowBackup|which' | head -12; settings get system AOD_CLOCK_STYLE; ls -l " + AOD_DIR + "; logcat -d 2>/dev/null | grep -E 'DozeFeature|NubiaAodStyle|AodContentView|NubiaOnlineCustom' | tail -20; getprop | grep -E 'sys.icon|theme_name|supprot_icon'; getprop ro.build.display.id; D=/data/resource-cache/cache/icon-cache/icon; ls -ldZ $D $D/icon; ls $D/icon | wc -l; ls -l $D/icon | head -12; "
+        if (Shell.ready()) s.append(Shell.run("for k in mfv_close_display_ctl mfv_close_display_mode mfv_close_display_low_battery aod_repeat_mode doze_always_on doze_enabled aod_using_super_wallpaper; do echo $k $(settings get secure $k); done; echo in_time $(settings get system doze_in_display_time) saver $(settings get global low_power); dumpsys wallpaper | grep -E 'mWallpaperComponent|User|mAllowBackup|which' | head -12; settings get system AOD_CLOCK_STYLE; ls -l " + AOD_DIR + "; logcat -d 2>/dev/null | grep -E 'DozeFeature|NubiaAodStyle|AodContentView|NubiaOnlineCustom' | tail -20; getprop | grep -E 'sys.icon|theme_name|supprot_icon'; getprop ro.build.display.id; D=/data/resource-cache/cache/icon-cache/icon; ls -ldZ $D $D/icon; ls $D/icon | wc -l; ls -l $D/icon | head -12; "
                 + "logcat -d 2>/dev/null | grep -iE 'IconPackHelper|multeme|unZip|icons_cur' | tail -30")).append('\n');
         s.append("\n## font\n").append(prefs().getString("fontLog", "not set yet")).append('\n');
         if (Shell.ready()) s.append(Shell.run("settings get system custom_font; ls -lZ /data/resource-cache/font; logcat -d 2>/dev/null | grep -iE 'doApplyFont|debug_font|multheme|3rdParty|customFont|themes.*denied' | tail -30")).append('\n');
