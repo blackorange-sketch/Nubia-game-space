@@ -130,13 +130,13 @@ final class Icons {
         boolean ready = s.kind.equals("import") && s.imported != null;
         if (ready) {
             Bitmap b = BitmapFactory.decodeFile(new File(s.imported, a.pkg + ".png").getPath());
-            if (b != null) return square(b);
+            if (b != null) return zoom(square(b), room(s.imported));
         }
         Drawable d = original(a);
         if (d == null) return null;
         if (ready && s.rest.isEmpty()) {
             Bitmap b = Importer.onPlate(s.imported, shaped(d, s.shape));
-            if (b != null) return b;
+            if (b != null) return zoom(b, room(s.imported));
         }
         String kind = !s.kind.equals("pack") && !s.kind.equals("import") ? s.kind : s.rest.isEmpty() ? "shape" : s.rest;
         if (kind.equals("shape")) return shaped(d, s.shape);
@@ -145,6 +145,38 @@ final class Icons {
         else if (kind.equals("dark")) { plate = 0xff17191d; glyph = Preview.mix(s.accent, 0xffffffff, Color.luminance(s.accent) < .12f ? .35f : .08f); }
         else { plate = 0xfff3f4f6; glyph = Preview.mix(s.accent, 0xff000000, Color.luminance(s.accent) > .5f ? .35f : .05f); }
         return glyph(d, s.shape, plate, glyph);
+    }
+
+    private String roomOf = "";
+    private float room = 1;
+
+    // Xiaomi's icons often have empty edges, this phone's fill their square, so beside them imported ones look small.
+    // How much to enlarge all icons of the theme alike: by the usual size of its icons, so their proportions stay
+    private synchronized float room(File dir) {
+        String key = dir.getPath() + dir.lastModified();
+        if (key.equals(roomOf)) return room;
+        List<Float> l = new ArrayList<>();
+        File[] all = dir.listFiles();
+        if (all != null) for (int i = 0, step = Math.max(1, all.length / 40); i < all.length; i += step) {
+            if (all[i].getName().startsWith("-") || !all[i].getName().endsWith(".png")) continue;
+            Bitmap b = BitmapFactory.decodeFile(all[i].getPath());
+            if (b == null) continue;
+            int[] p = pixels(square(b));
+            int a = SIZE, z = -1; // the widest reach from the middle, both ways
+            for (int y = 0; y < SIZE; y++) for (int x = 0; x < SIZE; x++) if (p[y * SIZE + x] >>> 24 > 100) { a = Math.min(a, Math.min(x, y)); z = Math.max(z, Math.max(x, y)); }
+            if (z > a) l.add(Math.max(z + 1 - SIZE / 2f, SIZE / 2f - a) * 2 / SIZE);
+        }
+        Collections.sort(l);
+        roomOf = key;
+        return room = l.isEmpty() ? 1 : Math.max(1, Math.min(1.3f, .99f / l.get(l.size() / 2)));
+    }
+
+    private static Bitmap zoom(Bitmap in, float k) {
+        if (k < 1.02f) return in;
+        Bitmap b = blank();
+        float m = SIZE * (1 - k) / 2;
+        new Canvas(b).drawBitmap(in, new Rect(0, 0, SIZE, SIZE), new RectF(m, m, SIZE - m, SIZE - m), new Paint(Paint.FILTER_BITMAP_FLAG));
+        return b;
     }
 
     // straight from the apk: the usual call would give the icon of the theme applied now
