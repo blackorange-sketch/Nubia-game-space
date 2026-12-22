@@ -184,7 +184,30 @@ public class ExtrasActivity extends Activity {
                         .setMessage(out.trim()).setPositiveButton("OK", null).show());
             }).start();
         }));
+        // needs the Chinese build of the ZTE theme app (same signature, 14.5): only it can open downloaded themes
+        col.addView(row("Test theme (turquoise)", "Experimental: puts a turquoise theme into the Chinese ZTE Themes app (14.5). Install that first, don't open it yet",
+                "IMPORT", false, v -> {
+            if (!Grant.shizukuRunning() || !Grant.shizukuAllowed()) { toast("Start Shizuku and allow Game Space"); return; }
+            long code = 0;
+            try { code = getPackageManager().getPackageInfo("com.zte.beautify", 0).getLongVersionCode(); } catch (Exception ignored) {}
+            if (code < 140000) {
+                new android.app.AlertDialog.Builder(this).setTitle("Chinese version needed")
+                        .setMessage("ZTE Themes installed: " + code + ". Install Theme_14.5 (145000) over it first.")
+                        .setPositiveButton("OK", null).show();
+                return;
+            }
+            new android.app.AlertDialog.Builder(this).setTitle("Import the test theme")
+                    .setMessage("The app looks for new themes only the first time its store opens. COPY is enough if you have not opened it yet; "
+                            + "otherwise use RESET + COPY (erases the ZTE Themes data, including downloaded themes).")
+                    .setPositiveButton("COPY", (d, w) -> importTheme(false))
+                    .setNeutralButton("RESET + COPY", (d, w) -> importTheme(true))
+                    .setNegativeButton("Cancel", null).show();
+        }));
         col.addView(row("ZTE Themes", "The phone's own theme app: go back to a stock theme here", "OPEN", false, v -> openThemes()));
+        col.addView(row("Theme log", "Copies what the theme app and service logged; use it right after importing or applying", "COPY", false, v -> {
+            if (!Grant.shizukuRunning() || !Grant.shizukuAllowed()) { toast("Start Shizuku and allow Game Space"); return; }
+            themeLog();
+        }));
         // the stock theme app's apk, to see where it looks for themes (pm path fails on this ROM: use dumpsys)
         col.addView(row("Theme app export", "Copies the ZTE Themes APKs → Download/gs_beautify/. Changes nothing", "EXPORT", false, v -> {
             if (!Grant.shizukuRunning() || !Grant.shizukuAllowed()) { toast("Start Shizuku and allow Game Space"); return; }
@@ -292,6 +315,48 @@ public class ExtrasActivity extends Activity {
         Intent i = getPackageManager().getLaunchIntentForPackage("com.zte.beautify");
         if (i == null) i = new Intent().setComponent(new ComponentName("com.zte.beautify", "com.zte.beautify.BeautifyActivity")).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
         try { startActivity(i); } catch (Exception e) { toast("Open it from Settings → personalisation"); }
+    }
+
+    // the app reads /sdcard/launcherBeautify/theme/<id>/<id>.zip once, when its home screen first opens
+    void importTheme(boolean reset) {
+        toast("Copying…");
+        new Thread(() -> {
+            java.io.File src = new java.io.File(getExternalFilesDir(null), "gs_turquoise.zip");
+            try (java.io.InputStream in = getAssets().open("test_theme.zmtp");
+                 java.io.OutputStream o = new java.io.FileOutputStream(src)) {
+                byte[] buf = new byte[4096];
+                int n;
+                while ((n = in.read(buf)) > 0) o.write(buf, 0, n);
+            } catch (Exception e) { runOnUiThread(() -> toast("No theme file in the app")); return; }
+            String out = Grant.sh((reset ? "echo \"reset: $(pm clear com.zte.beautify)\"; " : "am force-stop com.zte.beautify; ")
+                    // leftovers of the first, wrongly placed test
+                    + "R=/sdcard/launcherBeautify/theme; rm -f $R/gs_turquoise.zip /sdcard/Android/data/com.zte.beautify/files/LiveStore/theme/gs_turquoise.zip; "
+                    + "appops set com.zte.beautify MANAGE_EXTERNAL_STORAGE allow; "
+                    + "mkdir -p $R/gs_turquoise && cp " + src.getAbsolutePath() + " $R/gs_turquoise/gs_turquoise.zip; ls -lR $R");
+            runOnUiThread(() -> {
+                if (isFinishing()) return;
+                new android.app.AlertDialog.Builder(this).setTitle("Test theme").setMessage(out)
+                        .setPositiveButton("OPEN STORE", (d, w) -> {
+                            Intent i = new Intent(Intent.ACTION_MAIN).setComponent(new ComponentName("com.zte.beautify",
+                                    "com.zte.beautify.view.beauty.splashscreen.LogoActivity")).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+                            try { startActivity(i); } catch (Exception e) { toast(e.getClass().getSimpleName() + ": open the Themes icon by hand"); }
+                        })
+                        .setNeutralButton("LOG", (d, w) -> themeLog())
+                        .setNegativeButton("CLOSE", null).show();
+            });
+        }).start();
+    }
+
+    void themeLog() {
+        new Thread(() -> {
+            String out = Grant.sh("dumpsys package com.zte.beautify | grep -m1 versionName; "
+                    + "logcat -d 2>/dev/null | grep -iE 'AndroidQ|DownloadResHelper|FileHelper|ThemeManagerUtils|ThemeApplyService|ThemeService|AndroidRuntime.*beautify' | cut -c 1-220 | tail -60");
+            runOnUiThread(() -> {
+                if (isFinishing()) return;
+                ((android.content.ClipboardManager) getSystemService(CLIPBOARD_SERVICE)).setPrimaryClip(android.content.ClipData.newPlainText("theme", out));
+                toast("Log copied");
+            });
+        }).start();
     }
 
     String tilesRaw() {
