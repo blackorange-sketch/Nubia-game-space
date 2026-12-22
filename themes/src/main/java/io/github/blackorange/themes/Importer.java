@@ -255,8 +255,8 @@ final class Importer {
             d.mkdirs();
             for (byte[] b : most.values()) write(new File(d, String.format(Locale.ROOT, "%03d", film++)), b);
         }
-        int[] m = most == null ? null : size(most.lastEntry().getValue());
-        if (best == null && !aod && m != null && m[1] < m[0] * 1.6f) best = most; // full-screen ones are effects of the fingerprint sensor; no always-on display of its own: the lock screen's animation suits it too
+        int[] full = most == null ? null : size(most.lastEntry().getValue());
+        if (best == null && !aod && full != null && full[1] < full[0] * 1.6f) best = most; // full-screen ones are effects of the fingerprint sensor; no always-on display of its own: the lock screen's animation suits it too
         if (best == null) return;
         if (best.size() < 8) {
             if (!aod) { keep(best.lastEntry().getValue(), spots.get("aod"), 1440); aod = true; }
