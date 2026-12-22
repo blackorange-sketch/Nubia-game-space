@@ -105,6 +105,12 @@ final class ThemeBuilder {
         return c >>> 24 >= 0x18 && h[0] >= 180 && h[0] <= 238 && h[1] > .22 && h[2] > .5;
     }
 
+    private static int mix(int c, int to, double k) {
+        int r = 0;
+        for (int i = 16; i >= 0; i -= 8) r = r << 8 | (int) Math.round((c >> i & 255) * (1 - k) + to * k);
+        return r;
+    }
+
     static final int TYPES = 3; // an overlay has at most: color, drawable, string
 
     // ZTE's blue drawn right into the icons, switches and buttons of an app
@@ -224,6 +230,11 @@ final class ThemeBuilder {
                 }
                 if (d.switchOn != 0 && (n.equals("mfv_common_sw_bg_on") || n.equals("mfv_common_sw_bg_on_dark"))) { b.add("color", n, v.config, Arsc.ARGB8, d.switchOn); continue; }
                 Integer c = t.resolve(v.value, v.night());
+                // the second and third tile of a row in Settings (orange, violet): a lighter and a darker accent
+                if (c != null && n.matches("settings_[a-z]+_card[23]_(color|bg_color|disable)")) {
+                    b.add("color", n, v.config, Arsc.ARGB8, c & 0xff000000 | mix(d.accent, n.contains("card2") ? 255 : 0, n.contains("card2") ? .28 : .24));
+                    continue;
+                }
                 if (c == null || !(known || blue(c) && ours(n))) continue;
                 int to = d.tiles != 0 && n.startsWith("mfv_qs_") ? d.tiles : d.accent;
                 b.add("color", n, v.config, Arsc.ARGB8, c & 0xff000000 | to & 0xffffff);
