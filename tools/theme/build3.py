@@ -26,7 +26,7 @@ files={}
 pk=sorted(json.load(open('/tmp/tr/P.json')))
 for t in pk:
     put(f'{w}/m/AndroidManifest.xml',man(t))
-    subprocess.run(['aapt2','link','-o',f'{w}/raw.apk','--manifest',f'{w}/m/AndroidManifest.xml','-I',FW,'--min-sdk-version','21','--target-sdk-version','30',f'{w}/all.zip']+([f'{w}/pic.zip'] if t in('com.android.systemui','com.android.settings') else []),check=True)
+    subprocess.run(['aapt2','link','--no-resource-deduping','-o',f'{w}/raw.apk','--manifest',f'{w}/m/AndroidManifest.xml','-I',FW,'--min-sdk-version','21','--target-sdk-version','30',f'{w}/all.zip']+([f'{w}/pic.zip'] if t in('com.android.systemui','com.android.settings') else []),check=True)
     files[f'overlays/{t}/resources.apk']=repack(f'{w}/raw.apk')
 # androidzte (shared ZTE widgets + icon shape), required; aapt 1 because aapt2 refuses a package name without a dot
 fw={k[6:] for k in S['framework-zte-res']}; z=f'{w}/z'
