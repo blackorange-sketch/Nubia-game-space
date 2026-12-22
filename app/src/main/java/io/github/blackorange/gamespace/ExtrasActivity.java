@@ -192,10 +192,10 @@ public class ExtrasActivity extends Activity {
             Intent i = new Intent(Intent.ACTION_OPEN_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE).setType("*/*");
             try { startActivityForResult(i, PICK_THEME); } catch (Exception e) { toast("No file picker"); }
         }));
-        col.addView(row("Test theme (turquoise)", "The built-in sample, installed the same way: tap GS_Turquoise_4 on the page that opens", "INSTALL", false, v -> {
+        col.addView(row("Test theme (turquoise)", "The built-in sample, installed the same way: tap GS_Turquoise_5 on the page that opens", "INSTALL", false, v -> {
             if (!themeAppReady()) return;
             new Thread(() -> {
-                try (java.io.InputStream in = getAssets().open("test_theme.zmtp")) { installTheme(in, "GS_Turquoise_4"); }
+                try (java.io.InputStream in = getAssets().open("test_theme.zmtp")) { installTheme(in, "GS_Turquoise_5"); }
                 catch (Exception e) { runOnUiThread(() -> toast("No theme file in the app")); }
             }).start();
         }));
@@ -366,7 +366,7 @@ public class ExtrasActivity extends Activity {
             return;
         }
         // without recompiled=true the theme app silently strips every overlay from the zip before applying it
-        try { markRecompiled(src); } catch (Exception e) { runOnUiThread(() -> toast("Could not rewrite description.xml")); return; }
+        try { completeTheme(src); } catch (Exception e) { runOnUiThread(() -> toast("Could not rewrite description.xml")); return; }
         String dst = "/sdcard/Theme/" + id + ".zip";
         String out = Grant.sh("appops set com.zte.beautify MANAGE_EXTERNAL_STORAGE allow; mkdir -p /sdcard/Theme && cp '" + src.getAbsolutePath() + "' '" + dst + "' && echo copied");
         String shown = id;
@@ -382,7 +382,7 @@ public class ExtrasActivity extends Activity {
         });
     }
 
-    static void markRecompiled(java.io.File f) throws java.io.IOException {
+    void completeTheme(java.io.File f) throws java.io.IOException {
         java.io.File tmp = new java.io.File(f.getPath() + ".tmp");
         try (java.util.zip.ZipFile z = new java.util.zip.ZipFile(f);
              java.util.zip.ZipOutputStream o = new java.util.zip.ZipOutputStream(new java.io.FileOutputStream(tmp))) {
@@ -403,6 +403,13 @@ public class ExtrasActivity extends Activity {
                                 + (x.contains("\"LockScreenWallpaperType\"") ? "" : "<item key=\"LockScreenWallpaperType\" value=\"1\"/>\n") + x.substring(end)).getBytes("UTF-8"));
                     } else while ((n = is.read(buf)) > 0) o.write(buf, 0, n);
                 }
+                o.closeEntry();
+            }
+            // the theme service opens the unpacked folder to other apps only when the theme has an androidzte part
+            // (otherwise it stays drwx------ and every overlay fails with "I/O error"); ours holds the classic icon shape
+            if (z.getEntry("overlays/androidzte/resources.apk") == null) {
+                o.putNextEntry(new java.util.zip.ZipEntry("overlays/androidzte/resources.apk"));
+                try (java.io.InputStream is = getAssets().open("androidzte.apk")) { int n; while ((n = is.read(buf)) > 0) o.write(buf, 0, n); }
                 o.closeEntry();
             }
         }
