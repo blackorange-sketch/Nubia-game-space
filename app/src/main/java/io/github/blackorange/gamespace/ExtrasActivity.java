@@ -192,10 +192,10 @@ public class ExtrasActivity extends Activity {
             Intent i = new Intent(Intent.ACTION_OPEN_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE).setType("*/*");
             try { startActivityForResult(i, PICK_THEME); } catch (Exception e) { toast("No file picker"); }
         }));
-        col.addView(row("Test theme (turquoise)", "The built-in sample, installed the same way: tap GS_Turquoise_2 on the page that opens", "INSTALL", false, v -> {
+        col.addView(row("Test theme (turquoise)", "The built-in sample, installed the same way: tap GS_Turquoise_3 on the page that opens", "INSTALL", false, v -> {
             if (!themeAppReady()) return;
             new Thread(() -> {
-                try (java.io.InputStream in = getAssets().open("test_theme.zmtp")) { installTheme(in, "GS_Turquoise_2"); }
+                try (java.io.InputStream in = getAssets().open("test_theme.zmtp")) { installTheme(in, "GS_Turquoise_3"); }
                 catch (Exception e) { runOnUiThread(() -> toast("No theme file in the app")); }
             }).start();
         }));
@@ -398,7 +398,9 @@ public class ExtrasActivity extends Activity {
                         String x = d.toString("UTF-8").replaceAll("<item\\s+key=\"recompiled\"[^>]*/>", "");
                         int end = x.lastIndexOf("</");
                         if (end < 0) throw new java.io.IOException("description.xml");
-                        o.write((x.substring(0, end) + "<item key=\"recompiled\" value=\"true\"/>\n" + x.substring(end)).getBytes("UTF-8"));
+                        o.write((x.substring(0, end) + "<item key=\"recompiled\" value=\"true\"/>\n"
+                                // required too: 1 = static lock wallpaper (none in the zip: the current one stays)
+                                + (x.contains("\"LockScreenWallpaperType\"") ? "" : "<item key=\"LockScreenWallpaperType\" value=\"1\"/>\n") + x.substring(end)).getBytes("UTF-8"));
                     } else while ((n = is.read(buf)) > 0) o.write(buf, 0, n);
                 }
                 o.closeEntry();
@@ -422,7 +424,7 @@ public class ExtrasActivity extends Activity {
     void themeLog() {
         new Thread(() -> {
             String out = Grant.sh("dumpsys package com.zte.beautify | grep -m1 versionName; "
-                    + "logcat -d 2>/dev/null | grep -iE 'copyFileAndUnzip|checkThemeFile|IndividualFragment|OnlineActivity|DownloadResHelper|FileHelper|ThemeManagerUtils|ThemeApplyService|ThemeService|AndroidRuntime.*beautify' | cut -c 1-220 | tail -60");
+                    + "logcat -d 2>/dev/null | grep -iE 'copyFileAndUnzip|checkThemeFile|IndividualFragment|OnlineActivity|DownloadResHelper|FileHelper|ThemeManagerUtils|ThemeApplyService|ThemeService|AndroidRuntime.*beautify|SetWallPaperManager|ThemeUtils|OverlayManager|idmap' | grep -vE 'TaskThumbnailView|RecentsView|CLOSE_SYSTEM_DIALOGS' | cut -c 1-220 | tail -90");
             runOnUiThread(() -> {
                 if (isFinishing()) return;
                 ((android.content.ClipboardManager) getSystemService(CLIPBOARD_SERVICE)).setPrimaryClip(android.content.ClipData.newPlainText("theme", out));
