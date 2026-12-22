@@ -184,14 +184,17 @@ public class ExtrasActivity extends Activity {
                         .setMessage(out.trim()).setPositiveButton("OK", null).show());
             }).start();
         }));
-        // first try of our own theme: only the accent colour of the panel and Settings, through the ROM's theme service
-        col.addView(row("Test theme (turquoise)", "Experimental: applies Game Space's own theme with a turquoise accent. Back: ZTE Themes app → default theme",
-                "TRY", false, v -> {
+        // our own theme goes in through the stock theme app: only it may apply one (the service can't read our files)
+        col.addView(row("Test theme (turquoise)", "Experimental: puts Game Space's theme into the ZTE Themes app; apply it there like any other",
+                "IMPORT", false, v -> {
             if (!Grant.shizukuRunning() || !Grant.shizukuAllowed()) { toast("Start Shizuku and allow Game Space"); return; }
-            new android.app.AlertDialog.Builder(this).setTitle("Apply the test theme?")
-                    .setMessage("It replaces the current theme. To go back, apply the default theme in the ZTE Themes app (button below after applying). "
-                            + "The screen may flicker for a few seconds.")
-                    .setNegativeButton("Cancel", null).setPositiveButton("Apply", (d, w) -> testTheme()).show();
+            new android.app.AlertDialog.Builder(this).setTitle("Import the test theme")
+                    .setMessage("First try COPY, then look for \"GS Turquoise\" among your themes in ZTE Themes.\n\n"
+                            + "The app looks for new files only once. If the theme is not there, use RESET + COPY: it erases the ZTE Themes app data, "
+                            + "including themes you downloaded there.")
+                    .setPositiveButton("COPY", (d, w) -> importTheme(false))
+                    .setNeutralButton("RESET + COPY", (d, w) -> importTheme(true))
+                    .setNegativeButton("Cancel", null).show();
         }));
         col.addView(row("ZTE Themes", "The phone's own theme app: go back to a stock theme here", "OPEN", false, v -> openThemes()));
         // the stock theme app's apk, to see where it looks for themes (pm path fails on this ROM: use dumpsys)
@@ -303,35 +306,27 @@ public class ExtrasActivity extends Activity {
         try { startActivity(i); } catch (Exception e) { toast("Open it from Settings → personalisation"); }
     }
 
-    // the service reads the file in system_server: /data/local/tmp is a place it may read (shared storage is not)
-    void testTheme() {
-        toast("Applying…");
+    // copies the bundled theme into both folders the ZTE theme app scans for third-party themes
+    void importTheme(boolean reset) {
+        toast("Copying…");
         new Thread(() -> {
-            String b64;
-            try (java.io.InputStream in = getAssets().open("test_theme.zmtp")) {
-                java.io.ByteArrayOutputStream o = new java.io.ByteArrayOutputStream();
+            java.io.File src = new java.io.File(getExternalFilesDir(null), "gs_turquoise.zip");
+            try (java.io.InputStream in = getAssets().open("test_theme.zmtp");
+                 java.io.OutputStream o = new java.io.FileOutputStream(src)) {
                 byte[] buf = new byte[4096];
                 int n;
                 while ((n = in.read(buf)) > 0) o.write(buf, 0, n);
-                b64 = android.util.Base64.encodeToString(o.toByteArray(), android.util.Base64.NO_WRAP);
             } catch (Exception e) { runOnUiThread(() -> toast("No theme file in the app")); return; }
-            String f = "/data/local/tmp/gs_theme.zmtp";
-            // IThemeService transaction 1 = requestThemeChange(String path)
-            String out = Grant.sh("echo " + b64 + " | base64 -d > " + f + " && chmod 644 " + f + "; T0=$(date '+%m-%d %H:%M:%S.000'); "
-                    + "echo \"call: $(service call themes 1 s16 " + f + ")\"; sleep 6; echo \"theme now: $(getprop persist.sys.theme_name) / $(getprop persist.sys.set_theme_name)\"; "
-                    + "logcat -d -t \"$T0\" 2>/dev/null | grep -iE 'ThemeService|ThemeUtils|multheme|gs_theme|avc.*theme' | cut -c 20-250 | tail -40");
+            String out = Grant.sh((reset ? "echo \"reset: $(pm clear com.zte.beautify)\"; " : "am force-stop com.zte.beautify; ")
+                    + "for d in /sdcard/Android/data/com.zte.beautify/files/LiveStore/theme /sdcard/launcherBeautify/theme; do "
+                    + "mkdir -p $d; cp " + src.getAbsolutePath() + " $d/; ls -l $d; done");
             runOnUiThread(() -> {
                 if (isFinishing()) return;
-                android.widget.ScrollView sv = new android.widget.ScrollView(this);
-                TextView tv = text(out, 11, TEXT, false);
-                tv.setTypeface(Typeface.MONOSPACE);
-                tv.setTextIsSelectable(true);
-                tv.setPadding(dp(16), dp(12), dp(16), dp(12));
-                sv.addView(tv);
-                new android.app.AlertDialog.Builder(this).setTitle("Test theme").setView(sv).setPositiveButton("OK", null)
-                        .setNegativeButton("ZTE THEMES", (d, w) -> openThemes())
+                new android.app.AlertDialog.Builder(this).setTitle("Test theme").setMessage(out)
+                        .setPositiveButton("OPEN ZTE THEMES", (d, w) -> openThemes())
                         .setNeutralButton("COPY", (d, w) -> ((android.content.ClipboardManager) getSystemService(CLIPBOARD_SERVICE))
-                                .setPrimaryClip(android.content.ClipData.newPlainText("theme", out))).show();
+                                .setPrimaryClip(android.content.ClipData.newPlainText("theme", out)))
+                        .setNegativeButton("CLOSE", null).show();
             });
         }).start();
     }
