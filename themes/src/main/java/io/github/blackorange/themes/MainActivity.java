@@ -468,15 +468,15 @@ public class MainActivity extends Activity {
         for (int i = -1; i < Switches.KEYS.length; i++) {
             String k = i < 0 ? "" : Switches.KEYS[i];
             option(toggles, i, dp(46), k.equals(cur.switches), (c, w, h) -> {
-                float s = dp(17), x = w / 2f - s * 1.85f, y = (h - s) / 2;
-                Switches.draw(c, k, x, y, s, false, cur.accent);
-                Switches.draw(c, k, x + s * 2.03f, y, s, true, cur.accent);
+                float z = dp(17), x = w / 2f - z * 1.85f, y = (h - z) / 2;
+                Switches.draw(c, k, x, y, z, false, cur.accent);
+                Switches.draw(c, k, x + z * 2.03f, y, z, true, cur.accent);
             }, x -> { cur.switches = k; refresh(false); });
         }
         aods.removeAllViews();
         for (int i = 0; i < Art.AOD.length; i++) {
             String k = Art.AOD[i];
-            option(aods, i, dp(58), k.equals(cur.aod), (c, w, h) -> Art.aod(c, k, w, h, cur.accent, Preview.mix(cur.accent, 0xffffffff, .55f)), x -> { cur.aod = k; refresh(false); });
+            option(aods, i, dp(58), k.equals(cur.aod), (c, w, h) -> Art.aod(c, k, w, h, cur.accent, Preview.mix(cur.accent, 0xffffffff, .55f)), x -> { cur.aod = k.equals(cur.aod) ? "" : k; refresh(false); });
         }
         TextView pic = text(t("Own…", "Своє…"), 13, TEXT, false);
         pic.setGravity(Gravity.CENTER);
@@ -541,6 +541,7 @@ public class MainActivity extends Activity {
             }
             String dst = AOD_DIR + "/aod_" + Long.toString(System.currentTimeMillis(), 36) + (gif ? ".gif" : ".png");
             String was = Shell.run("settings get system AOD_CLOCK_STYLE");
+            if (!was.startsWith("{") && !was.equals("null") && !was.isEmpty()) throw new java.io.IOException(was);
             if (!was.contains("NubiaThemes") && !prefs().contains("aodOld")) prefs().edit().putString("aodOld", was).apply();
             String json = "{\"type\":8,\"index\":" + (gif ? 3 : 2) + ",\"nubiaOnlineOrCustomPath\":\"" + dst + "\",\"showDateTime\":" + d.aodClock
                     + ",\"showDateTimeUp\":true,\"showBattery\":true,\"showNotificaition\":true,\"version\":4}";
