@@ -50,10 +50,10 @@ final class Icons {
     }
 
     static final class Style {
-        String kind = "", pack = "", shape = "squircle";
+        String kind = "", pack = "", shape = "squircle", rest = ""; // rest: style of apps the pack or the imported theme lacks
         int accent;
         File imported; // icons taken from another phone's theme
-        boolean same(Style o) { return o != null && kind.equals(o.kind) && pack.equals(o.pack) && shape.equals(o.shape) && accent == o.accent; }
+        boolean same(Style o) { return o != null && kind.equals(o.kind) && pack.equals(o.pack) && rest.equals(o.rest) && shape.equals(o.shape) && accent == o.accent; }
     }
 
     private final PackageManager pm;
@@ -134,14 +134,15 @@ final class Icons {
         }
         Drawable d = original(a);
         if (d == null) return null;
-        if (ready) {
+        if (ready && s.rest.isEmpty()) {
             Bitmap b = Importer.onPlate(s.imported, shaped(d, s.shape));
             if (b != null) return b;
         }
-        if (s.kind.equals("shape") || s.kind.equals("pack") || s.kind.equals("import")) return shaped(d, s.shape);
+        String kind = !s.kind.equals("pack") && !s.kind.equals("import") ? s.kind : s.rest.isEmpty() ? "shape" : s.rest;
+        if (kind.equals("shape")) return shaped(d, s.shape);
         int plate, glyph;
-        if (s.kind.equals("accent")) { plate = s.accent; glyph = Color.luminance(s.accent) > .5f ? 0xff16181c : 0xffffffff; }
-        else if (s.kind.equals("dark")) { plate = 0xff17191d; glyph = Preview.mix(s.accent, 0xffffffff, Color.luminance(s.accent) < .12f ? .35f : .08f); }
+        if (kind.equals("accent")) { plate = s.accent; glyph = Color.luminance(s.accent) > .5f ? 0xff16181c : 0xffffffff; }
+        else if (kind.equals("dark")) { plate = 0xff17191d; glyph = Preview.mix(s.accent, 0xffffffff, Color.luminance(s.accent) < .12f ? .35f : .08f); }
         else { plate = 0xfff3f4f6; glyph = Preview.mix(s.accent, 0xff000000, Color.luminance(s.accent) > .5f ? .35f : .05f); }
         return glyph(d, s.shape, plate, glyph);
     }

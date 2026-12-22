@@ -406,5 +406,11 @@ final class Importer {
         return b;
     }
 
+    // a theme without a plate that shrinks other icons into a small spot expects Xiaomi to draw the rest
+    static boolean poorPlate(File dir) {
+        if (new File(dir, "-plate.png").exists()) return false;
+        try { return Float.parseFloat(new String(MainActivity.bytes(new File(dir, "-fit")), "UTF-8")) >= 12; } catch (Exception e) { return false; }
+    }
+
     static Set<String> names(java.util.List<Icons.App> l) { Set<String> s = new HashSet<>(); for (Icons.App a : l) s.add(a.pkg); return s; }
 }

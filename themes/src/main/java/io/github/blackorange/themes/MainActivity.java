@@ -62,7 +62,7 @@ public class MainActivity extends Activity {
     static final class Design {
         String key = Long.toString(System.currentTimeMillis(), 36), name = "", shape = "squircle", id = "";
         int accent = PRESETS[0], tiles = 0, n = 0;
-        String icons = "shape", pack = "", status = "", switches = "", aod = "";
+        String icons = "shape", pack = "", status = "", switches = "", aod = "", rest = "";
         boolean inApps = true, aodClock = true, parts = true; // parts: Settings icons and panel tiles of the imported theme
         int switchOn = 0;
         final java.util.Set<String> keep = new java.util.TreeSet<>(); // apps whose own icon stays
@@ -76,6 +76,8 @@ public class MainActivity extends Activity {
     SeekBar[] hsv;
     EditText hex, name;
     TextView tabAccent, tabTiles, install, wallText;
+    LinearLayout rests;
+    View restBox;
     LinearLayout shapes, list, styles, sets, toggles, aods;
     TextView aodText, aodClock;
     TextView packText, ownText, inApps, parts;
@@ -124,7 +126,7 @@ public class MainActivity extends Activity {
                 d.key = o.getString("key"); d.name = o.optString("name"); d.shape = o.optString("shape", "squircle"); d.id = o.optString("id");
                 d.accent = o.optInt("accent", PRESETS[0]); d.tiles = o.optInt("tiles"); d.n = o.optInt("n");
                 d.icons = o.optString("icons"); d.pack = o.optString("pack"); d.status = o.optString("status"); d.inApps = o.optBoolean("inApps", true);
-                d.switches = o.optString("switches"); d.aod = o.optString("aod"); d.aodClock = o.optBoolean("aodClock", true); d.parts = o.optBoolean("parts", true); d.switchOn = o.optInt("switchOn");
+                d.switches = o.optString("switches"); d.rest = o.optString("rest"); d.aod = o.optString("aod"); d.aodClock = o.optBoolean("aodClock", true); d.parts = o.optBoolean("parts", true); d.switchOn = o.optInt("switchOn");
                 JSONArray k = o.optJSONArray("keep");
                 for (int j = 0; k != null && j < k.length(); j++) d.keep.add(k.getString(j));
                 designs.add(d);
@@ -141,7 +143,7 @@ public class MainActivity extends Activity {
         try {
             for (Design d : designs) a.put(new JSONObject().put("key", d.key).put("name", d.name).put("shape", d.shape).put("id", d.id)
                     .put("accent", d.accent).put("tiles", d.tiles).put("n", d.n)
-                    .put("icons", d.icons).put("pack", d.pack).put("status", d.status).put("inApps", d.inApps).put("switches", d.switches).put("aod", d.aod).put("aodClock", d.aodClock).put("parts", d.parts).put("switchOn", d.switchOn).put("keep", new JSONArray(d.keep)));
+                    .put("icons", d.icons).put("pack", d.pack).put("status", d.status).put("inApps", d.inApps).put("switches", d.switches).put("rest", d.rest).put("aod", d.aod).put("aodClock", d.aodClock).put("parts", d.parts).put("switchOn", d.switchOn).put("keep", new JSONArray(d.keep)));
         } catch (Exception ignored) {}
         prefs().edit().putString("list", a.toString()).putString("current", cur.key).apply();
     }
@@ -289,6 +291,19 @@ public class MainActivity extends Activity {
         packText = text("", 13, DIM, false);
         packText.setPadding(0, dp(8), 0, dp(8));
         col.addView(packText);
+        LinearLayout rb = new LinearLayout(this);
+        rb.setOrientation(LinearLayout.VERTICAL);
+        rb.setPadding(0, 0, 0, dp(12));
+        TextView rt = text(t("The other apps:", "Решта програм:"), 14, TEXT, false);
+        rt.setPadding(0, 0, 0, dp(8));
+        rb.addView(rt);
+        HorizontalScrollView rs = new HorizontalScrollView(this);
+        rs.setHorizontalScrollBarEnabled(false);
+        rests = row();
+        rs.addView(rests);
+        rb.addView(rs);
+        restBox = rb;
+        col.addView(rb);
         LinearLayout or = row();
         ownText = text("", 14, DIM, false);
         or.addView(ownText, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1));
@@ -439,12 +454,22 @@ public class MainActivity extends Activity {
             c.setBackground(box(CARD, k.equals(cur.icons) ? cur.accent : LINE));
             styles.addView(c);
         }
+        boolean partial = cur.icons.equals("import") || cur.icons.equals("pack");
+        restBox.setVisibility(partial ? View.VISIBLE : View.GONE);
+        rests.removeAllViews();
+        for (String k : new String[]{"", "shape", "accent", "dark", "light"}) {
+            if (k.isEmpty() && !cur.icons.equals("import")) continue;
+            String now = cur.rest.isEmpty() && cur.icons.equals("pack") ? "shape" : cur.rest;
+            TextView c = chip(k.isEmpty() ? t("Theme's plate", "Підкладка теми") : styleName(k), x -> { cur.rest = k; refresh(false); });
+            c.setBackground(box(CARD, k.equals(now) ? cur.accent : LINE));
+            rests.addView(c);
+        }
         String s;
         switch (cur.icons) {
             case "": s = t("Every app keeps its own icon.", "Усі програми лишаються зі своїми значками."); break;
             case "shape": s = t("Full-colour icons cut to the chosen shape.", "Кольорові значки, обрізані за вибраною формою."); break;
-            case "import": s = t("From the imported theme; the rest get its plate or the chosen shape.", "З імпортованої теми; решта отримають її підкладку або вибрану форму."); break;
-            case "pack": s = t("From: ", "Із пакета: ") + label(cur.pack) + t(". Apps it lacks get the chosen shape.", ". Програми, яких у ньому немає, отримають вибрану форму."); break;
+            case "import": s = t("From the imported theme.", "З імпортованої теми."); break;
+            case "pack": s = t("From: ", "Із пакета: ") + label(cur.pack) + "."; break;
             default: s = t("One-colour signs on a plate of the chosen shape.", "Однотонні знаки на підкладці вибраної форми.");
         }
         packText.setText(s);
@@ -636,6 +661,7 @@ public class MainActivity extends Activity {
                 int a = im.accent;
                 if (a == 0 && im.home) { Bitmap b = BitmapFactory.decodeFile(new File(getFilesDir(), "wall_" + d.key + ".jpg").getPath()); if (b != null) a = Importer.accentOf(b); }
                 if (a != 0) d.accent = a;
+                if (Importer.poorPlate(dir)) d.rest = "dark";
                 if (im.icons > 0) d.icons = "import"; else { delete(dir); d.icons = ""; }
                 d.switchOn = im.switchOn;
                 d.inApps = true;
@@ -712,7 +738,7 @@ public class MainActivity extends Activity {
 
     Icons.Style style(Design d) {
         Icons.Style s = new Icons.Style();
-        s.kind = d.icons; s.pack = d.pack; s.shape = d.shape; s.accent = d.accent; s.imported = packDir(d);
+        s.kind = d.icons; s.pack = d.pack; s.shape = d.shape; s.accent = d.accent; s.imported = packDir(d); s.rest = d.rest;
         return s;
     }
 
@@ -729,6 +755,11 @@ public class MainActivity extends Activity {
             List<Icons.App> l = new ArrayList<>();
             for (String p : new String[]{"com.android.settings", "com.android.camera", "com.zte.camera", "com.android.chrome", "com.google.android.youtube", "org.telegram.messenger", "com.google.android.gm", "com.google.android.apps.maps", "com.android.vending", "com.whatsapp", "com.google.android.apps.photos"})
                 for (Icons.App a : all) if (a.pkg.equals(p) && l.size() < 8) l.add(a);
+            // the last ones show apps an imported theme has no icon for
+            if (s.kind.equals("import")) {
+                while (l.size() > 5) l.remove(l.size() - 1);
+                for (Icons.App a : all) if (l.size() < 8 && !l.contains(a) && !new File(s.imported, a.pkg + ".png").exists()) l.add(a);
+            }
             for (Icons.App a : all) if (l.size() < 8 && !l.contains(a)) l.add(a);
             Bitmap[] b = new Bitmap[l.size()];
             for (int i = 0; i < b.length; i++) {
