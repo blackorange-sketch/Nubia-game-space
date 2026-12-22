@@ -1,4 +1,3 @@
-# Builds app/src/main/assets/test_theme.zmtp and androidzte.apk (needs aapt, aapt2, androguard, Pillow; paths point to the ROM apks and exported themes)
 import loguru,zipfile,re,subprocess,os,shutil,io; loguru.logger.remove()
 from androguard.core.axml import ARSCParser
 from PIL import Image

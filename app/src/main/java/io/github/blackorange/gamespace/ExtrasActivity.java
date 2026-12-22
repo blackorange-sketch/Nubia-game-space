@@ -192,10 +192,10 @@ public class ExtrasActivity extends Activity {
             Intent i = new Intent(Intent.ACTION_OPEN_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE).setType("*/*");
             try { startActivityForResult(i, PICK_THEME); } catch (Exception e) { toast("No file picker"); }
         }));
-        col.addView(row("Test theme (turquoise)", "The built-in sample, installed the same way: tap GS_Turquoise_5 on the page that opens", "INSTALL", false, v -> {
+        col.addView(row("Test theme (turquoise)", "The built-in sample, installed the same way: tap GS_Turquoise_6 on the page that opens", "INSTALL", false, v -> {
             if (!themeAppReady()) return;
             new Thread(() -> {
-                try (java.io.InputStream in = getAssets().open("test_theme.zmtp")) { installTheme(in, "GS_Turquoise_5"); }
+                try (java.io.InputStream in = getAssets().open("test_theme.zmtp")) { installTheme(in, "GS_Turquoise_6"); }
                 catch (Exception e) { runOnUiThread(() -> toast("No theme file in the app")); }
             }).start();
         }));
