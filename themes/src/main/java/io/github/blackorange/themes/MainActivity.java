@@ -505,7 +505,7 @@ public class MainActivity extends Activity {
             Paint p = new Paint(Paint.FILTER_BITMAP_FLAG);
             for (int i = 0; i < bar.length; i++) if (bar[i] != null) c.drawBitmap(bar[i], null, new android.graphics.RectF(at[i] * f, y, at[i] * f + bar[i].getWidth() / 4f * f, y + 14 * f), p);
         }, x -> { cur.status = "import"; refresh(false); });
-        boolean tile = new File(partsDir(cur), "tile.png").exists(), rows = ThemeBuilder.COLOURED && Pictures.hasSettings(partsDir(cur));
+        boolean tile = new File(partsDir(cur), "tile.png").exists(), rows = Pictures.hasSettings(partsDir(cur));
         parts.setVisibility(tile || rows ? View.VISIBLE : View.GONE);
         parts.setText((cur.parts ? "✓ " : "") + (rows ? tile ? t("Settings icons and panel tiles of the theme", "Значки Налаштувань і плитки шторки з теми") : t("Settings icons of the theme", "Значки Налаштувань із теми") : t("Panel tiles of the theme", "Плитки шторки з теми")));
         parts.setBackground(box(CARD, cur.parts ? cur.accent : LINE));
@@ -680,7 +680,7 @@ public class MainActivity extends Activity {
                 new AlertDialog.Builder(this).setTitle(d.name).setMessage(t("Icons for your apps: ", "Значки для твоїх програм: ") + r.icons + " / " + apps
                         + t("\nHome wallpaper: ", "\nШпалери: ") + (r.home ? yes : no) + t("\nLock screen wallpaper: ", "\nШпалери блокування: ") + (r.lock ? yes : no)
                         + t("\nAccent: ", "\nАкцент: ") + (r.accent != 0 ? t("from the theme", "з теми") : r.home ? t("from the wallpaper", "зі шпалер") : no) + "\nAOD: " + (r.aod ? r.aodGif ? t("animation", "анімація") : yes : no)
-                        + t("\nStatus bar: ", "\nРядок стану: ") + (Pictures.hasStatus(partsDir(d)) ? yes : no) + t("\nSettings icons: ", "\nЗначки Налаштувань: ") + (ThemeBuilder.COLOURED && r.settings > 0 ? String.valueOf(r.settings) : no)
+                        + t("\nStatus bar: ", "\nРядок стану: ") + (Pictures.hasStatus(partsDir(d)) ? yes : no) + t("\nSettings icons: ", "\nЗначки Налаштувань: ") + (r.settings > 0 ? String.valueOf(r.settings) : no)
                         + t("\n\nCheck the colour and build it.", "\n\nПеревір колір і збирай.")).setPositiveButton("OK", null).show();
             });
         });
@@ -1024,6 +1024,7 @@ public class MainActivity extends Activity {
 
     // ---- the ZTE Themes app
 
+    String ver() { try { return getPackageManager().getPackageInfo(getPackageName(), 0).versionName; } catch (Exception e) { return "?"; } }
     long zteVersion() { try { return getPackageManager().getPackageInfo(ZTE, 0).getLongVersionCode(); } catch (Exception e) { return 0; } }
 
     boolean needZte() {
@@ -1079,7 +1080,7 @@ public class MainActivity extends Activity {
 
     void report() {
         ui(() -> toast(t("Reading…", "Читаю…")));
-        StringBuilder s = new StringBuilder("Nubia Themes report\n" + Build.MODEL + " / " + Build.DISPLAY + "\nZTE Themes " + zteVersion() + ", theme " + cur.id + "\n");
+        StringBuilder s = new StringBuilder("Nubia Themes report\n" + Build.MODEL + " / " + Build.DISPLAY + "\nNubia Themes " + ver() + ", ZTE Themes " + zteVersion() + ", theme " + cur.id + "\n");
         ThemeBuilder.Design d = new ThemeBuilder.Design();
         d.accent = cur.accent;
         Map<String, Arsc.Table> m = apps();

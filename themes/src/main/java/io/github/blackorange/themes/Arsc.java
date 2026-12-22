@@ -46,7 +46,6 @@ final class Arsc {
     static final class Table {
         String pkg = "", apk = "";
         final List<FileRes> files = new ArrayList<>();
-        final Map<String, Integer> drawables = new java.util.HashMap<>(); // name -> id
         final Map<String, List<Variant>> colors = new TreeMap<>();
         final Map<Integer, String> idToName = new LinkedHashMap<>();
 
@@ -128,7 +127,6 @@ final class Arsc {
                     v = new Value(b.get(val + 3) & 0xff, b.getInt(val + 4));
                 }
                 if (v.type == STRING) t.files.add(new FileRes(type == color ? "color" : "drawable", key, config, string(b, global, v.data)));
-                if (type == drawable) t.drawables.put(key, id << 24 | drawable << 16 | entry);
                 if (type != color) continue;
                 t.idToName.put(id << 24 | color << 16 | entry, key);
                 List<Variant> l = t.colors.get(key);
@@ -193,6 +191,16 @@ final class Arsc {
             int i = strings.indexOf(value);
             if (i < 0) { i = strings.size(); strings.add(value); }
             add(type, name, config, STRING, i);
+        }
+
+        // the id a resource gets in build(); final once nothing more is added
+        int id(String type, String name) {
+            int t = 1;
+            for (Map.Entry<String, Map<String, List<Variant>>> e : types.entrySet()) {
+                if (e.getKey().equals(type)) return 0x7f000000 | t << 16 | new ArrayList<>(e.getValue().keySet()).indexOf(name);
+                t++;
+            }
+            throw new IllegalStateException(name);
         }
 
         byte[] build(String pkg) {
@@ -296,6 +304,7 @@ final class Arsc {
     private static int dp(float v) { return Math.round(v * 128) << 8 | 0x10 | 1; } // fixed point 16.7, unit dp
 
     // <bitmap src tintMode="multiply">: the apps tint their icons white; multiplied by white a picture keeps its colours
+    // src: a resource of the overlay itself
     static byte[] bitmap(int src) {
         byte[] pool = pool(java.util.Arrays.asList("src", "tintMode", "android", "http://schemas.android.com/apk/res/android", "bitmap"));
         Out x = new Out().u16(0x180).u16(8).i32(16).i32(0x01010119).i32(0x010103fb);
@@ -309,8 +318,8 @@ final class Arsc {
     interface Tint { int to(int color); } // the same colour when it is to stay
 
     // changes the literal colours of a compiled xml in place; null when there is nothing to change or when the file cannot be
-    // moved into an overlay: there, references to resources with a type number the overlay uses itself would be redirected
-    static byte[] recolour(byte[] in, Tint tint, int ownTypes) {
+    // moved into an overlay: there the system turns every reference 0x7f… into one to the overlay itself, and the app crashes
+    static byte[] recolour(byte[] in, Tint tint) {
         if (in.length < 8 || in[0] != 3 || in[1] != 0) return null;
         byte[] out = in.clone();
         ByteBuffer b = ByteBuffer.wrap(out).order(ByteOrder.LITTLE_ENDIAN);
@@ -318,12 +327,12 @@ final class Arsc {
         for (int o = 8; o + 8 <= out.length; ) {
             int type = u16(b, o), size = b.getInt(o + 4);
             if (size < 8) return null;
-            if (type == 0x180) { for (int i = o + 8; i + 4 <= o + size; i += 4) if (own(b.getInt(i), ownTypes)) return null; }
+            if (type == 0x180) { for (int i = o + 8; i + 4 <= o + size; i += 4) if (b.getInt(i) >>> 24 == 0x7f) return null; }
             else if (type == 0x102) {
                 int base = o + 16 + u16(b, o + 24), step = u16(b, o + 26), n = u16(b, o + 28);
                 for (int i = 0; i < n; i++) {
                     int a = base + i * step, t = out[a + 15] & 0xff, v = b.getInt(a + 16);
-                    if (t == 1 || t == 2) { if (own(v, ownTypes)) return null; }
+                    if (t == 1 || t == 2) { if (v >>> 24 == 0x7f) return null; }
                     else if (t >= ARGB8 && t <= RGB4) {
                         int c = t == RGB8 || t == RGB4 ? v | 0xff000000 : v, k = tint.to(c);
                         if (k != c) { b.putInt(a + 16, k); out[a + 15] = ARGB8; changed = true; }
@@ -334,8 +343,6 @@ final class Arsc {
         }
         return changed ? out : null;
     }
-
-    private static boolean own(int id, int ownTypes) { return id >>> 24 == 0x7f && (id >> 16 & 0xff) <= ownTypes; }
 
     // the binary AndroidManifest.xml of an overlay for the given app
     static byte[] manifest(String target) {

@@ -111,8 +111,6 @@ final class ThemeBuilder {
         return r;
     }
 
-    static final int TYPES = 3; // an overlay has at most: color, drawable, string
-
     // ZTE's blue drawn right into the icons, switches and buttons of an app
     static int drawables(Arsc.Table t, Arsc.Builder b, Map<String, byte[]> files, Design d) {
         if (!d.inApps && d.switches.isEmpty() || t.apk.isEmpty()) return 0;
@@ -133,7 +131,7 @@ final class ThemeBuilder {
                         try (java.io.DataInputStream s = new java.io.DataInputStream(z.getInputStream(e))) { s.readFully(in); }
                         if (toggle) r = d.images.toggle(d.switches, f.name, in);
                         else if (png) r = d.images.recolour(in, exact);
-                        else if (Arsc.recolour(in, exact, TYPES) != null) r = Arsc.recolour(in, wide, TYPES);
+                        else if (Arsc.recolour(in, exact) != null) r = Arsc.recolour(in, wide);
                     } catch (IOException | RuntimeException ignored) {} // one odd file must not stop the theme
                     done.put(f.path, r);
                 }
@@ -160,15 +158,15 @@ final class ThemeBuilder {
         Picture(byte[] png, boolean colours) { this.png = png; this.colours = colours; }
     }
 
-    // A file of an overlay can point only to resources the app itself has. So a picture that keeps its colours is put in the
-    // place of one that is never shown on this phone (icons of Vertu, SoftBank, a tablet's pencil), and the icon points there
+    // A file of an overlay can point only to resources of the overlay: any 0x7f… in it is redirected there. The picture itself
+    // stands in the place of one never shown on this phone (icons of Vertu, SoftBank, a tablet's pencil), so its name exists
+    // in the app as well and the reference holds whichever way the system resolves it
     private static final String SPARE = "vertu_.*|signal_cellular_[0-4]_bar_sb.*|pencil_battery_.*";
 
-    // Off: with such icons in a theme Settings stopped opening (HyperOS 4.0 MOD v3, 2026-12-22), the cause is not known yet.
-    // In SystemUI the same failure would take the panel and the status bar with it
-    static final boolean COLOURED = false;
+    // Settings only for now: a mistake there closes one app, in SystemUI it would take the panel and the status bar along
+    static boolean coloured(String pkg) { return pkg.equals("com.android.settings"); }
 
-    private static void pictures(Map<String, Picture> m, Arsc.Table t, Arsc.Builder b, Map<String, byte[]> files) {
+    private static void pictures(String pkg, Map<String, Picture> m, Arsc.Table t, Arsc.Builder b, Map<String, byte[]> files, Map<String, String> links) {
         Map<String, Integer> variants = new java.util.TreeMap<>();
         for (Arsc.FileRes f : t.files) {
             if (!f.type.equals("drawable")) continue;
@@ -177,24 +175,24 @@ final class ThemeBuilder {
             variants.put(f.name, (n == null ? 0 : n) + (plain ? 1 : 100));
         }
         java.util.Iterator<String> spare = variants.keySet().iterator();
-        Map<Picture, Integer> put = new java.util.HashMap<>(); // one picture may serve several icons
+        Map<Picture, String> put = new java.util.HashMap<>(); // one picture may serve several icons
         for (Map.Entry<String, Picture> e : m.entrySet()) {
             String n = e.getKey();
             if (!variants.containsKey(n)) continue;
             Picture p = e.getValue();
-            if (p.colours && !COLOURED) continue;
+            if (p.colours && !coloured(pkg)) continue;
             if (!p.colours) { b.remove("drawable", n); b.add("drawable", n, Arsc.config(false, 640), png(files, n, p)); continue; }
-            Integer id = put.get(p);
+            String id = put.get(p);
             while (id == null && spare.hasNext()) {
                 String s = spare.next();
-                if (!s.matches(SPARE) || variants.get(s) != 1 || t.drawables.get(s) == null) continue;
+                if (!s.matches(SPARE) || variants.get(s) != 1) continue;
                 b.remove("drawable", s);
                 b.add("drawable", s, Arsc.config(false, 640), png(files, s, p));
-                put.put(p, id = t.drawables.get(s));
+                put.put(p, id = s);
             }
             if (id == null) continue; // no place left: the phone's own icon stays
             String f = "res/drawable/" + n + ".xml";
-            files.put(f, Arsc.bitmap(id));
+            links.put(f, id);
             b.remove("drawable", n);
             b.add("drawable", n, Arsc.config(false, 0), f);
         }
@@ -252,9 +250,10 @@ final class ThemeBuilder {
     static byte[] overlay(String pkg, Arsc.Table t, Design d) throws IOException {
         Arsc.Builder b = colors(t, pkg, d);
         Map<String, byte[]> files = new LinkedHashMap<>();
+        Map<String, String> links = new LinkedHashMap<>(); // file -> name of the picture it shows
         drawables(t, b, files, d);
         if (pkg.equals("com.android.systemui")) StatusIcons.add(d.status, t, b, files);
-        if (d.pictures.containsKey(pkg)) pictures(d.pictures.get(pkg), t, b, files);
+        if (d.pictures.containsKey(pkg)) pictures(pkg, d.pictures.get(pkg), t, b, files, links);
         if (b.types.isEmpty() && !pkg.equals("androidzte")) return null;
         files.put("AndroidManifest.xml", Arsc.manifest(pkg));
         if (d.shortcut != null && (pkg.equals("com.android.systemui") || pkg.equals("com.android.settings"))) {
@@ -264,6 +263,7 @@ final class ThemeBuilder {
         }
         // the widgets shared by all ZTE apps, and the icon shape
         if (pkg.equals("androidzte")) b.add("string", "config_icon_zte", Arsc.config(false, 0), d.shape);
+        for (Map.Entry<String, String> l : links.entrySet()) files.put(l.getKey(), Arsc.bitmap(b.id("drawable", l.getValue())));
         files.put("resources.arsc", b.build(pkg + "overLayZTE"));
         java.io.ByteArrayOutputStream o = new java.io.ByteArrayOutputStream();
         try (ZipOutputStream z = new ZipOutputStream(o)) {
