@@ -184,16 +184,6 @@ public class ExtrasActivity extends Activity {
                         .setMessage(out.trim()).setPositiveButton("OK", null).show());
             }).start();
         }));
-        // the ZTE theme app can't take our themes on the global ROM, so: Android's own runtime overlays, made by the shell
-        col.addView(row("Accent test (turquoise)", "Experimental: recolours the panel and Settings accents with Android overlays. UNDO turns them off",
-                "TRY", false, v -> {
-            if (!Grant.shizukuRunning() || !Grant.shizukuAllowed()) { toast("Start Shizuku and allow Game Space"); return; }
-            new android.app.AlertDialog.Builder(this).setTitle("Accent test")
-                    .setMessage("The screen may flicker. It takes up to a minute.")
-                    .setPositiveButton("APPLY", (d, w) -> accent(true))
-                    .setNeutralButton("UNDO", (d, w) -> accent(false))
-                    .setNegativeButton("Cancel", null).show();
-        }));
         col.addView(row("ZTE Themes", "The phone's own theme app: go back to a stock theme here", "OPEN", false, v -> openThemes()));
         // the stock theme app's apk, to see where it looks for themes (pm path fails on this ROM: use dumpsys)
         col.addView(row("Theme app export", "Copies the ZTE Themes APKs → Download/gs_beautify/. Changes nothing", "EXPORT", false, v -> {
@@ -302,36 +292,6 @@ public class ExtrasActivity extends Activity {
         Intent i = getPackageManager().getLaunchIntentForPackage("com.zte.beautify");
         if (i == null) i = new Intent().setComponent(new ComponentName("com.zte.beautify", "com.zte.beautify.BeautifyActivity")).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
         try { startActivity(i); } catch (Exception e) { toast("Open it from Settings → personalisation"); }
-    }
-
-    // Android 13 "cmd overlay fabricate" takes one resource per overlay, so there is one overlay per colour (gs_ac_N)
-    void accent(boolean on) {
-        toast(on ? "Applying…" : "Removing…");
-        new Thread(() -> {
-            StringBuilder sh = new StringBuilder("ok=0; bad=0; err=; ");
-            try (java.io.BufferedReader r = new java.io.BufferedReader(new java.io.InputStreamReader(getAssets().open("accent_colors.txt")))) {
-                String line;
-                for (int i = 0; (line = r.readLine()) != null; i++) {
-                    String[] p = line.trim().split(" ");
-                    if (p.length != 2) continue;
-                    String id = "com.android.shell:gs_ac_" + i;
-                    String cmd = on ? "cmd overlay fabricate --target " + p[0] + " --name gs_ac_" + i + " " + p[0] + ":color/" + p[1]
-                            + " 0x1c 0xff00bcd4 && cmd overlay enable --user current " + id
-                            : "cmd overlay disable --user current " + id;
-                    sh.append("if e=$({ ").append(cmd).append("; } 2>&1); then ok=$((ok+1)); else bad=$((bad+1)); err=\"$e\"; fi; ");
-                }
-            } catch (Exception e) { runOnUiThread(() -> toast("No colour list in the app")); return; }
-            sh.append("echo \"done: $ok, failed: $bad\"; echo \"last error: $err\" | head -8; ")
-              .append("echo \"enabled now: $(cmd overlay list | grep -c '\\[x\\].*gs_ac_')\"");
-            String out = Grant.sh(sh.toString());
-            runOnUiThread(() -> {
-                if (isFinishing()) return;
-                new android.app.AlertDialog.Builder(this).setTitle("Accent test").setMessage(out)
-                        .setPositiveButton("OK", null)
-                        .setNeutralButton("COPY", (d, w) -> ((android.content.ClipboardManager) getSystemService(CLIPBOARD_SERVICE))
-                                .setPrimaryClip(android.content.ClipData.newPlainText("accent", out))).show();
-            });
-        }).start();
     }
 
     String tilesRaw() {
