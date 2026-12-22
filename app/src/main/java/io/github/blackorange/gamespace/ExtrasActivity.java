@@ -166,22 +166,21 @@ public class ExtrasActivity extends Activity {
                         .setMessage(out.trim()).setPositiveButton("OK", null).show());
             }).start();
         }));
-        // read only: what the ROM's theme service works with, and two stock theme packages to study the format
-        col.addView(row("Themes report", "Lists the ROM's theme files and copies the two smallest packages → Download/gs_themes/. Changes nothing",
+        // read only: the applied themes are unpacked in /data/resource-cache/theme (readable by the shell); take the
+        // SystemUI, launcher, settings and framework overlays of each, to study the format
+        col.addView(row("Themes export", "Copies samples of the applied themes → Download/gs_themes.tar.gz (one file). Changes nothing",
                 "EXPORT", false, v -> {
             if (!Grant.shizukuRunning() || !Grant.shizukuAllowed()) { toast("Start Shizuku and allow Game Space"); return; }
             toast("Exporting…");
             new Thread(() -> {
-                String d = "/sdcard/Download/gs_themes";
-                String out = Grant.sh("mkdir -p " + d + "; { echo '## service'; service list | grep -i theme; "
-                        + "echo '## app'; pm path com.zte.beautify; dumpsys package com.zte.beautify | grep -E 'versionName|enabled=' | head -3; "
-                        + "echo '## props'; getprop | grep -i theme; "
-                        + "echo '## files'; for r in /system/media/theme /system_ext/media/theme /product/media/theme /data/theme /data/resource-cache/theme; do "
-                        + "echo \"# $r\"; ls -lR $r 2>&1 | head -150; done; } > " + d + "/report.txt; "
-                        + "find /system/media/theme /system_ext/media/theme /product/media/theme -type f \\( -name '*.zmtp' -o -name '*.zip' \\) "
-                        + "-exec ls -l {} + 2>/dev/null | sort -k5 -n | head -2 | awk '{print $NF}' | while read f; do cp \"$f\" " + d + "/; done; "
-                        + "ls -l " + d);
-                runOnUiThread(() -> new android.app.AlertDialog.Builder(this).setTitle("Download/gs_themes")
+                String d = "/sdcard/Download";
+                String out = Grant.sh("R=/data/resource-cache/theme; T=/data/local/tmp/gs_themes; rm -rf $T; mkdir -p $T; "
+                        + "ls -lR $R > $T/list.txt 2>&1; cp $R/*.xml $T/ 2>/dev/null; "
+                        + "for t in $R/*/; do n=$(basename $t); for p in androidzte com.android.systemui com.android.settings com.zte.mifavor.launcher; do "
+                        + "if [ -f $t/overlays/$p/resources.apk ]; then mkdir -p $T/$n/$p; cp $t/overlays/$p/resources.apk $T/$n/$p/; fi; done; "
+                        + "find $t -maxdepth 2 -name '*.xml' -exec cp {} $T/$n/ \\; 2>/dev/null; done; "
+                        + "tar czf " + d + "/gs_themes.tar.gz -C $T . ; rm -rf $T; ls -l " + d + "/gs_themes.tar.gz");
+                runOnUiThread(() -> new android.app.AlertDialog.Builder(this).setTitle("Themes export")
                         .setMessage(out.trim()).setPositiveButton("OK", null).show());
             }).start();
         }));
