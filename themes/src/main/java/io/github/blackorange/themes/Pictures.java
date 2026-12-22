@@ -15,7 +15,14 @@ import java.util.Map;
 final class Pictures {
     private Pictures() {}
 
-    private static Bitmap load(File dir, String n) { File f = new File(dir, n + ".png"); return f.exists() ? BitmapFactory.decodeFile(f.getPath()) : null; }
+    // null also for a picture with nothing on it: some themes hide an icon that way because Xiaomi draws it elsewhere
+    private static Bitmap load(File dir, String n) {
+        File f = new File(dir, n + ".png");
+        Bitmap b = f.exists() ? BitmapFactory.decodeFile(f.getPath()) : null;
+        return b == null || blank(b) ? null : b;
+    }
+
+    static boolean blank(Bitmap b) { for (int x : pixels(b)) if (x >>> 24 > 24) return false; return true; }
 
     static boolean hasStatus(File dir) { return new File(dir, "stat_sys_signal_3.png").exists() && new File(dir, "stat_sys_wifi_signal_3.png").exists(); }
     static boolean hasSettings(File dir) { String[] l = dir.list(); if (l != null) for (String n : l) if (n.startsWith("set_")) return true; return false; }
@@ -106,7 +113,7 @@ final class Pictures {
                 Bitmap b = load(dir, "stat_sys_wifi_signal_" + i);
                 if (b == null || b.getWidth() != full.getWidth() || b.getHeight() != full.getHeight()) continue;
                 ThemeBuilder.Picture ok = new ThemeBuilder.Picture(Icons.png(place(b, r, 60, 56, new RectF(2, 7, 58, 49), false, 255)), c),
-                        no = new ThemeBuilder.Picture(Icons.png(place(b, r, 60, 56, new RectF(2, 7, 58, 49), false, 110)), c); // no internet: pale
+                        no = new ThemeBuilder.Picture(Icons.png(place(b, r, 60, 56, new RectF(2, 7, 58, 49), false, 150)), c); // no internet: pale
                 for (String n : new String[]{"zte_stat_sys_wifi_signal_" + i + "_fully", "signal_wifi_" + i + "_link_bar", "signal_wifi6_" + i + "_bar", "signal_wifi6_" + i + "_link_bar", "statusbar_wifi7_" + i, "statusbar_wifi7_hs_" + i}) m.put(n, ok);
                 for (String n : new String[]{"signal_wifi_" + i + "_no_link_bar", "signal_wifi_statusbar_connected_no_internet" + (i == 0 ? "" : "_" + i), "signal_wifi6_" + i + "_no_bar", "signal_wifi6_" + i + "_no_link_bar", "statusbar_wifi7_nointernet_" + i, "statusbar_wifi7_hs_nointernet_" + i}) m.put(n, no);
             }
@@ -185,13 +192,15 @@ final class Pictures {
             {"quiet_on", "do_not_disturb_2", "donotdisturb_on"}, {"paper_mode_on", "brightness_eyes", "brightnesseyes_animation", "read_mode"}, {"screen_lock_off", "screen_lock_portrait"},
             {"mute_off", "ic_volume_ringer_mfv", "notificationsoff_on"}, {"mute_on", "ic_volume_ringer_mute_mfv", "vibration_notificationsoff"}, {"vibrate_on", "ic_volume_ringer_vibrate_mfv", "notifications_vibration"}};
 
-    static boolean hasPanel(File dir) { String[] l = dir.list(); if (l != null) for (String n : l) if (n.startsWith("qs_")) return true; return false; }
+    static boolean hasPanel(File dir) { String[] l = dir.list(); if (l != null) for (String n : l) if (n.startsWith("qs_") && load(dir, n.replace(".png", "")) != null) return true; return false; }
 
     static Map<String, ThemeBuilder.Picture> panel(File dir) {
         Map<String, ThemeBuilder.Picture> m = new LinkedHashMap<>();
         for (String[] r : PANEL) {
             Bitmap b = load(dir, "qs_" + r[0]);
             if (b == null) b = load(dir, "qs_" + (r[0].endsWith("_on") ? r[0].replaceAll("_on$", "_off") : r[0].replaceAll("_off$", "_on")));
+            // an invisible Wi-Fi sign: the one of the status bar goes with the theme
+            if (b == null && r[0].equals("wifi_on") && new File(dir, "qs_wifi_on.png").exists()) { b = load(dir, "stat_sys_wifi_signal_4"); if (b != null && coloured(b)) b = null; }
             if (b == null) continue;
             ThemeBuilder.Picture p = glyph(b, box(b));
             for (int i = 1; i < r.length; i++) {

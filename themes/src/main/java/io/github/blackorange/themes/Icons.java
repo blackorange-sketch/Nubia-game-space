@@ -130,7 +130,7 @@ final class Icons {
         boolean ready = s.kind.equals("import") && s.imported != null;
         if (ready) {
             Bitmap b = BitmapFactory.decodeFile(new File(s.imported, a.pkg + ".png").getPath());
-            if (b != null) return zoom(square(b), room(s.imported));
+            if (b != null && !Pictures.blank(b)) return zoom(square(b), room(s.imported));
         }
         Drawable d = original(a);
         if (d == null) return null;
