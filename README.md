@@ -12,6 +12,9 @@ tick. No root needed.
 **Result on the Z50S Pro:** with RA3 Native ticked, its GPU limit went from 295 MHz (`max_pwrlevel 7`) to the full
 **719 MHz** (`max_pwrlevel 0`) from the first second of the game, after one restart of the phone.
 
+The repository also holds **Nubia Themes** (`themes/`, `nubia-themes.apk` in the release): makes themes for MyOS 13.5 on the
+phone - accent colour, icon shape, wallpaper - and hands them to the Chinese ZTE Themes app (14.5), without root.
+
 ## How the ROM reads the list
 
 Found in the ROM's `services.jar` and SystemUI (Z50S Pro, build `PQ82A02 … 20240929`):
