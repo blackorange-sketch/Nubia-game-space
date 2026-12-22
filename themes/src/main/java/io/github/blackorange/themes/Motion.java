@@ -17,7 +17,7 @@ import java.io.File;
 final class Motion {
     static final int AOD = 0, LOCK = 1, HOME = 2;
 
-    interface Scenes { void scene(int s); void reload(); }
+    interface Scenes { void scene(int s); void sleeping(); void reload(); }
 
     static File dir(Context c) { return new File(c.getFilesDir(), "motion"); }
     static SharedPreferences prefs(Context c) { return c.getSharedPreferences("motion", Context.MODE_PRIVATE); }
@@ -26,10 +26,21 @@ final class Motion {
     private final Context c;
     private final Scenes to;
     private int now = -1;
+    private final android.os.Handler main = new android.os.Handler(android.os.Looper.getMainLooper());
+    // "The user is present" comes when the lock screen has already gone. The keyguard stops being reported as locked at the very start
+    // of its way out, so it is asked every 20 ms, only while the lock screen is lit
+    private final Runnable guard = new Runnable() {
+        @Override public void run() {
+            if (now != LOCK) return;
+            int r = real();
+            if (r == HOME) { go(HOME); return; }
+            if (r == LOCK) main.postDelayed(this, 20);
+        }
+    };
     private final BroadcastReceiver life = new BroadcastReceiver() {
         @Override public void onReceive(Context x, Intent i) {
             String a = i.getAction();
-            if (Intent.ACTION_SCREEN_OFF.equals(a)) go(AOD);
+            if (Intent.ACTION_SCREEN_OFF.equals(a)) { now = AOD; main.removeCallbacks(guard); to.scene(AOD); }
             else if (Intent.ACTION_USER_PRESENT.equals(a)) go(HOME);
             else woke();
         }
@@ -49,6 +60,7 @@ final class Motion {
     private void onFiles() { to.reload(); }
 
     void stop() {
+        main.removeCallbacks(guard);
         try { c.unregisterReceiver(life); } catch (IllegalArgumentException ignored) {}
         prefs(c).unregisterOnSharedPreferenceChangeListener(files);
     }
@@ -62,9 +74,19 @@ final class Motion {
     // the screen is on, or the wallpaper has become visible, whichever is noticed first
     void woke() { int r = real(); if (r != AOD) go(r); }
 
+    // SystemUI tells live wallpapers about both at once, before the broadcasts
+    void command(String a) {
+        if ("android.wallpaper.wakingup".equals(a)) go(((KeyguardManager) c.getSystemService(Context.KEYGUARD_SERVICE)).isKeyguardLocked() ? LOCK : HOME);
+        else if ("android.wallpaper.goingtosleep".equals(a)) { now = AOD; main.removeCallbacks(guard); to.sleeping(); }
+    }
+
     private void go(int s) {
-        if (s == now || s == LOCK && now == HOME) return; // the keyguard is reported locked for a moment after unlocking
+        if (s == now) { if (s == LOCK) watch(); return; }
+        if (s == LOCK && now == HOME) return; // the keyguard is reported locked for a moment after unlocking
         now = s;
         to.scene(s);
+        if (s == LOCK) watch();
     }
+
+    private void watch() { main.removeCallbacks(guard); main.postDelayed(guard, 20); }
 }

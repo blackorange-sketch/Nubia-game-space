@@ -37,7 +37,8 @@ public final class MotionWallpaper extends WallpaperService {
         private int target;
         private long start, filmStart;    // ms; filmStart 0: not playing
         private long length = 1;
-        private boolean visible, asked;
+        private boolean visible, asked, hidden; // hidden: the way home has begun out of sight
+        private long night;               // when the screen began to go out, 0: it is on
         private final Paint pic = new Paint(Paint.FILTER_BITMAP_FLAG), glow = new Paint(Paint.ANTI_ALIAS_FLAG), over = new Paint(Paint.FILTER_BITMAP_FLAG);
         private final Path iris = new Path();
         private final RectF at = new RectF();
@@ -99,11 +100,9 @@ public final class MotionWallpaper extends WallpaperService {
 
         @Override public void onVisibilityChanged(boolean v) {
             visible = v;
-            if (!v) {
-                s = target;               // nobody watches: no need to finish the way
-                filmStart = 0;
-                return;
-            }
+            if (!v) return;               // time goes on by the clock: a wallpaper hidden for a moment continues where it should be
+            if (hidden && target == Motion.HOME && s < target && now() - start < 1500) { start = now(); from = s; }
+            hidden = false;
             if (isPreview()) { s = 0; scene(Motion.LOCK); return; }
             motion.woke();
             draw();
@@ -113,12 +112,21 @@ public final class MotionWallpaper extends WallpaperService {
         @Override public void scene(int to) {
             if (isPreview() && !visible) return;
             target = to;
+            night = 0;
+            hidden = !visible;
             if (to == Motion.AOD) { s = 0; filmStart = 0; frame = null; frameNo = -1; draw(); return; } // the screen is off: the next look starts in the black
             from = s;
             start = now();
-            length = Math.max(1, Math.round((to == Motion.LOCK ? 1100 : 750) * Math.max(.5f, to - s)));
+            length = Math.max(1, Math.round((to == Motion.LOCK ? 1100 : 1300) * Math.max(.6f, to - s)));
             if (to == Motion.LOCK && film.length > 0) { filmStart = start + 250; wanted = -1; }
             next();
+        }
+
+        @Override public void sleeping() { if (visible) { night = now(); filmStart = 0; frame = null; next(); } }
+
+        @Override public android.os.Bundle onCommand(String action, int x, int y, int z, android.os.Bundle extras, boolean wants) {
+            if (motion != null && !isPreview()) motion.command(action);
+            return super.onCommand(action, x, y, z, extras, wants);
         }
 
         private long now() { return android.os.SystemClock.uptimeMillis(); }
@@ -134,7 +142,8 @@ public final class MotionWallpaper extends WallpaperService {
                 if (n >= film.length || s >= 1.6f) { filmStart = 0; frame = null; frameNo = -1; } else if (n >= 0) ask(n);
             }
             draw();
-            if (s != target || filmStart > 0) next();
+            if (s != target || filmStart > 0 || night > 0 && now() - night < 400) next();
+            else if (night > 0) return;
             else if (isPreview()) loader.postDelayed(() -> new Handler(getMainLooper()).post(() -> { if (visible) { if (target == Motion.HOME) { s = 0; scene(Motion.LOCK); } else scene(Motion.HOME); } }), 1300);
         }
 
@@ -190,7 +199,7 @@ public final class MotionWallpaper extends WallpaperService {
                 int keep = c.save();
                 float r = full * a * a;
                 if (a < 1) { iris.rewind(); iris.addCircle(w / 2f, h / 2f, r, Path.Direction.CW); c.clipPath(iris); }
-                image(c, lock, (1.2f - .2f * a) * (one ? 1.25f - .25f * b : 1 + .3f * b), 255);
+                image(c, lock, (1.2f - .2f * a) * (one ? 1.45f - .45f * b : 1 + 1.1f * b), 255);
                 if (a < 1) c.drawColor(Math.round(150 * (1 - a)) << 24);
                 c.restoreToCount(keep);
                 if (a < 1) {              // the glowing edge of the iris
@@ -200,13 +209,15 @@ public final class MotionWallpaper extends WallpaperService {
                     c.drawCircle(w / 2f, h / 2f, out, glow);
                 }
             }
-            if (b > 0 && !one) image(c, home, 1.25f - .25f * b, Math.round(255 * Math.min(1, b * 1.3f)));
+            // the camera flies through the first picture into the second and settles slowly, already under the icons
+            if (b > 0 && !one) { float in = Math.max(0, Math.min(1, (b - .12f) / .5f)); image(c, home, 1.6f - .6f * b, Math.round(255 * in * in * (3 - 2 * in))); }
             if (frame != null) {
                 float left = film.length - frameNo, k = w * Math.min(1, frame.getWidth() / 1080f) / frame.getWidth(), x = frame.getWidth() * k / 2 * (1 + b), y = frame.getHeight() * k / 2 * (1 + b);
                 over.setAlpha(Math.round(255 * Math.min(1, left / 15) * Math.max(0, 1 - b * 1.8f)));
                 at.set(w / 2f - x, h / 2f - y, w / 2f + x, h / 2f + y);
                 c.drawBitmap(frame, null, at, over);
             }
+            if (night > 0) c.drawColor(Math.round(255 * Math.min(1, (now() - night) / 350f)) << 24); // the screen goes out
         }
     }
 }

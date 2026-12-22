@@ -79,12 +79,16 @@ public final class VideoWallpaper extends WallpaperService {
             } catch (IllegalStateException e) { open(); }
         }
 
+        @Override public void sleeping() {} // the picture stands still while the screen goes out
+
+        @Override public android.os.Bundle onCommand(String action, int x, int y, int z, android.os.Bundle extras, boolean wants) {
+            if (motion != null && !isPreview()) motion.command(action);
+            return super.onCommand(action, x, y, z, extras, wants);
+        }
+
         @Override public void onVisibilityChanged(boolean v) {
             visible = v;
             if (v && !isPreview()) motion.woke();
-            if (!v && ready && !isPreview() && target == Motion.HOME) try { // left for an app on the way: show the end next time
-                if (p.isPlaying()) { p.pause(); p.seekTo(Math.max(0, p.getDuration() - 40), MediaPlayer.SEEK_CLOSEST); }
-            } catch (IllegalStateException ignored) {}
         }
     }
 }
