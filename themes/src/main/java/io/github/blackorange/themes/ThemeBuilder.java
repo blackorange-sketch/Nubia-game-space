@@ -69,7 +69,72 @@ final class ThemeBuilder {
         int accent = 0xff00bcd4, tiles = 0; // tiles 0: the accent
         String shape = "";
         final Map<String, byte[]> extra = new LinkedHashMap<>(); // previews, wallpaper
+        String status = "";       // set of status bar icons, "" = the phone's own
+        boolean inApps = true;    // icons and buttons inside the system apps too
+        Images images;            // recolours pictures; null: xml only
         byte[] shortcut; // png behind the shortcut icons in the panel and Settings
+    }
+
+    interface Images { byte[] recolour(byte[] png, Arsc.Tint t); } // null: nothing to change
+
+    // the accent in the shade the original blue had: gradients stay gradients
+    static int shade(int c, int accent) {
+        double[] h = hsv(c), a = hsv(accent);
+        double s = Math.min(1, a[1] * Math.min(1.1, h[1] / 0.94)), v = Math.min(1, a[2] * Math.min(1.15, h[2] / 0.97));
+        double x = a[0] / 60, k = v * s, m = v - k, y = k * (1 - Math.abs(x % 2 - 1)), r = 0, g = 0, b = 0;
+        if (x < 1) { r = k; g = y; } else if (x < 2) { r = y; g = k; } else if (x < 3) { g = k; b = y; } else if (x < 4) { g = y; b = k; } else if (x < 5) { r = y; b = k; } else { r = k; b = y; }
+        return c & 0xff000000 | (int) Math.round((r + m) * 255) << 16 | (int) Math.round((g + m) * 255) << 8 | (int) Math.round((b + m) * 255);
+    }
+
+    private static double[] hsv(int c) {
+        double r = (c >> 16 & 255) / 255.0, g = (c >> 8 & 255) / 255.0, b = (c & 255) / 255.0, max = Math.max(r, Math.max(g, b)), d = max - Math.min(r, Math.min(g, b)), h = 0;
+        if (d > 0) h = max == r ? (g - b) / d * 60 : max == g ? 120 + (b - r) / d * 60 : 240 + (r - g) / d * 60;
+        return new double[]{h < 0 ? h + 360 : h, max == 0 ? 0 : d / max, max};
+    }
+
+    // blues next to ZTE's own: the other ends of its gradients
+    private static boolean near(int c) {
+        double[] h = hsv(c);
+        return c >>> 24 >= 0x18 && h[0] >= 180 && h[0] <= 238 && h[1] > .22 && h[2] > .5;
+    }
+
+    static final int TYPES = 3; // an overlay has at most: color, drawable, string
+
+    // ZTE's blue drawn right into the icons, switches and buttons of an app
+    static int drawables(Arsc.Table t, Arsc.Builder b, Map<String, byte[]> files, Design d) {
+        if (!d.inApps || t.apk.isEmpty()) return 0;
+        Arsc.Tint exact = c -> blue(c) ? shade(c, d.accent) : c, wide = c -> near(c) ? shade(c, d.accent) : c;
+        Map<String, byte[]> done = new java.util.HashMap<>();
+        int n = 0;
+        try (java.util.zip.ZipFile z = new java.util.zip.ZipFile(t.apk)) {
+            for (Arsc.FileRes f : t.files) {
+                boolean xml = f.path.endsWith(".xml"), png = f.path.endsWith(".png");
+                if (!xml && !(png && d.images != null) || !picture(f.name)) continue;
+                byte[] r = done.get(f.path);
+                if (r == null && !done.containsKey(f.path)) {
+                    ZipEntry e = z.getEntry(f.path);
+                    if (e != null && e.getSize() > 0 && e.getSize() < (xml ? 200000 : 16000)) try {
+                        byte[] in = new byte[(int) e.getSize()];
+                        try (java.io.DataInputStream s = new java.io.DataInputStream(z.getInputStream(e))) { s.readFully(in); }
+                        if (png) r = d.images.recolour(in, exact);
+                        else if (Arsc.recolour(in, exact, TYPES) != null) r = Arsc.recolour(in, wide, TYPES);
+                    } catch (IOException | RuntimeException ignored) {} // one odd file must not stop the theme
+                    done.put(f.path, r);
+                }
+                if (r == null) continue;
+                files.put(f.path, r);
+                b.add(f.type, f.name, f.config, f.path);
+                n++;
+            }
+        } catch (IOException ignored) {}
+        return n;
+    }
+
+    private static boolean picture(String name) {
+        String n = name.toLowerCase(java.util.Locale.ROOT);
+        for (String x : NOT_OURS) if (n.contains(x)) return false;
+        for (String x : new String[]{"wallpaper", "light_color", "_help", "sud_", "charge_0", "charge_1"}) if (n.contains(x)) return false;
+        return true;
     }
 
     static boolean ours(String name) {
@@ -104,8 +169,13 @@ final class ThemeBuilder {
         return b;
     }
 
-    static byte[] overlay(String pkg, Arsc.Builder b, Design d) throws IOException {
+    // null when the theme has nothing for this app
+    static byte[] overlay(String pkg, Arsc.Table t, Design d) throws IOException {
+        Arsc.Builder b = colors(t, pkg, d);
         Map<String, byte[]> files = new LinkedHashMap<>();
+        drawables(t, b, files, d);
+        if (pkg.equals("com.android.systemui")) StatusIcons.add(d.status, t, b, files);
+        if (b.types.isEmpty() && !pkg.equals("androidzte")) return null;
         files.put("AndroidManifest.xml", Arsc.manifest(pkg));
         if (d.shortcut != null && (pkg.equals("com.android.systemui") || pkg.equals("com.android.settings"))) {
             String p = "res/drawable-xxxhdpi-v4/theme_shortcut_bg_settings.png";
@@ -127,11 +197,11 @@ final class ThemeBuilder {
         try (ZipOutputStream z = new ZipOutputStream(out)) {
             put(z, "description.xml", description(d).getBytes("UTF-8"));
             Arsc.Table zte = apps.get("androidzte");
-            put(z, "overlays/androidzte/resources.apk", overlay("androidzte", colors(zte == null ? new Arsc.Table() : zte, "androidzte", d), d));
+            put(z, "overlays/androidzte/resources.apk", overlay("androidzte", zte == null ? new Arsc.Table() : zte, d));
             for (Map.Entry<String, Arsc.Table> a : apps.entrySet()) {
                 if (a.getKey().equals("androidzte")) continue;
-                Arsc.Builder b = colors(a.getValue(), a.getKey(), d);
-                if (!b.types.isEmpty()) put(z, "overlays/" + a.getKey() + "/resources.apk", overlay(a.getKey(), b, d));
+                byte[] o = overlay(a.getKey(), a.getValue(), d);
+                if (o != null) put(z, "overlays/" + a.getKey() + "/resources.apk", o);
             }
             for (Map.Entry<String, byte[]> e : d.extra.entrySet()) put(z, e.getKey(), e.getValue());
         }

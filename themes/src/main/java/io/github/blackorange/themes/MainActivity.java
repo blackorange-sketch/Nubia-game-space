@@ -51,17 +51,20 @@ import java.util.Map;
 
 import rikka.shizuku.Shizuku;
 
-// Make a theme (colour, icon shape, wallpaper), build it on the phone and hand it to the ZTE Themes app, which applies it
+// Make a theme (colour, app and status bar icons, icon shape, wallpaper), build it on the phone and hand it to the ZTE Themes app, which applies it
 public class MainActivity extends Activity {
     static final int BG = 0xff0b0d10, CARD = 0xff15181c, TEXT = 0xffeef1f4, DIM = 0xff8d96a0, LINE = 0xff2a2f36;
     static final String ZTE = "com.zte.beautify", LAUNCHER = "com.zte.mifavor.launcher";
-    static final int PICK_WALL = 1;
+    static final int PICK_WALL = 1, PICK_ICON = 2;
     static final int[] PRESETS = {0xff00bcd4, 0xff0f87f7, 0xff3f51b5, 0xff7e57c2, 0xffab47bc, 0xffe91e63, 0xffe53935, 0xfff4511e,
             0xfffb8c00, 0xfff9a825, 0xff7cb342, 0xff2e9e55, 0xff00897b, 0xff8d6e63, 0xff78909c};
 
     static final class Design {
         String key = Long.toString(System.currentTimeMillis(), 36), name = "", shape = "squircle", id = "";
         int accent = PRESETS[0], tiles = 0, n = 0;
+        String icons = "shape", pack = "", status = "";
+        boolean inApps = true;
+        final java.util.Set<String> keep = new java.util.TreeSet<>(); // apps whose own icon stays
     }
 
     final List<Design> designs = new ArrayList<>();
@@ -72,7 +75,13 @@ public class MainActivity extends Activity {
     SeekBar[] hsv;
     EditText hex, name;
     TextView tabAccent, tabTiles, install, wallText;
-    LinearLayout shapes, list;
+    LinearLayout shapes, list, styles, sets;
+    TextView packText, ownText, inApps;
+    Icons icons;
+    List<Icons.App> all;             // launchable apps, read in the background
+    Icons.Style shown;               // what the preview icons were drawn for
+    Bitmap[] sample = {};
+    String pickFor;
     Bitmap wall;
     boolean uk;
 
@@ -85,6 +94,7 @@ public class MainActivity extends Activity {
         uk = Locale.getDefault().getLanguage().equals("uk");
         getWindow().setStatusBarColor(BG);
         getWindow().setNavigationBarColor(BG);
+        icons = new Icons(getPackageManager());
         load();
         ScrollView s = new ScrollView(this);
         s.setBackgroundColor(BG);
@@ -109,6 +119,9 @@ public class MainActivity extends Activity {
                 Design d = new Design();
                 d.key = o.getString("key"); d.name = o.optString("name"); d.shape = o.optString("shape", "squircle"); d.id = o.optString("id");
                 d.accent = o.optInt("accent", PRESETS[0]); d.tiles = o.optInt("tiles"); d.n = o.optInt("n");
+                d.icons = o.optString("icons"); d.pack = o.optString("pack"); d.status = o.optString("status"); d.inApps = o.optBoolean("inApps", true);
+                JSONArray k = o.optJSONArray("keep");
+                for (int j = 0; k != null && j < k.length(); j++) d.keep.add(k.getString(j));
                 designs.add(d);
             }
         } catch (Exception ignored) {}
@@ -122,7 +135,8 @@ public class MainActivity extends Activity {
         JSONArray a = new JSONArray();
         try {
             for (Design d : designs) a.put(new JSONObject().put("key", d.key).put("name", d.name).put("shape", d.shape).put("id", d.id)
-                    .put("accent", d.accent).put("tiles", d.tiles).put("n", d.n));
+                    .put("accent", d.accent).put("tiles", d.tiles).put("n", d.n)
+                    .put("icons", d.icons).put("pack", d.pack).put("status", d.status).put("inApps", d.inApps).put("keep", new JSONArray(d.keep)));
         } catch (Exception ignored) {}
         prefs().edit().putString("list", a.toString()).putString("current", cur.key).apply();
     }
@@ -252,6 +266,30 @@ public class MainActivity extends Activity {
         shapes = row();
         col.addView(shapes);
 
+        // app icons
+        head(t("APP ICONS", "ЗНАЧКИ ПРОГРАМ"));
+        HorizontalScrollView is = new HorizontalScrollView(this);
+        is.setHorizontalScrollBarEnabled(false);
+        styles = row();
+        is.addView(styles);
+        col.addView(is);
+        packText = text("", 13, DIM, false);
+        packText.setPadding(0, dp(8), 0, dp(8));
+        col.addView(packText);
+        LinearLayout or = row();
+        ownText = text("", 14, DIM, false);
+        or.addView(ownText, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1));
+        or.addView(chip(t("Per app", "Окремі програми"), x -> appList()));
+        col.addView(or);
+
+        // status bar and system apps
+        head(t("STATUS BAR ICONS", "ЗНАЧКИ РЯДКА СТАНУ"));
+        sets = row();
+        col.addView(sets);
+        head(t("INSIDE SYSTEM APPS", "У СИСТЕМНИХ ДОДАТКАХ"));
+        inApps = chip("", x -> { cur.inApps = !cur.inApps; refresh(false); });
+        col.addView(inApps);
+
         // wallpaper
         head(t("WALLPAPER", "ШПАЛЕРИ"));
         LinearLayout wr = row();
@@ -280,7 +318,7 @@ public class MainActivity extends Activity {
         list.setOrientation(LinearLayout.VERTICAL);
         col.addView(list);
         for (Design d : designs) list.addView(saved(d));
-        TextView nw = chip(t("+ New theme", "+ Нова тема"), x -> { add(); wall = null; editTiles = false; save(); build(); });
+        TextView nw = chip(t("+ New theme", "+ Нова тема"), x -> { add(); shown = null; wall = null; editTiles = false; save(); build(); });
         col.addView(nw);
         ((LinearLayout.LayoutParams) nw.getLayoutParams()).topMargin = dp(8);
 
@@ -316,7 +354,7 @@ public class MainActivity extends Activity {
         tabAccent.setBackground(box(CARD, editTiles ? LINE : cur.accent));
         tabTiles.setBackground(box(CARD, editTiles ? tiles() : LINE));
         for (SeekBar b : hsv) { b.getProgressDrawable().setTint(color()); b.getThumb().setTint(color()); }
-        for (Preview p : previews) { p.accent = cur.accent; p.tiles = tiles(); p.shape = cur.shape; p.wallpaper = wall; p.invalidate(); }
+        for (Preview p : previews) { p.accent = cur.accent; p.tiles = tiles(); p.shape = cur.shape; p.wallpaper = wall; p.status = cur.status; p.icons = sample; p.invalidate(); }
         shapes.removeAllViews();
         for (String k : Shapes.KEYS) {
             View v = new View(this) {
@@ -330,12 +368,174 @@ public class MainActivity extends Activity {
             v.setOnClickListener(x -> { cur.shape = k; refresh(false); });
             shapes.addView(v, new LinearLayout.LayoutParams(0, dp(52), 1));
         }
+        iconViews();
+        samples();
         wallText.setText(wall != null ? t("Home and lock screen", "Головний екран і блокування") : t("Keeps the current one", "Лишаються теперішні"));
         install.setText(busy ? t("BUILDING…", "ЗБИРАЮ…") : t("BUILD AND INSTALL", "ЗІБРАТИ Й УСТАНОВИТИ"));
         boolean light = Color.luminance(cur.accent) > .45f;
         install.setTextColor(light ? 0xff101010 : 0xffffffff);
         install.setBackground(box(cur.accent, cur.accent));
         updating = false;
+    }
+
+    // ---- app and status bar icons
+
+    String styleName(String k) {
+        switch (k) {
+            case "shape": return t("Own shape", "У формі");
+            case "accent": return t("Accent", "Акцентні");
+            case "dark": return t("Dark", "Темні");
+            case "light": return t("Light", "Світлі");
+            case "pack": return t("Icon pack", "Пакет значків");
+            default: return t("Don't change", "Не змінювати");
+        }
+    }
+
+    void iconViews() {
+        styles.removeAllViews();
+        for (String k : Icons.STYLES) {
+            TextView c = chip(styleName(k), x -> { if (k.equals("pack")) pickPack(); else { cur.icons = k; refresh(false); } });
+            c.setBackground(box(CARD, k.equals(cur.icons) ? cur.accent : LINE));
+            styles.addView(c);
+        }
+        String s;
+        switch (cur.icons) {
+            case "": s = t("Every app keeps its own icon.", "Усі програми лишаються зі своїми значками."); break;
+            case "shape": s = t("Full-colour icons cut to the chosen shape.", "Кольорові значки, обрізані за вибраною формою."); break;
+            case "pack": s = t("From: ", "Із пакета: ") + label(cur.pack) + t(". Apps it lacks get the chosen shape.", ". Програми, яких у ньому немає, отримають вибрану форму."); break;
+            default: s = t("One-colour signs on a plate of the chosen shape.", "Однотонні знаки на підкладці вибраної форми.");
+        }
+        packText.setText(s);
+        String[] own = ownDir(cur).list();
+        int n = own == null ? 0 : own.length;
+        ownText.setText(n + cur.keep.size() == 0 ? t("No exceptions", "Без винятків") : t("Own pictures: ", "Свої картинки: ") + n + t(", unchanged: ", ", без змін: ") + cur.keep.size());
+        sets.removeAllViews();
+        for (int i = -1; i < StatusIcons.KEYS.length; i++) {
+            String k = i < 0 ? "" : StatusIcons.KEYS[i];
+            View v;
+            if (i < 0) {
+                TextView x = text(t("Phone's", "Стокові"), 13, TEXT, false);
+                x.setGravity(Gravity.CENTER);
+                v = x;
+            } else v = new View(this) {
+                @Override protected void onDraw(Canvas c) {
+                    float f = getWidth() / 68f, y = getHeight() / 2f - 7 * f;
+                    Icons.draw(c, StatusIcons.signal(k, 3), 0, y, f, TEXT);
+                    Icons.draw(c, StatusIcons.wifi(k, 3, 0, false), 24 * f, y, f, TEXT);
+                    Icons.draw(c, StatusIcons.shell(k), 42 * f, y, f, TEXT);
+                    Icons.draw(c, StatusIcons.charge(k, 7, false), 42 * f, y, f, TEXT);
+                }
+            };
+            v.setBackground(box(CARD, k.equals(cur.status) ? cur.accent : LINE));
+            v.setOnClickListener(x -> { cur.status = k; refresh(false); });
+            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(0, dp(46), 1);
+            if (i >= 0) lp.leftMargin = dp(8);
+            sets.addView(v, lp);
+        }
+        inApps.setText(cur.inApps ? t("✓ Blue icons and buttons take the accent", "✓ Сині значки й кнопки стають акцентними") : t("Icons and buttons stay as they are", "Значки й кнопки лишаються як є"));
+        inApps.setBackground(box(CARD, cur.inApps ? cur.accent : LINE));
+    }
+
+    String label(String pkg) {
+        try { return String.valueOf(getPackageManager().getApplicationInfo(pkg, 0).loadLabel(getPackageManager())); } catch (Exception e) { return "—"; }
+    }
+
+    File ownDir(Design d) { return new File(getFilesDir(), "icons_" + d.key); }
+
+    Icons.Style style(Design d) {
+        Icons.Style s = new Icons.Style();
+        s.kind = d.icons; s.pack = d.pack; s.shape = d.shape; s.accent = d.accent;
+        return s;
+    }
+
+    // draws the preview icons again when their style has changed; one drawing at a time
+    boolean drawing;
+    void samples() {
+        Icons.Style s = style(cur);
+        if (drawing || s.same(shown)) return;
+        drawing = true;
+        Design d = cur;
+        java.util.Set<String> keep = new java.util.HashSet<>(d.keep);
+        work(() -> {
+            if (all == null) all = icons.apps();
+            List<Icons.App> l = new ArrayList<>();
+            for (String p : new String[]{"com.android.settings", "com.android.camera", "com.zte.camera", "com.android.chrome", "com.google.android.youtube", "org.telegram.messenger", "com.google.android.gm", "com.google.android.apps.maps", "com.android.vending", "com.whatsapp", "com.google.android.apps.photos"})
+                for (Icons.App a : all) if (a.pkg.equals(p) && l.size() < 8) l.add(a);
+            for (Icons.App a : all) if (l.size() < 8 && !l.contains(a)) l.add(a);
+            Bitmap[] b = new Bitmap[l.size()];
+            for (int i = 0; i < b.length; i++) {
+                try {
+                    b[i] = icons.icon(l.get(i), s, ownDir(d), keep);
+                    if (b[i] == null) { b[i] = Bitmap.createBitmap(Icons.SIZE, Icons.SIZE, Bitmap.Config.ARGB_8888); android.graphics.drawable.Drawable x = l.get(i).info.loadIcon(getPackageManager()); x.setBounds(0, 0, Icons.SIZE, Icons.SIZE); x.draw(new Canvas(b[i])); }
+                } catch (Throwable ignored) {}
+            }
+            ui(() -> {
+                drawing = false;
+                shown = s;
+                sample = b;
+                for (Preview p : previews) { p.icons = b; p.invalidate(); }
+                samples(); // the design may have changed meanwhile
+            });
+        });
+    }
+
+    void pickPack() {
+        Map<String, String> m = icons.packs();
+        if (m.isEmpty()) {
+            new AlertDialog.Builder(this).setTitle(t("No icon packs", "Немає пакетів значків"))
+                    .setMessage(t("Install any icon pack for Nova or ADW from Google Play, then press again.", "Установи з Google Play будь-який пакет значків для Nova чи ADW і натисни ще раз.")).setPositiveButton("OK", null).show();
+            return;
+        }
+        String[] k = m.keySet().toArray(new String[0]);
+        new AlertDialog.Builder(this).setTitle(t("Icon pack", "Пакет значків")).setItems(m.values().toArray(new String[0]), (d, i) -> { cur.icons = "pack"; cur.pack = k[i]; refresh(false); }).show();
+    }
+
+    void appList() {
+        if (all == null) { toast(t("Reading the apps…", "Читаю програми…")); samples(); return; }
+        String[] n = new String[all.size()];
+        for (int i = 0; i < n.length; i++) {
+            String p = all.get(i).pkg;
+            n[i] = all.get(i).label + (new File(ownDir(cur), p + ".png").exists() ? t("  · own picture", "  · своя картинка") : cur.keep.contains(p) ? t("  · unchanged", "  · без змін") : "");
+        }
+        new AlertDialog.Builder(this).setTitle(t("Icon of one app", "Значок окремої програми")).setItems(n, (d, i) -> oneApp(all.get(i))).show();
+    }
+
+    void oneApp(Icons.App a) {
+        String[] o = {t("Own picture…", "Своя картинка…"), t("Leave its own icon", "Лишити її значок"), t("As in the theme", "Як у темі")};
+        new AlertDialog.Builder(this).setTitle(a.label).setItems(o, (d, i) -> {
+            File f = new File(ownDir(cur), a.pkg + ".png");
+            if (i == 0) {
+                pickFor = a.pkg;
+                try { startActivityForResult(new Intent(Intent.ACTION_OPEN_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE).setType("image/*"), PICK_ICON); }
+                catch (Exception e) { toast(t("No file picker", "Немає програми для вибору файлу")); }
+                return;
+            }
+            f.delete();
+            if (i == 1) cur.keep.add(a.pkg); else cur.keep.remove(a.pkg);
+            changed();
+        }).show();
+    }
+
+    void changed() { shown = null; save(); refresh(false); }
+
+    void ownIcon(Uri u, String pkg) {
+        Design c = cur;
+        work(() -> {
+            try {
+                Bitmap b = ImageDecoder.decodeBitmap(ImageDecoder.createSource(getContentResolver(), u), (dec, info, src) -> {
+                    dec.setAllocator(ImageDecoder.ALLOCATOR_SOFTWARE);
+                    int h = info.getSize().getHeight(), w = info.getSize().getWidth(), m = Math.min(w, h);
+                    if (m > 800) dec.setTargetSize(Math.max(1, Math.round(w * 800f / m)), Math.max(1, Math.round(h * 800f / m)));
+                });
+                boolean photo = !b.hasAlpha();
+                b = Icons.square(b);
+                if (photo) b = Icons.shape(b, c.shape); // a photo has no outline of its own
+                File dir = ownDir(c);
+                dir.mkdirs();
+                try (OutputStream o = new FileOutputStream(new File(dir, pkg + ".png"))) { b.compress(Bitmap.CompressFormat.PNG, 100, o); }
+                ui(() -> { c.keep.remove(pkg); changed(); });
+            } catch (Throwable e) { ui(() -> toast(t("Could not read the picture", "Не вдалося прочитати картинку"))); }
+        });
     }
 
     View saved(Design d) {
@@ -357,14 +557,18 @@ public class MainActivity extends Activity {
                 .setMessage(t("Delete it here? The copy in ZTE Themes stays.", "Видалити тут? Копія в програмі тем ZTE лишиться."))
                 .setPositiveButton(t("Delete", "Видалити"), (a, w) -> {
                     new File(getFilesDir(), "wall_" + d.key + ".jpg").delete();
+                    File[] own = ownDir(d).listFiles();
+                    if (own != null) for (File f : own) f.delete();
+                    ownDir(d).delete();
                     designs.remove(d);
+                    shown = null;
                     if (designs.isEmpty()) add(); else if (d == cur) cur = designs.get(0);
                     loadWall();
                     save();
                     build();
                 }).setNegativeButton(t("Cancel", "Скасувати"), null).show());
         r.addView(x);
-        r.setOnClickListener(v -> { cur = d; editTiles = false; loadWall(); save(); build(); });
+        r.setOnClickListener(v -> { cur = d; shown = null; editTiles = false; loadWall(); save(); build(); });
         LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
         lp.bottomMargin = dp(8);
         r.setLayoutParams(lp);
@@ -413,7 +617,14 @@ public class MainActivity extends Activity {
         d.tiles = c.tiles;
         d.shape = Shapes.text(c.shape);
         d.shortcut = gradient(c.accent);
+        d.status = c.status;
+        d.inApps = c.inApps;
+        d.images = Icons::recolour;
+        byte[] zip = new Icons(getPackageManager()).zip(style(c), ownDir(c), new java.util.HashSet<>(c.keep));
+        if (zip != null) d.extra.put(Icons.PATH, zip);
         Preview p = new Preview(this, 0);
+        p.status = c.status;
+        p.icons = sample;
         p.accent = c.accent; p.tiles = c.tiles != 0 ? c.tiles : c.accent; p.shape = c.shape; p.wallpaper = wall;
         int[] order = {1, 0, 2}; // preview02 is the cover
         for (int i = 0; i < 3; i++) d.extra.put("preview/preview0" + (i + 1) + ".jpg", p.jpeg(order[i]));
@@ -563,6 +774,9 @@ public class MainActivity extends Activity {
             Arsc.Builder b = ThemeBuilder.colors(a.getValue(), a.getKey(), d);
             s.append(a.getKey()).append(' ').append(b.types.isEmpty() ? 0 : b.types.get("color").size()).append('/').append(a.getValue().colors.size()).append('\n');
         }
+        s.append("\n## icons\nstyle ").append(cur.icons).append(' ').append(cur.pack).append(", status bar ").append(cur.status).append(", in apps ").append(cur.inApps).append('\n');
+        if (Shell.ready()) s.append(Shell.run("getprop | grep -E 'sys.icon|theme_name|supprot_icon'; getprop ro.build.display.id; D=/data/resource-cache/cache/icon-cache/icon; ls -ldZ $D $D/icon; ls $D/icon | wc -l; ls -l $D/icon | head -12; "
+                + "logcat -d 2>/dev/null | grep -iE 'IconPackHelper|multeme|unZip|icons_cur' | tail -30")).append('\n');
         Arsc.Table l = m.get(LAUNCHER);
         s.append("\n## launcher\n");
         if (l == null) s.append("not readable\n");
@@ -628,6 +842,7 @@ public class MainActivity extends Activity {
 
     @Override protected void onActivityResult(int req, int res, Intent data) {
         super.onActivityResult(req, res, data);
+        if (req == PICK_ICON && res == RESULT_OK && data != null && data.getData() != null && pickFor != null) { ownIcon(data.getData(), pickFor); return; }
         if (req != PICK_WALL || res != RESULT_OK || data == null || data.getData() == null) return;
         Uri u = data.getData();
         File f = wallFile();

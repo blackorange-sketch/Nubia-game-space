@@ -15,7 +15,9 @@ import java.io.ByteArrayOutputStream;
 final class Preview extends View {
     int accent, tiles, page;
     String shape = "squircle";
+    String status = "";
     Bitmap wallpaper;
+    Bitmap[] icons = {}; // real apps in the theme's style
     private static final int[] ICONS = {0xffef5350, 0xffffb300, 0xff66bb6a, 0xff42a5f5, 0xffab47bc, 0xff8d6e63, 0xff26a69a, 0xffec407a};
 
     Preview(Context c, int page) { super(c); this.page = page; }
@@ -57,6 +59,10 @@ final class Preview extends View {
             c.drawText("10:00", 50 * u, 42 * u, p);
             for (int i = 0; i < 8; i++) {
                 float x = (8 + 22.5f * (i % 4)) * u, y = h - (62 - 27 * (i / 4)) * u;
+                if (i < icons.length && icons[i] != null) {
+                    c.drawBitmap(icons[i], null, new RectF(x, y, x + 16.5f * u, y + 16.5f * u), p);
+                    continue;
+                }
                 p.setColor(i == 5 ? accent : ICONS[i]);
                 c.drawPath(Shapes.path(shape, x, y, 16.5f * u), p);
                 p.setColor(0xccffffff);
@@ -116,6 +122,17 @@ final class Preview extends View {
                 c.drawCircle((on ? 89.3f : 84.7f) * u, y + 3.5f * u, 2.6f * u, p);
             }
         }
+        bar(c, u);
+    }
+
+    // signal, Wi-Fi and battery of the chosen set in the top right corner; the phone's own look like "thin"
+    private void bar(Canvas c, float u) {
+        String set = status.isEmpty() ? "thin" : status;
+        float k = .52f * u, y = 3.5f * u;
+        Icons.draw(c, StatusIcons.signal(set, 3), 59 * u, y, k, 0xffffffff);
+        Icons.draw(c, StatusIcons.wifi(set, 3, 0, false), 71.5f * u, y, k, 0xffffffff);
+        Icons.draw(c, StatusIcons.shell(set), 81 * u, y, k, 0xffffffff);
+        Icons.draw(c, StatusIcons.charge(set, 7, false), 81 * u, y, k, 0xffffffff);
     }
 
     byte[] jpeg(int page) {

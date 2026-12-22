@@ -14,7 +14,7 @@ import java.util.TreeMap;
 import java.util.zip.ZipEntry;
 import java.util.zip.ZipFile;
 
-// Reads the colours of an apk's resources.arsc and writes the small tables of theme overlays (no Android classes here,
+// Reads the colours and drawable files of an apk's resources.arsc and writes the small tables of theme overlays (no Android classes here,
 // so it can be tested on a computer).
 final class Arsc {
     static final int REF = 1, STRING = 3, ARGB8 = 0x1c, RGB8 = 0x1d, ARGB4 = 0x1e, RGB4 = 0x1f;
@@ -36,8 +36,16 @@ final class Arsc {
         boolean night() { return config.length > 29 && (config[29] & 0x30) == 0x20; }
     }
 
+    // a drawable or colour list kept as a file inside the apk
+    static final class FileRes {
+        final String type, name, path;
+        final byte[] config;
+        FileRes(String type, String name, byte[] config, String path) { this.type = type; this.name = name; this.config = config; this.path = path; }
+    }
+
     static final class Table {
-        String pkg = "";
+        String pkg = "", apk = "";
+        final List<FileRes> files = new ArrayList<>();
         final Map<String, List<Variant>> colors = new TreeMap<>();
         final Map<Integer, String> idToName = new LinkedHashMap<>();
 
@@ -67,7 +75,9 @@ final class Arsc {
                 while (off < b.length && (n = in.read(b, off, b.length - off)) > 0) off += n;
             }
         }
-        return parse(ByteBuffer.wrap(b).order(ByteOrder.LITTLE_ENDIAN));
+        Table t = parse(ByteBuffer.wrap(b).order(ByteOrder.LITTLE_ENDIAN));
+        t.apk = apk;
+        return t;
     }
 
     static Table parse(ByteBuffer b) {
@@ -87,12 +97,15 @@ final class Arsc {
         t.pkg = n.toString();
         int typePool = p + b.getInt(p + 268), keyPool = p + b.getInt(p + 276);
         int types = b.getInt(typePool + 8);
-        int color = 0;
-        for (int i = 0; i < types; i++) if (string(b, typePool, i).equals("color")) color = i + 1;
-        if (color == 0) return;
+        int color = 0, drawable = 0, global = u16(b, 2);
+        for (int i = 0; i < types; i++) {
+            String n1 = string(b, typePool, i);
+            if (n1.equals("color")) color = i + 1; else if (n1.equals("drawable")) drawable = i + 1;
+        }
         for (int o = p + u16(b, p + 2); o + 8 <= p + size; o += b.getInt(o + 4)) {
             if (b.getInt(o + 4) < 8) break;
-            if (u16(b, o) != 0x201 || (b.get(o + 8) & 0xff) != color) continue;
+            int type = b.get(o + 8) & 0xff;
+            if (u16(b, o) != 0x201 || type == 0 || type != color && type != drawable) continue;
             int flags = b.get(o + 9) & 0xff, count = b.getInt(o + 12), start = o + b.getInt(o + 16), head = o + u16(b, o + 2);
             int cs = b.getInt(o + 20);
             byte[] config = new byte[CONFIG];
@@ -113,6 +126,8 @@ final class Arsc {
                     int val = e + u16(b, e);
                     v = new Value(b.get(val + 3) & 0xff, b.getInt(val + 4));
                 }
+                if (v.type == STRING) t.files.add(new FileRes(type == color ? "color" : "drawable", key, config, string(b, global, v.data)));
+                if (type != color) continue;
                 t.idToName.put(id << 24 | color << 16 | entry, key);
                 List<Variant> l = t.colors.get(key);
                 if (l == null) t.colors.put(key, l = new ArrayList<>());
@@ -236,6 +251,72 @@ final class Arsc {
 
     private static void len(Out o, int n) { if (n > 0x7f) o.i8(0x80 | n >> 8); o.i8(n & 0xff); }
 
+    // attributes of a vector drawable, by resource id: Android looks them up in this order
+    private static final String[] VEC = {"height", "width", "viewportWidth", "viewportHeight", "fillColor", "pathData", "strokeColor", "strokeWidth", "strokeLineCap", "strokeLineJoin", "strokeAlpha", "fillAlpha"};
+    private static final int[] VEC_ID = {0x01010155, 0x01010159, 0x01010402, 0x01010403, 0x01010404, 0x01010405, 0x01010406, 0x01010407, 0x0101040b, 0x0101040c, 0x010104cb, 0x010104cc};
+
+    // one path of a vector: filled when stroke is 0, otherwise a line of that width with round ends
+    static final class Line {
+        final String d;
+        final float stroke, alpha;
+        Line(String d, float stroke, float alpha) { this.d = d; this.stroke = stroke; this.alpha = alpha; }
+    }
+
+    // a compiled vector drawable; width and height are both its size in dp and its coordinate field
+    static byte[] vector(int color, float w, float h, List<Line> lines) {
+        List<String> s = new ArrayList<>(java.util.Arrays.asList(VEC));
+        int n = s.size();
+        s.addAll(java.util.Arrays.asList("android", "http://schemas.android.com/apk/res/android", "vector", "path"));
+        for (Line l : lines) if (!s.contains(l.d)) s.add(l.d);
+        byte[] pool = pool(s);
+        Out x = new Out().u16(0x180).u16(8).i32(8 + 4 * n);
+        for (int i : VEC_ID) x.i32(i);
+        ns(x, 0x100, n);
+        start(x, n + 2, new int[][]{{n + 1, 0, -1, 5, dp(h)}, {n + 1, 1, -1, 5, dp(w)}, {n + 1, 2, -1, 4, Float.floatToIntBits(w)}, {n + 1, 3, -1, 4, Float.floatToIntBits(h)}});
+        for (Line l : lines) {
+            int d = s.indexOf(l.d), a = Float.floatToIntBits(l.alpha);
+            start(x, n + 3, l.stroke == 0 ? new int[][]{{n + 1, 4, -1, ARGB8, color}, {n + 1, 5, d, STRING, d}, {n + 1, 11, -1, 4, a}}
+                    : new int[][]{{n + 1, 5, d, STRING, d}, {n + 1, 6, -1, ARGB8, color}, {n + 1, 7, -1, 4, Float.floatToIntBits(l.stroke)}, {n + 1, 8, -1, 0x10, 1}, {n + 1, 9, -1, 0x10, 1}, {n + 1, 10, -1, 4, a}});
+            end(x, n + 3);
+        }
+        end(x, n + 2);
+        ns(x, 0x101, n);
+        return new Out().u16(3).u16(8).i32(8 + pool.length + x.size()).raw(pool).raw(x.bytes()).bytes();
+    }
+
+    private static int dp(float v) { return Math.round(v * 128) << 8 | 0x10 | 1; } // fixed point 16.7, unit dp
+
+    interface Tint { int to(int color); } // the same colour when it is to stay
+
+    // changes the literal colours of a compiled xml in place; null when there is nothing to change or when the file cannot be
+    // moved into an overlay: there, references to resources with a type number the overlay uses itself would be redirected
+    static byte[] recolour(byte[] in, Tint tint, int ownTypes) {
+        if (in.length < 8 || in[0] != 3 || in[1] != 0) return null;
+        byte[] out = in.clone();
+        ByteBuffer b = ByteBuffer.wrap(out).order(ByteOrder.LITTLE_ENDIAN);
+        boolean changed = false;
+        for (int o = 8; o + 8 <= out.length; ) {
+            int type = u16(b, o), size = b.getInt(o + 4);
+            if (size < 8) return null;
+            if (type == 0x180) { for (int i = o + 8; i + 4 <= o + size; i += 4) if (own(b.getInt(i), ownTypes)) return null; }
+            else if (type == 0x102) {
+                int base = o + 16 + u16(b, o + 24), step = u16(b, o + 26), n = u16(b, o + 28);
+                for (int i = 0; i < n; i++) {
+                    int a = base + i * step, t = out[a + 15] & 0xff, v = b.getInt(a + 16);
+                    if (t == 1 || t == 2) { if (own(v, ownTypes)) return null; }
+                    else if (t >= ARGB8 && t <= RGB4) {
+                        int c = t == RGB8 || t == RGB4 ? v | 0xff000000 : v, k = tint.to(c);
+                        if (k != c) { b.putInt(a + 16, k); out[a + 15] = ARGB8; changed = true; }
+                    }
+                }
+            }
+            o += size;
+        }
+        return changed ? out : null;
+    }
+
+    private static boolean own(int id, int ownTypes) { return id >>> 24 == 0x7f && (id >> 16 & 0xff) <= ownTypes; }
+
     // the binary AndroidManifest.xml of an overlay for the given app
     static byte[] manifest(String target) {
         // attribute names first, in the order of their resource ids below
@@ -243,7 +324,7 @@ final class Arsc {
                 "http://schemas.android.com/apk/res/android", "package", "manifest", "uses-sdk", "application", "overlay", target + "overLayZTE", target};
         byte[] pool = pool(java.util.Arrays.asList(s));
         Out x = new Out().u16(0x180).u16(8).i32(8 + 20).i32(0x0101020c).i32(0x01010270).i32(0x0101000c).i32(0x0101001c).i32(0x01010021);
-        ns(x, 0x100);
+        ns(x, 0x100, 5);
         start(x, 8, new int[][]{{-1, 7, 12, STRING, 12}});
         start(x, 9, new int[][]{{6, 0, -1, 0x10, 21}, {6, 1, -1, 0x10, 30}});
         end(x, 9);
@@ -252,11 +333,11 @@ final class Arsc {
         start(x, 11, new int[][]{{6, 3, -1, 0x10, 1}, {6, 4, 13, STRING, 13}});
         end(x, 11);
         end(x, 8);
-        ns(x, 0x101);
+        ns(x, 0x101, 5);
         return new Out().u16(3).u16(8).i32(8 + pool.length + x.size()).raw(pool).raw(x.bytes()).bytes();
     }
 
-    private static void ns(Out x, int type) { x.u16(type).u16(16).i32(24).i32(1).i32(-1).i32(5).i32(6); }
+    private static void ns(Out x, int type, int prefix) { x.u16(type).u16(16).i32(24).i32(1).i32(-1).i32(prefix).i32(prefix + 1); }
 
     private static void start(Out x, int name, int[][] attrs) {
         x.u16(0x102).u16(16).i32(36 + 20 * attrs.length).i32(1).i32(-1).i32(-1).i32(name).u16(20).u16(20).u16(attrs.length).u16(0).u16(0).u16(0);
