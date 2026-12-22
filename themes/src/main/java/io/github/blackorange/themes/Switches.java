@@ -23,7 +23,7 @@ final class Switches {
         if (key.equals("line")) {
             float a = h * .33f;
             p.setAlpha(p.getAlpha() * 45 / 100);
-            c.drawRoundRect(new RectF(box.left + h * .12f, box.top + a, box.right - h * .12f, box.bottom - a), h, h, p);
+            c.drawRoundRect(new RectF(box.left + h * .12f, box.top + a, box.right - h * .12f, box.bottom - a), h * .17f, h * .17f, p);
         } else if (key.equals("outline")) {
             float w = h * .085f, i = w / 2;
             p.setStyle(Paint.Style.STROKE);
