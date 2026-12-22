@@ -192,10 +192,10 @@ public class ExtrasActivity extends Activity {
             Intent i = new Intent(Intent.ACTION_OPEN_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE).setType("*/*");
             try { startActivityForResult(i, PICK_THEME); } catch (Exception e) { toast("No file picker"); }
         }));
-        col.addView(row("Test theme (turquoise)", "The built-in sample, installed the same way: tap GS_Turquoise on the page that opens", "INSTALL", false, v -> {
+        col.addView(row("Test theme (turquoise)", "The built-in sample, installed the same way: tap GS_Turquoise_2 on the page that opens", "INSTALL", false, v -> {
             if (!themeAppReady()) return;
             new Thread(() -> {
-                try (java.io.InputStream in = getAssets().open("test_theme.zmtp")) { installTheme(in, "GS_Turquoise"); }
+                try (java.io.InputStream in = getAssets().open("test_theme.zmtp")) { installTheme(in, "GS_Turquoise_2"); }
                 catch (Exception e) { runOnUiThread(() -> toast("No theme file in the app")); }
             }).start();
         }));
@@ -365,6 +365,8 @@ public class ExtrasActivity extends Activity {
                     .setMessage("The zip needs " + (d ? "overlays/<app>/resources.apk" : "description.xml at its top level") + ".").setPositiveButton("OK", null).show(); });
             return;
         }
+        // without recompiled=true the theme app silently strips every overlay from the zip before applying it
+        try { markRecompiled(src); } catch (Exception e) { runOnUiThread(() -> toast("Could not rewrite description.xml")); return; }
         String dst = "/sdcard/Theme/" + id + ".zip";
         String out = Grant.sh("appops set com.zte.beautify MANAGE_EXTERNAL_STORAGE allow; mkdir -p /sdcard/Theme && cp '" + src.getAbsolutePath() + "' '" + dst + "' && echo copied");
         String shown = id;
@@ -378,6 +380,31 @@ public class ExtrasActivity extends Activity {
                     .setMessage("Tap it on the page that opens. Then come back and open My themes to apply it.")
                     .setPositiveButton("OPEN PAGE", (d, w) -> themePage(96, "Theme files")).setNegativeButton("Close", null).show();
         });
+    }
+
+    static void markRecompiled(java.io.File f) throws java.io.IOException {
+        java.io.File tmp = new java.io.File(f.getPath() + ".tmp");
+        try (java.util.zip.ZipFile z = new java.util.zip.ZipFile(f);
+             java.util.zip.ZipOutputStream o = new java.util.zip.ZipOutputStream(new java.io.FileOutputStream(tmp))) {
+            byte[] buf = new byte[65536];
+            for (java.util.Enumeration<? extends java.util.zip.ZipEntry> e = z.entries(); e.hasMoreElements(); ) {
+                java.util.zip.ZipEntry in = e.nextElement();
+                o.putNextEntry(new java.util.zip.ZipEntry(in.getName()));
+                try (java.io.InputStream is = z.getInputStream(in)) {
+                    int n;
+                    if (in.getName().equals("description.xml")) {
+                        java.io.ByteArrayOutputStream d = new java.io.ByteArrayOutputStream();
+                        while ((n = is.read(buf)) > 0) d.write(buf, 0, n);
+                        String x = d.toString("UTF-8").replaceAll("<item\\s+key=\"recompiled\"[^>]*/>", "");
+                        int end = x.lastIndexOf("</");
+                        if (end < 0) throw new java.io.IOException("description.xml");
+                        o.write((x.substring(0, end) + "<item key=\"recompiled\" value=\"true\"/>\n" + x.substring(end)).getBytes("UTF-8"));
+                    } else while ((n = is.read(buf)) > 0) o.write(buf, 0, n);
+                }
+                o.closeEntry();
+            }
+        }
+        if (!tmp.renameTo(f)) throw new java.io.IOException("rename");
     }
 
     // pages of ZTE Themes: 96 = files in the Theme folder, 1 = installed themes
