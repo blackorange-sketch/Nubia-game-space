@@ -166,6 +166,25 @@ public class ExtrasActivity extends Activity {
                         .setMessage(out.trim()).setPositiveButton("OK", null).show());
             }).start();
         }));
+        // read only: what the ROM's theme service works with, and two stock theme packages to study the format
+        col.addView(row("Themes report", "Lists the ROM's theme files and copies the two smallest packages → Download/gs_themes/. Changes nothing",
+                "EXPORT", false, v -> {
+            if (!Grant.shizukuRunning() || !Grant.shizukuAllowed()) { toast("Start Shizuku and allow Game Space"); return; }
+            toast("Exporting…");
+            new Thread(() -> {
+                String d = "/sdcard/Download/gs_themes";
+                String out = Grant.sh("mkdir -p " + d + "; { echo '## service'; service list | grep -i theme; "
+                        + "echo '## app'; pm path com.zte.beautify; dumpsys package com.zte.beautify | grep -E 'versionName|enabled=' | head -3; "
+                        + "echo '## props'; getprop | grep -i theme; "
+                        + "echo '## files'; for r in /system/media/theme /system_ext/media/theme /product/media/theme /data/theme /data/resource-cache/theme; do "
+                        + "echo \"# $r\"; ls -lR $r 2>&1 | head -150; done; } > " + d + "/report.txt; "
+                        + "find /system/media/theme /system_ext/media/theme /product/media/theme -type f \\( -name '*.zmtp' -o -name '*.zip' \\) "
+                        + "-exec ls -l {} + 2>/dev/null | sort -k5 -n | head -2 | awk '{print $NF}' | while read f; do cp \"$f\" " + d + "/; done; "
+                        + "ls -l " + d);
+                runOnUiThread(() -> new android.app.AlertDialog.Builder(this).setTitle("Download/gs_themes")
+                        .setMessage(out.trim()).setPositiveButton("OK", null).show());
+            }).start();
+        }));
         // which graphics drivers the phone has and which apps use which
         col.addView(row("GPU drivers", "The ROM's driver, the updatable Qualcomm driver and which apps are opted in / out",
                 "CHECK", false, v -> {

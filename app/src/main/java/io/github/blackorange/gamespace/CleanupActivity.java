@@ -47,7 +47,7 @@ public class CleanupActivity extends Activity {
             {"com.quicinc.voice.activation", "Voice wake-up", "\"Hey Google\" with the screen off"},
             {"com.android.mipop", "Floating assistant", "ZTE's floating button"},
             {"com.zte.privacyzone", "Privacy zone", "ZTE's private space"},
-            {"com.zte.beautify com.zte.beautifyadapter", "Beauty filters", "Face beauty in selfies and video calls"},
+            {"com.zte.beautify com.zte.beautifyadapter", "ZTE Themes", "The theme, wallpaper, font and AOD store: keep it on if you use themes"},
             {"com.google.android.projection.gearhead", "Android Auto", "Keep it if you connect the phone to a car"},
             {"com.google.android.apps.tachyon", "Google Meet", "Video calls"},
             {"com.google.android.marvin.talkback", "TalkBack", "Screen reader"},
