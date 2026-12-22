@@ -1,0 +1,42 @@
+plugins { id 'com.android.application' }
+
+android {
+    namespace 'io.github.blackorange.themes'
+    compileSdk 34
+    defaultConfig {
+        applicationId 'io.github.blackorange.themes'
+        minSdk 29
+        targetSdk 34
+        versionCode((project.findProperty('versionCode') ?: '1') as Integer)
+        versionName(project.findProperty('versionName') ?: 'dev')
+    }
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_1_8
+        targetCompatibility JavaVersion.VERSION_1_8
+    }
+    signingConfigs {
+        // a fixed key in the repository: every build is signed the same way and installs over the previous one
+        main {
+            storeFile file('../app/gamespace.keystore')
+            storePassword 'gamespace'
+            keyAlias 'gamespace'
+            keyPassword 'gamespace'
+        }
+    }
+    buildTypes {
+        debug { signingConfig signingConfigs.main }
+        // R8: smaller APK, faster start; the rules keep what Shizuku reaches by reflection
+        release {
+            signingConfig signingConfigs.main
+            minifyEnabled true
+            shrinkResources true
+            proguardFiles getDefaultProguardFile('proguard-android-optimize.txt'), 'proguard-rules.pro'
+        }
+    }
+}
+
+dependencies {
+    // Shizuku (optional): copies the theme file without the all-files access, restarts the launcher, reads the log
+    implementation 'dev.rikka.shizuku:api:13.1.5'
+    implementation 'dev.rikka.shizuku:provider:13.1.5'
+}

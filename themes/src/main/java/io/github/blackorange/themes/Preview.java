@@ -1,0 +1,135 @@
+package io.github.blackorange.themes;
+
+import android.content.Context;
+import android.graphics.Bitmap;
+import android.graphics.Canvas;
+import android.graphics.Paint;
+import android.graphics.Path;
+import android.graphics.Rect;
+import android.graphics.RectF;
+import android.view.View;
+
+import java.io.ByteArrayOutputStream;
+
+// Draws what the theme changes: 0 = home screen, 1 = panel, 2 = Settings. The theme's own preview pictures come from here too.
+final class Preview extends View {
+    int accent, tiles, page;
+    String shape = "squircle";
+    Bitmap wallpaper;
+    private static final int[] ICONS = {0xffef5350, 0xffffb300, 0xff66bb6a, 0xff42a5f5, 0xffab47bc, 0xff8d6e63, 0xff26a69a, 0xffec407a};
+
+    Preview(Context c, int page) { super(c); this.page = page; }
+
+    @Override protected void onMeasure(int w, int h) {
+        int ww = MeasureSpec.getSize(w);
+        setMeasuredDimension(ww, Math.round(ww * 2.1f));
+    }
+
+    @Override protected void onDraw(Canvas c) {
+        Path clip = new Path();
+        float r = getWidth() * 0.09f;
+        clip.addRoundRect(new RectF(0, 0, getWidth(), getHeight()), r, r, Path.Direction.CW);
+        c.save();
+        c.clipPath(clip);
+        draw(c, page, getWidth(), getHeight());
+        c.restore();
+    }
+
+    void draw(Canvas c, int page, float w, float h) {
+        Paint p = new Paint(Paint.ANTI_ALIAS_FLAG | Paint.FILTER_BITMAP_FLAG);
+        c.drawColor(0xff000000);
+        float u = w / 100;
+        if (page < 2) {
+            if (wallpaper != null) {
+                float k = Math.max(w / wallpaper.getWidth(), h / wallpaper.getHeight());
+                int sw = Math.round(w / k), sh = Math.round(h / k), sx = (wallpaper.getWidth() - sw) / 2, sy = (wallpaper.getHeight() - sh) / 2;
+                c.drawBitmap(wallpaper, new Rect(sx, sy, sx + sw, sy + sh), new RectF(0, 0, w, h), p);
+            } else {
+                p.setShader(new android.graphics.LinearGradient(0, 0, w, h, mix(accent, 0xff000000, .55f), 0xff0a0c10, android.graphics.Shader.TileMode.CLAMP));
+                c.drawRect(0, 0, w, h, p);
+                p.setShader(null);
+            }
+        }
+        if (page == 0) {
+            p.setColor(0xffffffff);
+            p.setTextSize(17 * u);
+            p.setTextAlign(Paint.Align.CENTER);
+            c.drawText("10:00", 50 * u, 42 * u, p);
+            for (int i = 0; i < 8; i++) {
+                float x = (8 + 22.5f * (i % 4)) * u, y = h - (62 - 27 * (i / 4)) * u;
+                p.setColor(i == 5 ? accent : ICONS[i]);
+                c.drawPath(Shapes.path(shape, x, y, 16.5f * u), p);
+                p.setColor(0xccffffff);
+                c.drawCircle(x + 8.25f * u, y + 8.25f * u, 3.4f * u, p);
+            }
+        } else if (page == 1) {
+            c.drawColor(0xb0000000);
+            p.setColor(0xffffffff);
+            p.setTextSize(13 * u);
+            c.drawText("10:00", 7 * u, 26 * u, p);
+            for (int i = 0; i < 4; i++) {
+                float x = (6 + 45 * (i % 2)) * u, y = (36 + 20 * (i / 2)) * u;
+                p.setColor(i == 0 ? tiles : 0x40ffffff);
+                c.drawRoundRect(new RectF(x, y, x + 42 * u, y + 16 * u), 8 * u, 8 * u, p);
+                p.setColor(0xffffffff);
+                c.drawCircle(x + 8 * u, y + 8 * u, 2.6f * u, p);
+                c.drawRoundRect(new RectF(x + 15 * u, y + 6.6f * u, x + 33 * u, y + 9.2f * u), u, u, p);
+            }
+            p.setColor(tiles);
+            c.drawCircle(12 * u, 85 * u, 5.8f * u, p);
+            p.setColor(0x60ffffff);
+            c.drawRoundRect(new RectF(22 * u, 79.5f * u, 93 * u, 90.5f * u), 5.5f * u, 5.5f * u, p);
+            p.setColor(0xffe6e6e6);
+            c.drawRoundRect(new RectF(22 * u, 79.5f * u, 50 * u, 90.5f * u), 5.5f * u, 5.5f * u, p);
+            for (int i = 0; i < 12; i++) {
+                float x = (14.5f + 23.7f * (i % 4)) * u, y = (106 + 28 * (i / 4)) * u;
+                p.setColor(i == 1 || i == 3 || i == 4 || i == 7 || i == 10 ? tiles : 0xff3a3a3c);
+                c.drawCircle(x, y, 8.3f * u, p);
+                p.setColor(0xffffffff);
+                c.drawCircle(x, y, 2.8f * u, p);
+            }
+        } else {
+            p.setColor(0xffe0e0e0);
+            c.drawRoundRect(new RectF(8 * u, 15 * u, 42 * u, 19 * u), 2 * u, 2 * u, p);
+            for (int i = 0; i < 2; i++) {
+                float x = (6 + 46 * i) * u;
+                p.setColor(i == 0 ? accent : 0xff1b1b1d);
+                c.drawRoundRect(new RectF(x, 28 * u, x + 42 * u, 60 * u), 5 * u, 5 * u, p);
+                p.setColor(0xffffffff);
+                c.drawCircle(x + 9 * u, 37 * u, 3.6f * u, p);
+                c.drawRoundRect(new RectF(x + 5 * u, 49 * u, x + 28 * u, 52 * u), u, u, p);
+            }
+            p.setColor(0xff1b1b1d);
+            c.drawRoundRect(new RectF(7 * u, 72 * u, 93 * u, 77.5f * u), 2.8f * u, 2.8f * u, p);
+            p.setColor(accent);
+            c.drawRoundRect(new RectF(7 * u, 72 * u, 45 * u, 77.5f * u), 2.8f * u, 2.8f * u, p);
+            for (int i = 0; i < 5; i++) {
+                float y = (90 + 21 * i) * u;
+                p.setColor(0xffd6d6d6);
+                c.drawRoundRect(new RectF(7 * u, y, (42 + 7 * (i % 3)) * u, y + 3.2f * u), u, u, p);
+                p.setColor(0xff6c6c70);
+                c.drawRoundRect(new RectF(7 * u, y + 6 * u, (54 + 5 * (i % 2)) * u, y + 8.4f * u), u, u, p);
+                boolean on = i % 2 == 0;
+                p.setColor(on ? accent : 0xff48484c);
+                c.drawRoundRect(new RectF(81 * u, y, 93 * u, y + 7 * u), 3.5f * u, 3.5f * u, p);
+                p.setColor(0xffffffff);
+                c.drawCircle((on ? 89.3f : 84.7f) * u, y + 3.5f * u, 2.6f * u, p);
+            }
+        }
+    }
+
+    byte[] jpeg(int page) {
+        Bitmap b = Bitmap.createBitmap(720, 1560, Bitmap.Config.ARGB_8888);
+        draw(new Canvas(b), page, 720, 1560);
+        ByteArrayOutputStream o = new ByteArrayOutputStream();
+        b.compress(Bitmap.CompressFormat.JPEG, 90, o);
+        b.recycle();
+        return o.toByteArray();
+    }
+
+    static int mix(int a, int b, float t) {
+        int r = 0xff;
+        for (int s = 16; s >= 0; s -= 8) r = r << 8 | Math.round((a >> s & 255) * (1 - t) + (b >> s & 255) * t);
+        return r;
+    }
+}

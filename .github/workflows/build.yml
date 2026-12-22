@@ -17,10 +17,11 @@ jobs:
       - name: Build
         run: |
           yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --licenses >/dev/null || true
-          gradle assembleRelease -PversionCode=${{ github.run_number }} -PversionName=1.0.${{ github.run_number }} --no-daemon
+          gradle :app:assembleRelease :themes:assembleRelease -PversionCode=${{ github.run_number }} -PversionName=1.0.${{ github.run_number }} --no-daemon
           cp app/build/outputs/apk/release/app-release.apk game-space.apk
+          cp themes/build/outputs/apk/release/themes-release.apk nubia-themes.apk
       - uses: actions/upload-artifact@v4
-        with: { name: game-space, path: game-space.apk }
+        with: { name: game-space, path: "*.apk" }
       # every build of main: the "latest" pre-release carries the APK
       - name: Publish
         env: { GH_TOKEN: '${{ github.token }}' }
@@ -28,4 +29,4 @@ jobs:
           git tag -f latest "$GITHUB_SHA" && git push -f origin refs/tags/latest
           gh release view latest >/dev/null 2>&1 || gh release create latest --title "Game Space (latest build)" --notes "Built from main." --prerelease --target "$GITHUB_SHA"
           gh release edit latest --notes "Built from \`${GITHUB_SHA::7}\` ($(date -u +%F\ %H:%M) UTC)." --prerelease
-          gh release upload latest game-space.apk --clobber
+          gh release upload latest game-space.apk nubia-themes.apk --clobber
