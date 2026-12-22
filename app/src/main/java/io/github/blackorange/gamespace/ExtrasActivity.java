@@ -194,6 +194,17 @@ public class ExtrasActivity extends Activity {
                     .setNegativeButton("Cancel", null).setPositiveButton("Apply", (d, w) -> testTheme()).show();
         }));
         col.addView(row("ZTE Themes", "The phone's own theme app: go back to a stock theme here", "OPEN", false, v -> openThemes()));
+        // the stock theme app's apk, to see where it looks for themes (pm path fails on this ROM: use dumpsys)
+        col.addView(row("Theme app export", "Copies the ZTE Themes APKs → Download/gs_beautify/. Changes nothing", "EXPORT", false, v -> {
+            if (!Grant.shizukuRunning() || !Grant.shizukuAllowed()) { toast("Start Shizuku and allow Game Space"); return; }
+            toast("Copying…");
+            new Thread(() -> {
+                String out = Grant.sh("D=/sdcard/Download/gs_beautify; mkdir -p $D; for p in com.zte.beautify com.zte.beautifyadapter; do "
+                        + "c=$(dumpsys package $p | grep -m1 'codePath=' | cut -d= -f2); for a in $c/*.apk; do [ -f \"$a\" ] && cp \"$a\" $D/$p-$(basename \"$a\"); done; done; ls -l $D");
+                runOnUiThread(() -> new android.app.AlertDialog.Builder(this).setTitle("Download/gs_beautify")
+                        .setMessage(out.trim()).setPositiveButton("OK", null).show());
+            }).start();
+        }));
         // which graphics drivers the phone has and which apps use which
         col.addView(row("GPU drivers", "The ROM's driver, the updatable Qualcomm driver and which apps are opted in / out",
                 "CHECK", false, v -> {
