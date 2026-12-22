@@ -384,6 +384,7 @@ public class MainActivity extends Activity {
         LinearLayout ms = row();
         ms.setPadding(0, dp(8), 0, 0);
         ms.addView(chip(t("Xiaomi super wallpaper", "Супершпалери Xiaomi"), x -> planets()));
+        ms.addView(chip(t("Smoother", "Плавніше"), x -> smoother()));
         col.addView(ms);
 
         // install
@@ -705,6 +706,18 @@ public class MainActivity extends Activity {
                 .setPositiveButton(t("From the lock screen", "З блокування"), (y, w) -> work(() -> planet(l.get(i), false)))
                 .setNegativeButton(t("From the AOD", "З AOD"), (y, w) -> work(() -> planet(l.get(i), true))).show());
         if (n.length == 1) go.onClick(null, 0); else new AlertDialog.Builder(this).setTitle(t("Xiaomi super wallpaper", "Супершпалери Xiaomi")).setItems(n, go).show();
+    }
+
+    // a lighter scene for the super wallpaper in use. It forgets this when its process starts anew, so the choice is a button, not a setting
+    void smoother() {
+        android.app.WallpaperInfo now = android.app.WallpaperManager.getInstance(this).getWallpaperInfo();
+        if (now == null || !now.getPackageName().startsWith("com.miui.miwallpaper")) { toast(t("Set a Xiaomi super wallpaper first", "Спершу постав супершпалери Xiaomi")); return; }
+        float[] v = {.75f, .6f, .5f, .4f};
+        String[] n = {t("75 %: as it was", "75 %: як було"), t("60 %: a little softer", "60 %: трохи м'якша картинка"), "50 %", t("40 %: the lightest", "40 %: найлегше")};
+        new AlertDialog.Builder(this).setTitle(t("Resolution of the scene", "Роздільність сцени")).setItems(n, (x, i) -> {
+            startActivity(new Intent(this, ScaleActivity.class).putExtra("scale", v[i]));
+            if (Shell.ready()) work(() -> Shell.run("cmd package compile -m speed " + now.getPackageName())); // its Java part ahead of time
+        }).show();
     }
 
     void planet(android.content.pm.ServiceInfo s, boolean fromAod) {
