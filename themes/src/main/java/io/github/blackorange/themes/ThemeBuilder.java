@@ -73,6 +73,7 @@ final class ThemeBuilder {
         String switches = "";     // look of the on/off switches, "" = the phone's own
         boolean inApps = true;    // icons and buttons inside the system apps too
         Images images;            // recolours pictures; null: xml only
+        float plate = -1;         // corner radius of the plates in Settings, dp; -1: leave them round
         int switchOn = 0;         // colour of a switch that is on, 0 = accent
         final Map<String, Map<String, Picture>> pictures = new LinkedHashMap<>(); // app -> drawable -> its new picture
         boolean knobs;            // switch knobs take the accent (on) and grey (off)
@@ -154,6 +155,7 @@ final class ThemeBuilder {
     // a png at 640 dpi: 4 pixels per dp
     static final class Picture {
         final byte[] png;
+        boolean night;         // for the dark mode only
         final boolean colours; // keep them although the app tints the icon
         Picture(byte[] png, boolean colours) { this.png = png; this.colours = colours; }
     }
@@ -163,10 +165,7 @@ final class ThemeBuilder {
     // in the app as well and the reference holds whichever way the system resolves it
     private static final String SPARE = "vertu_.*|signal_cellular_[0-4]_bar_sb.*|pencil_battery_.*";
 
-    // Settings only for now: a mistake there closes one app, in SystemUI it would take the panel and the status bar along
-    static boolean coloured(String pkg) { return pkg.equals("com.android.settings"); }
-
-    private static void pictures(String pkg, Map<String, Picture> m, Arsc.Table t, Arsc.Builder b, Map<String, byte[]> files, Map<String, String> links) {
+    private static void pictures(Map<String, Picture> m, Arsc.Table t, Arsc.Builder b, Map<String, byte[]> files, Map<String, String> links) {
         Map<String, Integer> variants = new java.util.TreeMap<>();
         for (Arsc.FileRes f : t.files) {
             if (!f.type.equals("drawable")) continue;
@@ -180,8 +179,7 @@ final class ThemeBuilder {
             String n = e.getKey();
             if (!variants.containsKey(n)) continue;
             Picture p = e.getValue();
-            if (p.colours && !coloured(pkg)) continue;
-            if (!p.colours) { b.remove("drawable", n); b.add("drawable", n, Arsc.config(false, 640), png(files, n, p)); continue; }
+            if (!p.colours) { b.remove("drawable", n); b.add("drawable", n, Arsc.config(p.night, 640), png(files, n, p)); continue; }
             String id = put.get(p);
             while (id == null && spare.hasNext()) {
                 String s = spare.next();
@@ -253,7 +251,10 @@ final class ThemeBuilder {
         Map<String, String> links = new LinkedHashMap<>(); // file -> name of the picture it shows
         drawables(t, b, files, d);
         if (pkg.equals("com.android.systemui")) StatusIcons.add(d.status, t, b, files);
-        if (d.pictures.containsKey(pkg)) pictures(pkg, d.pictures.get(pkg), t, b, files, links);
+        if (d.pictures.containsKey(pkg)) pictures(d.pictures.get(pkg), t, b, files, links);
+        // the plates of the icons in the list of Settings: 34 dp, round unless told otherwise
+        if (pkg.equals("com.android.settings") && d.plate >= 0) for (String c : new String[]{"top_left", "top_right", "bottom_left", "bottom_right"})
+            b.add("dimen", "mfv_mainlist_icon_" + c, Arsc.config(false, 0), 5, Math.round(d.plate * 128) << 8 | 0x10 | 1);
         if (b.types.isEmpty() && !pkg.equals("androidzte")) return null;
         files.put("AndroidManifest.xml", Arsc.manifest(pkg));
         if (d.shortcut != null && (pkg.equals("com.android.systemui") || pkg.equals("com.android.settings"))) {

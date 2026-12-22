@@ -147,6 +147,47 @@ final class Pictures {
         return new ThemeBuilder.Picture(Icons.png(place(w, box(w), 160, 160, new RectF(0, 0, 160, 160), false, 255)), false);
     }
 
+    // Icons of the panel: Xiaomi's name and state -> ZTE's drawables. When a tile is switched on, ZTE plays an animation and leaves
+    // its last frame there, so the animations are replaced too. The torch is not in the list: the lock screen casts its animation
+    // to AnimatedVectorDrawable and SystemUI would crash. Neither is the SIM card, whose icon tells which card is in use
+    private static final String[][] PANEL = {
+            {"wifi_on", "ic_qs_signal_wifi_4_bar_on", "qs_signal_wifi_4_no_bar", "signal_wifi_4_bar", "ic_qs_signal_wifi_4_bar_on_from_off_animation", "signal_wifi_lock_4_bar"},
+            {"bluetooth_on", "bluetooth", "bluetooth_connected", "bluetooth_searching"}, {"cellular_on", "data", "data_animation"},
+            {"airplane_on", "ic_qs_air_plane_mode_icon", "ic_qs_air_plane_mode_turn_on_animation"}, {"hotspot_on", "ic_qs_hotspot_on", "wifitethering_animation"},
+            {"location_on", "place", "place_animation"}, {"nfc_on", "nfc", "nfc_animation"}, {"screen_shot_on", "capture_screen"}, {"power_save_on", "smart_power_save"},
+            {"quiet_on", "do_not_disturb_2", "donotdisturb_on"}, {"paper_mode_on", "brightness_eyes", "brightnesseyes_animation", "read_mode"}, {"screen_lock_off", "screen_lock_portrait"},
+            {"mute_off", "ic_volume_ringer_mfv", "notificationsoff_on"}, {"mute_on", "ic_volume_ringer_mute_mfv", "vibration_notificationsoff"}, {"vibrate_on", "ic_volume_ringer_vibrate_mfv", "notifications_vibration"}};
+
+    static boolean hasPanel(File dir) { String[] l = dir.list(); if (l != null) for (String n : l) if (n.startsWith("qs_")) return true; return false; }
+
+    static Map<String, ThemeBuilder.Picture> panel(File dir) {
+        Map<String, ThemeBuilder.Picture> m = new LinkedHashMap<>();
+        for (String[] r : PANEL) {
+            Bitmap b = load(dir, "qs_" + r[0]);
+            if (b == null) b = load(dir, "qs_" + (r[0].endsWith("_on") ? r[0].replaceAll("_on$", "_off") : r[0].replaceAll("_off$", "_on")));
+            if (b == null) continue;
+            ThemeBuilder.Picture p = glyph(b, box(b));
+            for (int i = 1; i < r.length; i++) {
+                // the volume dialog shows the bells untinted, dark on light in the day: white ones only for the night
+                if (r[i].startsWith("ic_volume_ringer")) { ThemeBuilder.Picture q = new ThemeBuilder.Picture(p.png, false); q.night = true; m.put(r[i], q); }
+                else m.put(r[i], p);
+            }
+        }
+        // the strength of a connected network, from the status bar of the same theme
+        Bitmap full = load(dir, "stat_sys_wifi_signal_4");
+        if (full != null && !coloured(full) && m.containsKey("signal_wifi_4_bar")) for (int i = 0; i <= 4; i++) {
+            Bitmap b = load(dir, "stat_sys_wifi_signal_" + i);
+            if (b == null || b.getWidth() != full.getWidth() || b.getHeight() != full.getHeight()) continue;
+            ThemeBuilder.Picture p = glyph(b, box(full));
+            if (i < 4) for (String n : new String[]{"signal_wifi_" + i + "_bar", "signal_wifi_lock_" + i + "_bar"}) m.put(n, p);
+            for (int g = 4; g <= 6; g++) m.put("ic_qs_wifi_" + g + "_" + i, p);
+        }
+        return m;
+    }
+
+    // 24 dp with the sign in the middle; white, the panel tints it
+    private static ThemeBuilder.Picture glyph(Bitmap b, Rect from) { return new ThemeBuilder.Picture(Icons.png(place(b, from, 96, 96, new RectF(9, 9, 87, 87), false, 255)), false); }
+
     // full-colour icons for the rows of Settings, 34 dp; one that is only a rim gets a dark plate, else ZTE's gradient shows through
     static Map<String, ThemeBuilder.Picture> settings(File dir) {
         Map<String, ThemeBuilder.Picture> m = new LinkedHashMap<>();

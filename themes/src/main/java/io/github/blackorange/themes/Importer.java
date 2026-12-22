@@ -35,6 +35,7 @@ final class Importer {
 
     String title = "";
     int icons, accent, switchOn; // colours: 0 = the theme names none
+    int panel;                  // icons of the panel
     int status, settings;       // status bar pictures and icons of Settings found
     private final File parts;   // pictures for the status bar and Settings
     private final Map<String, java.util.TreeMap<Integer, byte[]>> films = new HashMap<>(); // numbered pictures of the always-on display
@@ -150,6 +151,11 @@ final class Importer {
         if (low.contains("nightmode/")) return;
         boolean ui = low.contains("systemui");
         if (ui && low.endsWith(".png") && lb.matches("stat_sys_signal_[0-5]|stat_sys_wifi_signal_[0-4]|stat_sys_battery")) { write(new File(parts, lb + ".png"), b); status++; return; }
+        if (ui && low.endsWith(".png") && lb.matches("ic_cc_qs_[a-z_]+_(on|off)")) {
+            File f = new File(parts, "qs_" + lb.substring(9) + ".png");
+            if (!f.exists() && size(b)[0] >= 24) { write(f, b); panel++; }
+            return;
+        }
         if (ui && low.endsWith(".png") && !low.endsWith(".9.png") && lb.equals("qs_background_enabled")) { write(new File(parts, "tile.png"), b); return; }
         if (low.contains("com.android.settings/") && low.endsWith(".png")) {
             for (int i = 0; i < SETTINGS.length; i++) for (int k = 1; k < SETTINGS[i].length; k++) {

@@ -505,9 +505,9 @@ public class MainActivity extends Activity {
             Paint p = new Paint(Paint.FILTER_BITMAP_FLAG);
             for (int i = 0; i < bar.length; i++) if (bar[i] != null) c.drawBitmap(bar[i], null, new android.graphics.RectF(at[i] * f, y, at[i] * f + bar[i].getWidth() / 4f * f, y + 14 * f), p);
         }, x -> { cur.status = "import"; refresh(false); });
-        boolean tile = new File(partsDir(cur), "tile.png").exists(), rows = Pictures.hasSettings(partsDir(cur));
+        boolean tile = new File(partsDir(cur), "tile.png").exists() || Pictures.hasPanel(partsDir(cur)), rows = Pictures.hasSettings(partsDir(cur));
         parts.setVisibility(tile || rows ? View.VISIBLE : View.GONE);
-        parts.setText((cur.parts ? "✓ " : "") + (rows ? tile ? t("Settings icons and panel tiles of the theme", "Значки Налаштувань і плитки шторки з теми") : t("Settings icons of the theme", "Значки Налаштувань із теми") : t("Panel tiles of the theme", "Плитки шторки з теми")));
+        parts.setText((cur.parts ? "✓ " : "") + (rows ? tile ? t("Settings and panel icons of the theme", "Значки Налаштувань і шторки з теми") : t("Settings icons of the theme", "Значки Налаштувань із теми") : t("Panel icons and tiles of the theme", "Значки й плитки шторки з теми")));
         parts.setBackground(box(CARD, cur.parts ? cur.accent : LINE));
         toggles.removeAllViews();
         for (int i = -1; i < Switches.KEYS.length; i++) {
@@ -680,7 +680,7 @@ public class MainActivity extends Activity {
                 new AlertDialog.Builder(this).setTitle(d.name).setMessage(t("Icons for your apps: ", "Значки для твоїх програм: ") + r.icons + " / " + apps
                         + t("\nHome wallpaper: ", "\nШпалери: ") + (r.home ? yes : no) + t("\nLock screen wallpaper: ", "\nШпалери блокування: ") + (r.lock ? yes : no)
                         + t("\nAccent: ", "\nАкцент: ") + (r.accent != 0 ? t("from the theme", "з теми") : r.home ? t("from the wallpaper", "зі шпалер") : no) + "\nAOD: " + (r.aod ? r.aodGif ? t("animation", "анімація") : yes : no)
-                        + t("\nStatus bar: ", "\nРядок стану: ") + (Pictures.hasStatus(partsDir(d)) ? yes : no) + t("\nSettings icons: ", "\nЗначки Налаштувань: ") + (r.settings > 0 ? String.valueOf(r.settings) : no)
+                        + t("\nStatus bar: ", "\nРядок стану: ") + (Pictures.hasStatus(partsDir(d)) ? yes : no) + t("\nPanel icons: ", "\nЗначки шторки: ") + (Pictures.hasPanel(partsDir(d)) ? yes : no) + t("\nSettings icons: ", "\nЗначки Налаштувань: ") + (r.settings > 0 ? String.valueOf(r.settings) : no)
                         + t("\n\nCheck the colour and build it.", "\n\nПеревір колір і збирай.")).setPositiveButton("OK", null).show();
             });
         });
@@ -921,9 +921,12 @@ public class MainActivity extends Activity {
         if (c.parts) {
             ThemeBuilder.Picture tile = Pictures.tile(partsDir(c));
             if (tile != null) ui.put("mfv_qs_tile_bg_circle", tile);
+            ui.putAll(Pictures.panel(partsDir(c)));
             d.pictures.put("com.android.settings", Pictures.settings(partsDir(c)));
         }
         d.pictures.put("com.android.systemui", ui);
+        boolean rows = c.parts && Pictures.hasSettings(partsDir(c));
+        d.plate = rows ? 9 : c.shape.equals("circle") ? -1 : c.shape.equals("square") ? 4 : c.shape.equals("octagon") ? 6 : 10;
         d.switches = c.switches;
         d.knobs = Switches.colouredKnob(c.switches);
         d.images = new ThemeBuilder.Images() {
