@@ -639,8 +639,8 @@ public class MainActivity extends Activity {
         File f = file(cur, "font");
         fontView.setTypeface(android.graphics.Typeface.DEFAULT);
         fontView.setText(t("Not chosen", "Не вибрано"));
-        fontText.setText(t("A .ttf, .otf or .ttc file; several files or a .zip of one family give real light and bold weights. Set separately from the theme, no Shizuku needed.",
-                "Файл .ttf, .otf чи .ttc; кілька файлів або .zip однієї родини дадуть справжні тонкі й жирні накреслення. Ставиться окремо від теми, Shizuku не потрібен."));
+        fontText.setText(t("A .ttf, .otf, .ttc or .mtz file; several files or a .zip of one family give real light and bold weights. Set separately from the theme, no Shizuku needed.",
+                "Файл .ttf, .otf, .ttc або .mtz зі шрифтом; кілька файлів або .zip однієї родини дадуть справжні тонкі й жирні накреслення. Ставиться окремо від теми, Shizuku не потрібен."));
         if (cur.font.isEmpty() || !f.exists()) return;
         android.graphics.Typeface tf = null;
         for (int i = 1; i >= 0 && tf == null; i--) try { tf = new android.graphics.Typeface.Builder(f).setTtcIndex(i).build(); } catch (Exception ignored) {}
@@ -667,7 +667,7 @@ public class MainActivity extends Activity {
         work(() -> {
             try {
                 List<Fonts.Face> faces = new ArrayList<>();
-                for (Uri u : l) try (InputStream in = getContentResolver().openInputStream(u)) { Fonts.read(Fonts.all(in), faces); }
+                for (Uri u : l) try (InputStream in = getContentResolver().openInputStream(u)) { Fonts.read(in, faces); }
                 StringBuilder n = new StringBuilder();
                 byte[] b = Fonts.pack(faces, n);
                 File tmp = new File(getFilesDir(), "font_tmp"); // the old file may be mapped by the sample on screen: replaced, not overwritten
@@ -739,8 +739,8 @@ public class MainActivity extends Activity {
 
     void importHelp() {
         new AlertDialog.Builder(this).setTitle(t("Theme from another phone", "Тема з іншого телефона"))
-                .setMessage(t("Xiaomi/Redmi/Poco (.mtz), Huawei/Honor (.hwt), Oppo/Realme (.theme), ZTE/Nubia (.zip).\n\nTaken: app icons, wallpapers, colours, status bar icons, panel tiles, Settings icons, the font, the AOD picture or animation. The layout of the other system (its panel, lock screen, widgets) does not exist here and is left out.",
-                        "Xiaomi/Redmi/Poco (.mtz), Huawei/Honor (.hwt), Oppo/Realme (.theme), ZTE/Nubia (.zip).\n\nБереться: значки програм, шпалери, кольори, значки рядка стану, плитки шторки, значки Налаштувань, шрифт, картинка або анімація AOD. Розмітки іншої системи (її шторки, екрана блокування, віджетів) тут немає, тому вона пропускається."))
+                .setMessage(t("Xiaomi/Redmi/Poco (.mtz), Huawei/Honor (.hwt), Oppo/Realme (.theme), ZTE/Nubia (.zip).\n\nA file with icons or a font only will do too: it can be added to the open theme.\n\nTaken: app icons, wallpapers, colours, status bar icons, panel tiles, Settings icons, the font, the AOD picture or animation. The layout of the other system (its panel, lock screen, widgets) does not exist here and is left out.",
+                        "Xiaomi/Redmi/Poco (.mtz), Huawei/Honor (.hwt), Oppo/Realme (.theme), ZTE/Nubia (.zip).\n\nПідійде й файл лише зі значками чи шрифтом: його можна додати до відкритої теми.\n\nБереться: значки програм, шпалери, кольори, значки рядка стану, плитки шторки, значки Налаштувань, шрифт, картинка або анімація AOD. Розмітки іншої системи (її шторки, екрана блокування, віджетів) тут немає, тому вона пропускається."))
                 .setPositiveButton(t("Choose a file", "Вибрати файл"), (d, w) -> pick("*/*", PICK_THEME)).setNegativeButton(t("Cancel", "Скасувати"), null).show();
     }
 
@@ -790,18 +790,63 @@ public class MainActivity extends Activity {
             ui(() -> {
                 busy = false;
                 if (error != null) { new AlertDialog.Builder(this).setTitle(t("Not imported", "Не імпортовано")).setMessage(error).setPositiveButton("OK", null).show(); return; }
-                designs.add(d);
-                open(d);
                 String yes = t("yes", "є"), no = t("none", "немає");
                 new AlertDialog.Builder(this).setTitle(d.name).setMessage(t("Icons for your apps: ", "Значки для твоїх програм: ") + r.icons + " / " + apps
                         + t("\nHome wallpaper: ", "\nШпалери: ") + (r.home ? yes : no) + t("\nLock screen wallpaper: ", "\nШпалери блокування: ") + (r.lock ? yes : no)
                         + t("\nAccent: ", "\nАкцент: ") + (r.accent != 0 ? t("from the theme", "з теми") : r.home ? t("from the wallpaper", "зі шпалер") : no) + "\nAOD: " + (r.aod ? r.aodGif ? t("animation", "анімація") : yes : no)
                         + t("\nFont: ", "\nШрифт: ") + (r.font.isEmpty() ? no : r.font)
                         + t("\nStatus bar: ", "\nРядок стану: ") + (Pictures.hasStatus(partsDir(d)) ? yes : no) + t("\nPanel icons: ", "\nЗначки шторки: ") + (Pictures.hasPanel(partsDir(d)) ? yes : no) + t("\nSettings icons: ", "\nЗначки Налаштувань: ") + (r.settings > 0 ? String.valueOf(r.settings) : no)
-                        + t("\n\nCheck the colour and build it.", "\n\nПеревір колір і збирай.")).setPositiveButton("OK", null).show();
+                        ).setCancelable(false)
+                        .setPositiveButton(t("New theme", "Нова тема"), (x, w) -> { designs.add(d); open(d); })
+                        .setNegativeButton(t("Add to the open one", "Додати до відкритої"), (x, w) -> mix(d, r))
+                        .setNeutralButton(t("Cancel", "Скасувати"), (x, w) -> work(() -> remove(d))).show();
             });
         });
     }
+
+    // parts of a theme just read go into the open one: icons from one file, a font from another
+    void mix(Design from, Importer im) {
+        Design to = cur;
+        List<String> names = new ArrayList<>(), keys = new ArrayList<>();
+        File p = partsDir(from);
+        if (im.icons > 0) { names.add(t("App icons", "Значки програм") + " (" + im.icons + ")"); keys.add("icons"); }
+        if (!im.font.isEmpty()) { names.add(t("Font ", "Шрифт ") + im.font); keys.add("font"); }
+        if (im.home) { names.add(t("Wallpaper", "Шпалери")); keys.add("wall"); }
+        if (im.lock) { names.add(t("Lock screen wallpaper", "Шпалери блокування")); keys.add("lock"); }
+        if (im.accent != 0 || im.home) { names.add(t("Accent colour", "Колір акценту")); keys.add("accent"); }
+        if (Pictures.hasStatus(p)) { names.add(t("Status bar icons", "Значки рядка стану")); keys.add("stat_"); }
+        if (Pictures.hasPanel(p) || new File(p, "tile.png").exists()) { names.add(t("Panel icons", "Значки шторки")); keys.add("qs_"); }
+        if (Pictures.hasSettings(p)) { names.add(t("Settings icons", "Значки Налаштувань")); keys.add("set_"); }
+        if (im.aod) { names.add("AOD"); keys.add("aod"); }
+        boolean[] on = new boolean[keys.size()];
+        for (int i = 0; i < on.length; i++) on[i] = keys.size() <= 3 || !keys.get(i).equals("accent"); // from a whole theme the colour is rarely what is wanted
+        new AlertDialog.Builder(this).setTitle(t("Add to ", "Додати до «") + to.name + (uk ? "»" : "")).setCancelable(false)
+                .setMultiChoiceItems(names.toArray(new String[0]), on, (x, i, v) -> on[i] = v)
+                .setPositiveButton(t("Add", "Додати"), (x, w) -> {
+                    for (int i = 0; i < on.length; i++) if (on[i]) {
+                        String k = keys.get(i);
+                        if (k.equals("icons")) { delete(packDir(to)); if (packDir(from).renameTo(packDir(to))) { to.icons = "import"; to.rest = from.rest; } }
+                        else if (k.equals("font")) { if (file(from, "font").renameTo(file(to, "font"))) to.font = from.font; }
+                        else if (k.equals("wall") || k.equals("lock")) new File(getFilesDir(), k + "_" + from.key + ".jpg").renameTo(new File(getFilesDir(), k + "_" + to.key + ".jpg"));
+                        else if (k.equals("accent")) { to.accent = from.accent; to.tiles = 0; to.switchOn = from.switchOn; }
+                        else if (k.equals("aod")) { String n = from.aod.equals("owngif") ? "aodgif" : "aod"; if (file(from, n).renameTo(file(to, n))) to.aod = from.aod; }
+                        else {
+                            partsDir(to).mkdirs();
+                            File[] old = partsDir(to).listFiles(), l = p.listFiles();
+                            if (old != null) for (File f : old) if (part(f, k)) f.delete();
+                            if (l != null) for (File f : l) if (part(f, k)) f.renameTo(new File(partsDir(to), f.getName()));
+                            if (k.equals("stat_")) to.status = "import"; else to.parts = true;
+                        }
+                    }
+                    remove(from);
+                    barOf = "";
+                    open(to);
+                    toast(t("Added. Build the theme again; the font is set separately", "Додано. Збери тему ще раз; шрифт ставиться окремо"));
+                })
+                .setNegativeButton(t("Cancel", "Скасувати"), (x, w) -> work(() -> remove(from))).show();
+    }
+
+    private static boolean part(File f, String k) { return f.getName().startsWith(k) || k.equals("qs_") && f.getName().equals("tile.png"); }
 
     static void delete(File dir) { File[] l = dir.listFiles(); if (l != null) for (File f : l) f.delete(); dir.delete(); }
 

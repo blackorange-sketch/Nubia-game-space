@@ -1,9 +1,9 @@
 package io.github.blackorange.themes;
 
-import java.io.ByteArrayInputStream;
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.io.InputStream;
+import java.io.PushbackInputStream;
 import java.nio.ByteBuffer;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
@@ -101,21 +101,40 @@ final class Fonts {
         return false;
     }
 
-    // the fonts of a file the user has chosen: the font itself or everything in an archive
-    static void read(byte[] d, List<Face> to) throws IOException {
-        if (d.length < 4 || d[0] != 'P' || d[1] != 'K') { to.add(face(d)); return; }
-        long total = 0;
-        try (ZipInputStream z = new ZipInputStream(new ByteArrayInputStream(d))) {
-            for (ZipEntry e; (e = z.getNextEntry()) != null; ) {
-                String n = e.getName().toLowerCase(Locale.ROOT);
-                if (n.contains("__macosx") || !n.endsWith(".ttf") && !n.endsWith(".otf") && !n.endsWith(".ttc")) continue;
-                byte[] b = all(z);
-                total += b.length;
-                if (total > 120 << 20) throw new IOException("too many fonts in the archive");
-                try { to.add(face(b)); } catch (IOException ignored) {}
-            }
-        }
+    // the fonts of a file the user has chosen: the font itself or everything in an archive. A Xiaomi theme with a font (.mtz) is an
+    // archive too; its part "fonts" can be another one inside
+    static void read(InputStream in, List<Face> to) throws IOException {
+        PushbackInputStream p = new PushbackInputStream(in, 2);
+        if (!zip(p)) { to.add(face(all(p))); return; }
+        walk(p, to, 0);
         if (to.isEmpty()) throw new IOException("no fonts in the archive");
+    }
+
+    private static boolean zip(PushbackInputStream p) throws IOException {
+        byte[] h = new byte[2];
+        int n = p.read(h);
+        if (n == 1) n += Math.max(0, p.read(h, 1, 1));
+        if (n > 0) p.unread(h, 0, n);
+        return n == 2 && h[0] == 'P' && h[1] == 'K';
+    }
+
+    private static void walk(InputStream in, List<Face> to, int depth) throws IOException {
+        ZipInputStream z = new ZipInputStream(in);
+        for (ZipEntry e; (e = z.getNextEntry()) != null; ) {
+            String n = e.getName().toLowerCase(Locale.ROOT);
+            if (e.isDirectory() || n.contains("__macosx")) continue;
+            if (n.endsWith(".zip") || n.endsWith(".mtz") || n.endsWith("fonts")) {
+                PushbackInputStream p = new PushbackInputStream(z, 2);
+                if (depth < 3 && zip(p)) walk(p, to, depth + 1);
+                continue;
+            }
+            if (!n.endsWith(".ttf") && !n.endsWith(".otf") && !n.endsWith(".ttc")) continue;
+            byte[] b = all(z);
+            long total = b.length;
+            for (Face f : to) total += f.data.length;
+            if (total > 120 << 20) throw new IOException("too many fonts in the archive");
+            try { to.add(face(b)); } catch (IOException ignored) {}
+        }
     }
 
     static byte[] all(InputStream in) throws IOException {
