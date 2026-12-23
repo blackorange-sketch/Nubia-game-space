@@ -10,12 +10,14 @@ import android.graphics.Bitmap;
 import android.graphics.BitmapFactory;
 import android.graphics.Canvas;
 import android.graphics.Color;
+import android.graphics.LinearGradient;
 import android.graphics.Paint;
 import android.graphics.Path;
 import android.graphics.PorterDuff;
 import android.graphics.PorterDuffXfermode;
 import android.graphics.Rect;
 import android.graphics.RectF;
+import android.graphics.Shader;
 import android.graphics.drawable.AdaptiveIconDrawable;
 import android.graphics.drawable.Drawable;
 import android.os.Build;
@@ -41,7 +43,7 @@ import java.util.zip.ZipOutputStream;
 final class Icons {
     static final int SIZE = 204; // what the system scales theme icons to
     static final String PATH = "overlays/com.zte.mifavor.launcher.resource/raw/icons_cur.zip";
-    static final String[] STYLES = {"", "shape", "accent", "dark", "light", "pack", "import"};
+    static final String[] STYLES = {"", "shape", "night", "dark", "glass", "accent", "light", "pack", "import"}; // dark: one colour on a dark plate;
 
     static final class App {
         final String pkg, label;
@@ -50,10 +52,11 @@ final class Icons {
     }
 
     static final class Style {
-        String kind = "", pack = "", shape = "squircle", rest = ""; // rest: style of apps the pack or the imported theme lacks
-        int accent;
+        String kind = "", pack = "", shape = "squircle", tone = "", rest = ""; // rest: style of apps the pack or the imported theme lacks
+        int accent; // colour of one-colour icons
+        boolean own; // it was chosen for the icons, not taken from the theme
         File imported; // icons taken from another phone's theme
-        boolean same(Style o) { return o != null && kind.equals(o.kind) && pack.equals(o.pack) && rest.equals(o.rest) && shape.equals(o.shape) && accent == o.accent; }
+        boolean same(Style o) { return o != null && kind.equals(o.kind) && pack.equals(o.pack) && rest.equals(o.rest) && shape.equals(o.shape) && tone.equals(o.tone) && own == o.own && accent == o.accent; }
     }
 
     private final PackageManager pm;
@@ -123,6 +126,19 @@ final class Icons {
             if (b != null) return b;
         }
         if (s.kind.isEmpty()) return null;
+        Bitmap b = styled(a, s);
+        if (b == null || s.tone.isEmpty() || !toned(s.kind)) return b;
+        int[] p = pixels(b);
+        Tone.tone(p, s.tone.equals("mono") ? 0 : s.accent);
+        Bitmap r = blank();
+        r.setPixels(p, 0, SIZE, 0, 0, SIZE, SIZE);
+        return r;
+    }
+
+    // styles whose icons keep their colours, so a tone can be laid over them
+    static boolean toned(String kind) { return kind.equals("shape") || kind.equals("pack") || kind.equals("import"); }
+
+    private Bitmap styled(App a, Style s) {
         if (s.kind.equals("pack")) {
             Bitmap b = fromPack(a, s.pack);
             if (b != null) return b;
@@ -140,11 +156,7 @@ final class Icons {
         }
         String kind = !s.kind.equals("pack") && !s.kind.equals("import") ? s.kind : s.rest.isEmpty() ? "shape" : s.rest;
         if (kind.equals("shape")) return shaped(d, s.shape);
-        int plate, glyph;
-        if (kind.equals("accent")) { plate = s.accent; glyph = Color.luminance(s.accent) > .5f ? 0xff16181c : 0xffffffff; }
-        else if (kind.equals("dark")) { plate = 0xff17191d; glyph = Preview.mix(s.accent, 0xffffffff, Color.luminance(s.accent) < .12f ? .35f : .08f); }
-        else { plate = 0xfff3f4f6; glyph = Preview.mix(s.accent, 0xff000000, Color.luminance(s.accent) > .5f ? .35f : .05f); }
-        return glyph(d, s.shape, plate, glyph);
+        return glyph(d, s, kind);
     }
 
     private String roomOf = "";
@@ -206,7 +218,7 @@ final class Icons {
 
     private static int[] pixels(Bitmap b) { int[] p = new int[SIZE * SIZE]; b.getPixels(p, 0, SIZE, 0, 0, SIZE, SIZE); return p; }
 
-    private static float cover(int[] p) { int n = 0; for (int x : p) if (x >>> 24 > 200) n++; return n / (float) p.length; }
+    private static float cover(int[] p) { return Tone.cover(p); }
 
     // the full-colour icon in the theme's shape
     private static Bitmap shaped(Drawable d, String shape) {
@@ -250,84 +262,79 @@ final class Icons {
         return out;
     }
 
-    // a one-colour sign on a plate: the app's own monochrome layer, or a sign made from its picture
-    private static Bitmap glyph(Drawable d, String shape, int plate, int color) {
+    // a sign on a plate: the app's own monochrome layer, or a sign made from its picture
+    private static Bitmap glyph(Drawable d, Style s, String kind) {
+        boolean night = kind.equals("night"), glass = kind.equals("glass");
+        int color;
+        if (glass) color = 0xffffffff;
+        else if (kind.equals("accent")) color = Color.luminance(s.accent) > .5f ? 0xff16181c : 0xffffffff;
+        else if (kind.equals("light")) color = Tone.mix(s.accent, 0xff000000, Color.luminance(s.accent) > .5f ? .35f : .05f);
+        else color = Tone.mix(s.accent, 0xffffffff, Color.luminance(s.accent) < .12f ? .35f : .08f);
         Bitmap sign = blank();
-        int[] p;
-        Drawable mono = null;
+        int[] p = null;
         AdaptiveIconDrawable ad = d instanceof AdaptiveIconDrawable ? (AdaptiveIconDrawable) d : null;
-        if (ad != null && Build.VERSION.SDK_INT >= 33) mono = ad.getMonochrome();
+        Drawable mono = ad != null && !night && Build.VERSION.SDK_INT >= 33 ? ad.getMonochrome() : null;
         if (mono != null) {
             layer(new Canvas(sign), mono, SIZE);
             p = pixels(sign);
-            if (cover(p) > .9f) mono = null; // a filled square instead of a sign
+            if (cover(p) > .9f) p = null; // a filled square instead of a sign
             else for (int i = 0; i < p.length; i++) p[i] = p[i] & 0xff000000 | color & 0xffffff;
-        } else p = null;
-        if (mono == null) {
+        }
+        if (p == null) {
             Bitmap fg = blank();
             if (ad != null) layer(new Canvas(fg), ad.getForeground(), SIZE); else fg = plain(d, SIZE);
             p = pixels(fg);
-            boolean full = cover(p) > .5f;
-            int back = full ? plateOf(p) : 0, main = main(p, full, back);
-            for (int i = 0; i < p.length; i++) {
-                int x = p[i];
-                float a = (x >>> 24) / 255f;
-                if (full) a *= step(.10f, .34f, dist(x, back));                 // everything that differs from the plate
-                a *= 1 - .6f * step(.15f, .8f, dist(x, main));                  // details stay visible as a lighter tone
-                p[i] = Math.round(255 * a) << 24 | color & 0xffffff;
+            Tone.Plate under = cover(p) > .5f ? new Tone.Plate(p, SIZE) : null;
+            if (under != null && under.picture && (night || glass || kind.equals("dark"))) { // a game's cover: no sign in it, the whole picture stays
+                Bitmap b = shaped(d, s.shape);
+                p = pixels(b);
+                if (night) for (int i = 0; i < p.length; i++) p[i] = p[i] & 0xff000000 | Tone.mix(p[i], 0xff000000, .22f) & 0xffffff;
+                else Tone.tone(p, glass ? 0 : color);
+                Bitmap r = blank();
+                r.setPixels(p, 0, SIZE, 0, 0, SIZE, SIZE);
+                return r;
             }
+            if (night) {
+                int plate = under == null ? 0xff000000 : under.color;
+                if (under == null && ad != null && ad.getBackground() != null) {
+                    Bitmap bg = blank();
+                    layer(new Canvas(bg), ad.getBackground(), SIZE);
+                    plate = Tone.main(pixels(bg), null);
+                }
+                Tone.night(p, under, plate);
+            } else Tone.sign(p, under, color);
         }
         sign.setPixels(p, 0, SIZE, 0, 0, SIZE, SIZE);
-        Bitmap in = blank();
-        Canvas c = new Canvas(in);
-        c.drawColor(plate);
         // bring every sign to the same size
         int l = SIZE, t = SIZE, r = -1, b = -1;
         for (int y = 0; y < SIZE; y++) for (int x = 0; x < SIZE; x++) if (p[y * SIZE + x] >>> 24 > 60) { l = Math.min(l, x); r = Math.max(r, x); t = Math.min(t, y); b = Math.max(b, y); }
         if (r < l) return null;
-        float w = r - l + 1, h = b - t + 1, k = Math.min(SIZE * .56f / Math.max(w, h), 2.2f);
+        float w = r - l + 1, h = b - t + 1, k = Math.min(SIZE * (night ? .6f : .56f) / Math.max(w, h), 2.2f);
+        Bitmap in = blank();
+        Canvas c = new Canvas(in);
+        if (kind.equals("accent")) c.drawColor(s.accent);
+        else if (kind.equals("light")) c.drawColor(0xfff3f4f6);
+        else {
+            int up = 0xff2c2f35, down = 0xff121317;
+            if (glass) { int g = s.own ? s.accent : 0xff808894; up = Tone.mix(g, 0xffffffff, .35f) & 0xffffff | 0x80000000; down = Tone.mix(g, 0xff101216, .45f) & 0xffffff | 0x80000000; }
+            Paint q = new Paint();
+            q.setShader(new LinearGradient(0, 0, 0, SIZE, up, down, Shader.TileMode.CLAMP));
+            c.drawRect(0, 0, SIZE, SIZE, q);
+        }
         RectF to = new RectF(SIZE / 2f - w * k / 2, SIZE / 2f - h * k / 2, SIZE / 2f + w * k / 2, SIZE / 2f + h * k / 2);
         c.drawBitmap(sign, new Rect(l, t, r + 1, b + 1), to, new Paint(Paint.FILTER_BITMAP_FLAG | Paint.ANTI_ALIAS_FLAG));
-        return clip(in, shape);
-    }
-
-    private static float step(float a, float b, float x) { float t = Math.max(0, Math.min(1, (x - a) / (b - a))); return t * t * (3 - 2 * t); }
-
-    static float dist(int a, int b) {
-        int r = (a >> 16 & 255) - (b >> 16 & 255), g = (a >> 8 & 255) - (b >> 8 & 255), k = (a & 255) - (b & 255);
-        return (float) Math.sqrt(.3 * r * r + .5 * g * g + .2 * k * k) / 255f;
-    }
-
-    // the colour found most often on the rim of the opaque part
-    private static int plateOf(int[] p) {
-        Map<Integer, Integer> n = new HashMap<>();
-        for (int i = 6; i < SIZE - 6; i += 2) {
-            int[] at = new int[4];
-            int a = 0, b = SIZE - 1;
-            while (a < SIZE / 2 && p[i * SIZE + a] >>> 24 < 250) a++;
-            while (b > SIZE / 2 && p[i * SIZE + b] >>> 24 < 250) b--;
-            at[0] = p[i * SIZE + Math.min(a + 5, SIZE - 1)]; at[1] = p[i * SIZE + Math.max(b - 5, 0)];
-            a = 0; b = SIZE - 1;
-            while (a < SIZE / 2 && p[a * SIZE + i] >>> 24 < 250) a++;
-            while (b > SIZE / 2 && p[b * SIZE + i] >>> 24 < 250) b--;
-            at[2] = p[Math.min(a + 5, SIZE - 1) * SIZE + i]; at[3] = p[Math.max(b - 5, 0) * SIZE + i];
-            for (int x : at) if (x >>> 24 > 200) count(n, x);
+        Bitmap out = clip(in, s.shape);
+        if (glass || night || kind.equals("dark")) { // a thin rim, brighter at the top
+            Paint q = new Paint(Paint.ANTI_ALIAS_FLAG);
+            q.setStyle(Paint.Style.STROKE);
+            q.setStrokeWidth(glass ? 3 : 2);
+            q.setShader(new LinearGradient(0, 0, SIZE * .6f, SIZE, new int[]{glass ? 0xc0ffffff : 0x40ffffff, 0x10ffffff, glass ? 0x70ffffff : 0x18ffffff}, null, Shader.TileMode.CLAMP));
+            new Canvas(out).drawPath(Shapes.path(s.shape, 1.5f, 1.5f, SIZE - 3), q);
         }
-        return top(n);
+        return out;
     }
 
-    private static int main(int[] p, boolean full, int back) {
-        Map<Integer, Integer> n = new HashMap<>();
-        for (int i = 0; i < p.length; i += 3) if (p[i] >>> 24 > 200 && (!full || dist(p[i], back) > .25f)) count(n, p[i]);
-        return top(n);
-    }
-
-    private static void count(Map<Integer, Integer> n, int c) { int k = c & 0xf0f0f0; Integer v = n.get(k); n.put(k, v == null ? 1 : v + 1); }
-    private static int top(Map<Integer, Integer> n) {
-        int best = 0xffffff, t = 0;
-        for (Map.Entry<Integer, Integer> e : n.entrySet()) if (e.getValue() > t) { t = e.getValue(); best = e.getKey() | 0x080808; }
-        return 0xff000000 | best;
-    }
+    static float dist(int a, int b) { return Tone.dist(a, b); }
 
     // ---- icon packs (the common "appfilter" format)
 

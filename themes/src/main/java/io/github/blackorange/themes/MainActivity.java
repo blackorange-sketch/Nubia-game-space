@@ -57,12 +57,12 @@ public class MainActivity extends Activity {
     static final String ZTE = "com.zte.beautify", LAUNCHER = "com.zte.mifavor.launcher";
     static final int PICK_WALL = 1, PICK_ICON = 2, PICK_LOCK = 3, PICK_AOD = 4, PICK_THEME = 5, PICK_FONT = 6, PICK_VIDEO = 7, SET_LIVE = 8;
     static final int[] PRESETS = {0xff00bcd4, 0xff0f87f7, 0xff3f51b5, 0xff7e57c2, 0xffab47bc, 0xffe91e63, 0xffe53935, 0xfff4511e,
-            0xfffb8c00, 0xfff9a825, 0xff7cb342, 0xff2e9e55, 0xff00897b, 0xff8d6e63, 0xff78909c};
+            0xfffb8c00, 0xfff9a825, 0xff7cb342, 0xff2e9e55, 0xff00897b, 0xff8d6e63, 0xff78909c, 0xfff2f3f5};
 
     static final class Design {
         String key = Long.toString(System.currentTimeMillis(), 36), name = "", shape = "squircle", id = "";
-        int accent = PRESETS[0], tiles = 0, n = 0;
-        String icons = "shape", pack = "", status = "", switches = "", aod = "", rest = "", font = ""; // font: its name, the file is font_<key>
+        int accent = PRESETS[0], tiles = 0, glyphs = 0, n = 0; // tiles, glyphs (one-colour app icons): 0 = as accent
+        String icons = "shape", pack = "", status = "", switches = "", aod = "", rest = "", tone = "", font = ""; // font: its name, the file is font_<key>
         boolean inApps = true, aodClock = true, parts = true; // parts: Settings icons and panel tiles of the imported theme
         int switchOn = 0;
         final java.util.Set<String> keep = new java.util.TreeSet<>(); // apps whose own icon stays
@@ -70,13 +70,14 @@ public class MainActivity extends Activity {
 
     final List<Design> designs = new ArrayList<>();
     Design cur;
-    boolean editTiles, busy, updating;
+    int edit; // whose colour the sliders change: 0 accent, 1 panel tiles, 2 app icons
+    boolean busy, updating;
     LinearLayout col;
     Preview[] previews;
     SeekBar[] hsv;
     EditText hex, name;
-    TextView tabAccent, tabTiles, install, wallText;
-    LinearLayout rests;
+    TextView tabAccent, tabTiles, tabGlyphs, install, wallText;
+    LinearLayout rests, tones;
     View restBox;
     LinearLayout shapes, list, styles, sets, toggles, aods;
     TextView aodText, aodClock;
@@ -125,7 +126,7 @@ public class MainActivity extends Activity {
                 JSONObject o = a.getJSONObject(i);
                 Design d = new Design();
                 d.key = o.getString("key"); d.name = o.optString("name"); d.shape = o.optString("shape", "squircle"); d.id = o.optString("id");
-                d.accent = o.optInt("accent", PRESETS[0]); d.tiles = o.optInt("tiles"); d.n = o.optInt("n");
+                d.accent = o.optInt("accent", PRESETS[0]); d.tiles = o.optInt("tiles"); d.glyphs = o.optInt("glyphs"); d.tone = o.optString("tone"); d.n = o.optInt("n");
                 d.icons = o.optString("icons"); d.pack = o.optString("pack"); d.status = o.optString("status"); d.inApps = o.optBoolean("inApps", true);
                 d.switches = o.optString("switches"); d.rest = o.optString("rest"); d.aod = o.optString("aod"); d.aodClock = o.optBoolean("aodClock", true); d.parts = o.optBoolean("parts", true); d.switchOn = o.optInt("switchOn"); d.font = o.optString("font");
                 JSONArray k = o.optJSONArray("keep");
@@ -143,7 +144,7 @@ public class MainActivity extends Activity {
         JSONArray a = new JSONArray();
         try {
             for (Design d : designs) a.put(new JSONObject().put("key", d.key).put("name", d.name).put("shape", d.shape).put("id", d.id)
-                    .put("accent", d.accent).put("tiles", d.tiles).put("n", d.n)
+                    .put("accent", d.accent).put("tiles", d.tiles).put("glyphs", d.glyphs).put("tone", d.tone).put("n", d.n)
                     .put("icons", d.icons).put("pack", d.pack).put("status", d.status).put("inApps", d.inApps).put("switches", d.switches).put("rest", d.rest).put("aod", d.aod).put("aodClock", d.aodClock).put("parts", d.parts).put("switchOn", d.switchOn).put("font", d.font).put("keep", new JSONArray(d.keep)));
         } catch (Exception ignored) {}
         prefs().edit().putString("list", a.toString()).putString("current", cur.key).apply();
@@ -214,10 +215,12 @@ public class MainActivity extends Activity {
         // colour
         head(t("COLOUR", "КОЛІР"));
         LinearLayout tabs = row();
-        tabAccent = chip(t("Accent", "Акцент"), x -> { editTiles = false; refresh(true); });
-        tabTiles = chip(t("Panel tiles", "Плитки шторки"), x -> { editTiles = true; refresh(true); });
+        tabAccent = chip(t("Accent", "Акцент"), x -> { edit = 0; refresh(true); });
+        tabTiles = chip(t("Panel tiles", "Плитки шторки"), x -> { edit = 1; refresh(true); });
         tabs.addView(tabAccent);
         tabs.addView(tabTiles);
+        tabGlyphs = chip(t("App icons", "Значки"), x -> { edit = 2; if (!oneColour()) toast(t("Seen in one-colour icons: choose Tinted, Glass or In one colour below", "Видно на однотонних значках: вибери нижче «Тоновані», «Скляні» або «В один колір»")); refresh(true); });
+        tabs.addView(tabGlyphs);
         col.addView(tabs);
         HorizontalScrollView hs = new HorizontalScrollView(this);
         hs.setHorizontalScrollBarEnabled(false);
@@ -274,7 +277,7 @@ public class MainActivity extends Activity {
             }
         });
         hr.addView(hex, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1));
-        hr.addView(chip(t("Same as accent", "Як акцент"), x -> { cur.tiles = 0; editTiles = false; refresh(true); }));
+        hr.addView(chip(t("Same as accent", "Як акцент"), x -> { if (edit == 2) cur.glyphs = 0; else cur.tiles = 0; edit = 0; refresh(true); }));
         col.addView(hr);
 
         // shape
@@ -289,6 +292,12 @@ public class MainActivity extends Activity {
         styles = row();
         is.addView(styles);
         col.addView(is);
+        HorizontalScrollView ts = new HorizontalScrollView(this);
+        ts.setHorizontalScrollBarEnabled(false);
+        tones = row();
+        tones.setPadding(0, dp(8), 0, 0);
+        ts.addView(tones);
+        col.addView(ts);
         packText = text("", 13, DIM, false);
         packText.setPadding(0, dp(8), 0, dp(8));
         col.addView(packText);
@@ -403,7 +412,7 @@ public class MainActivity extends Activity {
         list.setOrientation(LinearLayout.VERTICAL);
         col.addView(list);
         for (Design d : designs) list.addView(saved(d));
-        TextView nw = chip(t("+ New theme", "+ Нова тема"), x -> { add(); shown = null; wall = null; editTiles = false; save(); build(); });
+        TextView nw = chip(t("+ New theme", "+ Нова тема"), x -> { add(); shown = null; wall = null; edit = 0; save(); build(); });
         col.addView(nw);
         ((LinearLayout.LayoutParams) nw.getLayoutParams()).topMargin = dp(8);
 
@@ -419,9 +428,11 @@ public class MainActivity extends Activity {
         refresh(true);
     }
 
-    int color() { return editTiles ? tiles() : cur.accent; }
+    int color() { return edit == 1 ? tiles() : edit == 2 ? glyphs(cur) : cur.accent; }
+    static int glyphs(Design d) { return d.glyphs != 0 ? d.glyphs : d.accent; }
+    boolean oneColour() { return Icons.toned(cur.icons) ? cur.tone.equals("tint") : !cur.icons.isEmpty() && !cur.icons.equals("night"); }
     int tiles() { return cur.tiles != 0 ? cur.tiles : cur.accent; }
-    void set(int c) { if (editTiles) cur.tiles = c; else cur.accent = c; }
+    void set(int c) { if (edit == 1) cur.tiles = c; else if (edit == 2) cur.glyphs = c; else cur.accent = c; }
 
     void sliders() {
         float[] h = new float[3];
@@ -436,8 +447,9 @@ public class MainActivity extends Activity {
         if (all) sliders();
         String h = String.format(Locale.ROOT, "#%06X", color() & 0xffffff);
         if (!hex.hasFocus() || all) hex.setText(h);
-        tabAccent.setBackground(box(CARD, editTiles ? LINE : cur.accent));
-        tabTiles.setBackground(box(CARD, editTiles ? tiles() : LINE));
+        tabAccent.setBackground(box(CARD, edit == 0 ? cur.accent : LINE));
+        tabTiles.setBackground(box(CARD, edit == 1 ? tiles() : LINE));
+        tabGlyphs.setBackground(box(CARD, edit == 2 ? glyphs(cur) : LINE));
         for (SeekBar b : hsv) { b.getProgressDrawable().setTint(color()); b.getThumb().setTint(color()); }
         if (!barOf.equals(cur.key)) {
             barOf = cur.key;
@@ -473,8 +485,10 @@ public class MainActivity extends Activity {
     String styleName(String k) {
         switch (k) {
             case "shape": return t("Own shape", "У формі");
-            case "accent": return t("Accent", "Акцентні");
-            case "dark": return t("Dark", "Темні");
+            case "accent": return t("Colour plate", "Кольорова підкладка");
+            case "night": return t("Dark", "Темні");
+            case "dark": return t("Tinted", "Тоновані");
+            case "glass": return t("Glass", "Скляні");
             case "light": return t("Light", "Світлі");
             case "pack": return t("Icon pack", "Пакет значків");
             case "import": return t("Imported", "Імпортовані");
@@ -490,10 +504,16 @@ public class MainActivity extends Activity {
             c.setBackground(box(CARD, k.equals(cur.icons) ? cur.accent : LINE));
             styles.addView(c);
         }
+        tones.removeAllViews();
+        if (Icons.toned(cur.icons)) for (String k : new String[]{"", "mono", "tint"}) {
+            TextView c = chip(k.isEmpty() ? t("Own colours", "Свої кольори") : k.equals("mono") ? t("Black and white", "Чорно-білі") : t("In one colour", "В один колір"), x -> { cur.tone = k; if (k.equals("tint")) edit = 2; refresh(k.equals("tint")); });
+            c.setBackground(box(CARD, k.equals(cur.tone) ? k.equals("tint") ? glyphs(cur) : cur.accent : LINE));
+            tones.addView(c);
+        }
         boolean partial = cur.icons.equals("import") || cur.icons.equals("pack");
         restBox.setVisibility(partial ? View.VISIBLE : View.GONE);
         rests.removeAllViews();
-        for (String k : new String[]{"", "shape", "accent", "dark", "light"}) {
+        for (String k : new String[]{"", "shape", "night", "dark", "glass", "accent", "light"}) {
             if (k.isEmpty() && !cur.icons.equals("import")) continue;
             String now = cur.rest.isEmpty() && cur.icons.equals("pack") ? "shape" : cur.rest;
             TextView c = chip(k.isEmpty() ? t("Theme's plate", "Підкладка теми") : styleName(k), x -> { cur.rest = k; refresh(false); });
@@ -506,7 +526,10 @@ public class MainActivity extends Activity {
             case "shape": s = t("Full-colour icons cut to the chosen shape.", "Кольорові значки, обрізані за вибраною формою."); break;
             case "import": s = t("From the imported theme.", "З імпортованої теми."); break;
             case "pack": s = t("From: ", "Із пакета: ") + label(cur.pack) + "."; break;
-            default: s = t("One-colour signs on a plate of the chosen shape.", "Однотонні знаки на підкладці вибраної форми.");
+            case "night": s = t("Signs in their own colours on a dark plate.", "Знаки у своїх кольорах на темній підкладці."); break;
+            case "dark": s = t("One-colour signs on a dark plate. The colour: above, App icons.", "Знаки одного кольору на темній підкладці. Колір: угорі, «Значки»."); break;
+            case "glass": s = t("White signs on a see-through plate; a colour chosen above for App icons tints it.", "Білі знаки на напівпрозорій підкладці. Колір, вибраний угорі для «Значки», підфарбує скло."); break;
+            default: s = t("One-colour signs. The colour: above, App icons.", "Однотонні знаки. Колір: угорі, «Значки».");
         }
         packText.setText(s);
         String[] own = ownDir(cur).list();
@@ -1061,7 +1084,7 @@ public class MainActivity extends Activity {
         delete(file(d, "film"));
     }
 
-    void open(Design d) { cur = d; shown = null; editTiles = false; loadWall(); save(); build(); }
+    void open(Design d) { cur = d; shown = null; edit = 0; loadWall(); save(); build(); }
 
     // ---- ready themes: name, accent, tiles, icons, shape, status bar, switches, aod, wallpaper, its two colours
 
@@ -1103,7 +1126,7 @@ public class MainActivity extends Activity {
 
     Icons.Style style(Design d) {
         Icons.Style s = new Icons.Style();
-        s.kind = d.icons; s.pack = d.pack; s.shape = d.shape; s.accent = d.accent; s.imported = packDir(d); s.rest = d.rest;
+        s.kind = d.icons; s.pack = d.pack; s.shape = d.shape; s.accent = glyphs(d); s.own = d.glyphs != 0; s.tone = d.tone; s.imported = packDir(d); s.rest = d.rest;
         return s;
     }
 
@@ -1229,7 +1252,7 @@ public class MainActivity extends Activity {
                     build();
                 }).setNegativeButton(t("Cancel", "Скасувати"), null).show());
         r.addView(x);
-        r.setOnClickListener(v -> { cur = d; shown = null; editTiles = false; loadWall(); save(); build(); });
+        r.setOnClickListener(v -> { cur = d; shown = null; edit = 0; loadWall(); save(); build(); });
         LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
         lp.bottomMargin = dp(8);
         r.setLayoutParams(lp);
