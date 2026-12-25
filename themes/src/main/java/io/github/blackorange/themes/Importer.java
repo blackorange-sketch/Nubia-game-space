@@ -33,6 +33,9 @@ final class Importer {
 
     String title = "";
     int icons, accent, switchOn; // colours: 0 = the theme names none
+    int tileSign;               // colour of the signs on its white panel tiles, 0: the tiles are not white
+    private boolean whiteTiles;
+    private int sign;
     int panel;                  // icons of the panel
     int status, settings;       // status bar pictures and icons of Settings found
     private final File parts;   // pictures for the status bar and Settings
@@ -93,6 +96,7 @@ final class Importer {
         aliases();
         film();
         accent = strongest();
+        if (whiteTiles) tileSign = sign;
     }
 
     private void walk(InputStream in, String at, int depth) throws IOException {
@@ -373,6 +377,8 @@ final class Importer {
             String n = m.group(1).toLowerCase(Locale.ROOT), h = m.group(2);
             int c = (int) Long.parseLong(h, 16);
             if (h.length() == 6) c |= 0xff000000;
+            if (n.equals("qs_enabled_color") || n.equals("qs_card_enabled_color")) whiteTiles |= c >>> 24 > 0xa0 && Tone.light(c) > .85f;
+            if (n.equals("qs_icon_enabled_color") && sign == 0 && Tone.light(c) < .75f) sign = c | 0xff000000;
             if (c >>> 24 < 0x60) continue;
             float[] v = new float[3];
             Color.colorToHSV(c, v);

@@ -62,6 +62,7 @@ public class MainActivity extends Activity {
     static final class Design {
         String key = Long.toString(System.currentTimeMillis(), 36), name = "", shape = "squircle", id = "";
         int accent = PRESETS[0], tiles = 0, glyphs = 0, n = 0; // tiles, glyphs (one-colour app icons): 0 = as accent
+        String panel = ""; // look of the panel tiles
         String icons = "shape", pack = "", status = "", switches = "", aod = "", rest = "", tone = "", font = ""; // font: its name, the file is font_<key>
         boolean inApps = true, aodClock = true, parts = true; // parts: Settings icons and panel tiles of the imported theme
         int switchOn = 0;
@@ -77,7 +78,7 @@ public class MainActivity extends Activity {
     SeekBar[] hsv;
     EditText hex, name;
     TextView tabAccent, tabTiles, tabGlyphs, install, wallText;
-    LinearLayout rests, tones;
+    LinearLayout rests, tones, looks;
     View restBox;
     LinearLayout shapes, list, styles, sets, toggles, aods;
     TextView aodText, aodClock;
@@ -126,7 +127,7 @@ public class MainActivity extends Activity {
                 JSONObject o = a.getJSONObject(i);
                 Design d = new Design();
                 d.key = o.getString("key"); d.name = o.optString("name"); d.shape = o.optString("shape", "squircle"); d.id = o.optString("id");
-                d.accent = o.optInt("accent", PRESETS[0]); d.tiles = o.optInt("tiles"); d.glyphs = o.optInt("glyphs"); d.tone = o.optString("tone"); d.n = o.optInt("n");
+                d.accent = o.optInt("accent", PRESETS[0]); d.tiles = o.optInt("tiles"); d.panel = o.optString("panel"); d.glyphs = o.optInt("glyphs"); d.tone = o.optString("tone"); d.n = o.optInt("n");
                 d.icons = o.optString("icons"); d.pack = o.optString("pack"); d.status = o.optString("status"); d.inApps = o.optBoolean("inApps", true);
                 d.switches = o.optString("switches"); d.rest = o.optString("rest"); d.aod = o.optString("aod"); d.aodClock = o.optBoolean("aodClock", true); d.parts = o.optBoolean("parts", true); d.switchOn = o.optInt("switchOn"); d.font = o.optString("font");
                 JSONArray k = o.optJSONArray("keep");
@@ -144,7 +145,7 @@ public class MainActivity extends Activity {
         JSONArray a = new JSONArray();
         try {
             for (Design d : designs) a.put(new JSONObject().put("key", d.key).put("name", d.name).put("shape", d.shape).put("id", d.id)
-                    .put("accent", d.accent).put("tiles", d.tiles).put("glyphs", d.glyphs).put("tone", d.tone).put("n", d.n)
+                    .put("accent", d.accent).put("tiles", d.tiles).put("panel", d.panel).put("glyphs", d.glyphs).put("tone", d.tone).put("n", d.n)
                     .put("icons", d.icons).put("pack", d.pack).put("status", d.status).put("inApps", d.inApps).put("switches", d.switches).put("rest", d.rest).put("aod", d.aod).put("aodClock", d.aodClock).put("parts", d.parts).put("switchOn", d.switchOn).put("font", d.font).put("keep", new JSONArray(d.keep)));
         } catch (Exception ignored) {}
         prefs().edit().putString("list", a.toString()).putString("current", cur.key).apply();
@@ -279,6 +280,14 @@ public class MainActivity extends Activity {
         hr.addView(hex, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1));
         hr.addView(chip(t("Same as accent", "Як акцент"), x -> { if (edit == 2) cur.glyphs = 0; else cur.tiles = 0; edit = 0; refresh(true); }));
         col.addView(hr);
+
+        // panel
+        head(t("PANEL TILES", "ПЛИТКИ ШТОРКИ"));
+        looks = row();
+        col.addView(looks);
+        TextView lt = text(t("On white tiles the signs take the colour chosen above for Panel tiles.", "На білих плитках знаки беруть колір, вибраний угорі для «Плитки шторки»."), 13, DIM, false);
+        lt.setPadding(0, dp(8), 0, 0);
+        col.addView(lt);
 
         // shape
         head(t("ICON SHAPE", "ФОРМА ІКОНОК"));
@@ -455,7 +464,7 @@ public class MainActivity extends Activity {
             barOf = cur.key;
             bar = Pictures.hasStatus(partsDir(cur)) ? Pictures.sample(partsDir(cur)) : new Bitmap[0];
         }
-        for (Preview p : previews) { p.bar = bar; p.accent = cur.accent; p.tiles = tiles(); p.shape = cur.shape; p.wallpaper = wall; p.status = cur.status; p.switches = cur.switches; p.icons = sample; p.invalidate(); }
+        for (Preview p : previews) { p.bar = bar; p.accent = cur.accent; p.tiles = tiles(); p.look = cur.panel; p.shape = cur.shape; p.wallpaper = wall; p.status = cur.status; p.switches = cur.switches; p.icons = sample; p.invalidate(); }
         shapes.removeAllViews();
         for (String k : Shapes.KEYS) {
             View v = new View(this) {
@@ -468,6 +477,12 @@ public class MainActivity extends Activity {
             };
             v.setOnClickListener(x -> { cur.shape = k; refresh(false); });
             shapes.addView(v, new LinearLayout.LayoutParams(0, dp(52), 1));
+        }
+        looks.removeAllViews();
+        for (String k : new String[]{"", PanelLook.WHITE, PanelLook.GLASS}) {
+            TextView c = chip(k.isEmpty() ? t("Coloured", "Кольорові") : k.equals(PanelLook.WHITE) ? t("White, as in MIUI", "Білі як у MIUI") : t("Glass", "Скляні"), x -> { cur.panel = k; refresh(false); });
+            c.setBackground(box(CARD, k.equals(cur.panel) ? cur.accent : LINE));
+            looks.addView(c);
         }
         iconViews();
         samples();
@@ -1002,6 +1017,7 @@ public class MainActivity extends Activity {
                 if (Importer.poorPlate(dir)) d.rest = "dark";
                 if (im.icons > 0) d.icons = "import"; else { delete(dir); d.icons = ""; }
                 d.switchOn = im.switchOn;
+                if (im.tileSign != 0) { d.panel = PanelLook.WHITE; d.tiles = im.tileSign; }
                 d.font = im.font;
                 d.inApps = true;
                 if (Pictures.hasStatus(pts)) d.status = "import";
@@ -1039,6 +1055,7 @@ public class MainActivity extends Activity {
         if (im.accent != 0 || im.home) { names.add(t("Accent colour", "Колір акценту")); keys.add("accent"); }
         if (Pictures.hasStatus(p)) { names.add(t("Status bar icons", "Значки рядка стану")); keys.add("stat_"); }
         if (Pictures.hasPanel(p) || new File(p, "tile.png").exists()) { names.add(t("Panel icons", "Значки шторки")); keys.add("qs_"); }
+        if (!from.panel.isEmpty()) { names.add(t("White panel tiles", "Білі плитки шторки")); keys.add("panel"); }
         if (Pictures.hasSettings(p)) { names.add(t("Settings icons", "Значки Налаштувань")); keys.add("set_"); }
         if (im.aod) { names.add("AOD"); keys.add("aod"); }
         if (im.film > 0) { names.add(t("Animation for the transition", "Анімація для переходу")); keys.add("film"); }
@@ -1054,6 +1071,7 @@ public class MainActivity extends Activity {
                         else if (k.equals("wall") || k.equals("lock")) new File(getFilesDir(), k + "_" + from.key + ".jpg").renameTo(new File(getFilesDir(), k + "_" + to.key + ".jpg"));
                         else if (k.equals("film")) { delete(file(to, "film")); file(from, "film").renameTo(file(to, "film")); }
                         else if (k.equals("accent")) { to.accent = from.accent; to.tiles = 0; to.switchOn = from.switchOn; }
+                        else if (k.equals("panel")) { to.panel = from.panel; to.tiles = from.tiles; }
                         else if (k.equals("aod")) { String n = from.aod.equals("owngif") ? "aodgif" : "aod"; if (file(from, n).renameTo(file(to, n))) to.aod = from.aod; }
                         else {
                             partsDir(to).mkdirs();
@@ -1299,6 +1317,12 @@ public class MainActivity extends Activity {
         d.name = c.name.isEmpty() ? d.id : c.name;
         d.accent = c.accent;
         d.tiles = c.tiles;
+        d.panel = c.panel;
+        try { // the labels keep the font the phone gives them
+            android.content.res.Resources r = getPackageManager().getResourcesForApplication("com.android.systemui");
+            String f = r.getString(r.getIdentifier("intl_config_bodyFontFamilyMedium", "string", "com.android.systemui"));
+            if (!f.isEmpty()) d.labelFont = f;
+        } catch (Exception ignored) {}
         d.shape = Shapes.text(c.shape);
         d.shortcut = gradient(c.accent);
         d.status = c.status;
@@ -1328,7 +1352,7 @@ public class MainActivity extends Activity {
         p.bar = c.status.equals("import") ? Pictures.sample(partsDir(c)) : new Bitmap[0];
         p.switches = c.switches;
         p.icons = sample;
-        p.accent = c.accent; p.tiles = c.tiles != 0 ? c.tiles : c.accent; p.shape = c.shape; p.wallpaper = wall;
+        p.accent = c.accent; p.tiles = c.tiles != 0 ? c.tiles : c.accent; p.look = c.panel; p.shape = c.shape; p.wallpaper = wall;
         int[] order = {1, 0, 2}; // preview02 is the cover
         for (int i = 0; i < 3; i++) d.extra.put("preview/preview0" + (i + 1) + ".jpg", p.jpeg(order[i]));
         File w = new File(getFilesDir(), "wall_" + c.key + ".jpg");

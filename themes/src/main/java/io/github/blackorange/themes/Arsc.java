@@ -32,6 +32,8 @@ final class Arsc {
     static final class Variant {
         final byte[] config;
         final Value value;
+        int[][] bag; // of a style: attribute, type and data of each item, ordered by attribute
+        int parent;
         Variant(byte[] config, Value value) { this.config = config; this.value = value; }
         boolean night() { return config.length > 29 && (config[29] & 0x30) == 0x20; }
     }
@@ -180,6 +182,20 @@ final class Arsc {
             l.add(new Variant(config, new Value(valueType, data)));
         }
 
+        int string(String s) {
+            int i = strings.indexOf(s);
+            if (i < 0) { i = strings.size(); strings.add(s); }
+            return i;
+        }
+
+        void bag(String type, String name, byte[] config, int parent, int[][] items) {
+            add(type, name, config, 0, 0);
+            List<Variant> l = types.get(type).get(name);
+            Variant v = l.get(l.size() - 1);
+            v.bag = items;
+            v.parent = parent;
+        }
+
         void remove(String type, String name) {
             Map<String, List<Variant>> t = types.get(type);
             if (t == null) return;
@@ -229,11 +245,13 @@ final class Arsc {
                 for (byte[] c : configs.values()) {
                     Out offs = new Out(), vals = new Out();
                     for (int i = 0; i < entries.size(); i++) {
-                        Value v = null;
-                        for (Variant x : entries.get(i)) if (java.util.Arrays.equals(x.config, c)) v = x.value;
+                        Variant v = null;
+                        for (Variant x : entries.get(i)) if (java.util.Arrays.equals(x.config, c)) v = x;
                         if (v == null) { offs.i32(-1); continue; }
                         offs.i32(vals.size());
-                        vals.u16(8).u16(0).i32(key + i).u16(8).i8(0).i8(v.type).i32(v.data);
+                        if (v.bag == null) { vals.u16(8).u16(0).i32(key + i).u16(8).i8(0).i8(v.value.type).i32(v.value.data); continue; }
+                        vals.u16(16).u16(1).i32(key + i).i32(v.parent).i32(v.bag.length);
+                        for (int[] m : v.bag) vals.i32(m[0]).u16(8).i8(0).i8(m[1]).i32(m[2]);
                     }
                     int start = 20 + CONFIG + offs.size();
                     body.u16(0x201).u16(20 + CONFIG).i32(start + vals.size()).i8(typeId).i8(0).u16(0).i32(entries.size()).i32(start)
@@ -276,7 +294,9 @@ final class Arsc {
     static final class Line {
         final String d;
         final float stroke, alpha;
-        Line(String d, float stroke, float alpha) { this.d = d; this.stroke = stroke; this.alpha = alpha; }
+        final int color; // 0: the one of the whole drawing
+        Line(String d, float stroke, float alpha) { this.d = d; this.stroke = stroke; this.alpha = alpha; color = 0; }
+        Line(String d, int color) { this.d = d; this.color = color; stroke = 0; alpha = 1; }
     }
 
     // a compiled vector drawable; width and height are both its size in dp and its coordinate field
@@ -292,7 +312,7 @@ final class Arsc {
         start(x, n + 2, new int[][]{{n + 1, 0, -1, 5, dp(h)}, {n + 1, 1, -1, 5, dp(w)}, {n + 1, 2, -1, 4, Float.floatToIntBits(w)}, {n + 1, 3, -1, 4, Float.floatToIntBits(h)}});
         for (Line l : lines) {
             int d = s.indexOf(l.d), a = Float.floatToIntBits(l.alpha);
-            start(x, n + 3, l.stroke == 0 ? new int[][]{{n + 1, 4, -1, ARGB8, color}, {n + 1, 5, d, STRING, d}, {n + 1, 11, -1, 4, a}}
+            start(x, n + 3, l.stroke == 0 ? new int[][]{{n + 1, 4, -1, ARGB8, l.color != 0 ? l.color : color}, {n + 1, 5, d, STRING, d}, {n + 1, 11, -1, 4, a}}
                     : new int[][]{{n + 1, 5, d, STRING, d}, {n + 1, 6, -1, ARGB8, color}, {n + 1, 7, -1, 4, Float.floatToIntBits(l.stroke)}, {n + 1, 8, -1, 0x10, 1}, {n + 1, 9, -1, 0x10, 1}, {n + 1, 10, -1, 4, a}});
             end(x, n + 3);
         }
@@ -301,7 +321,46 @@ final class Arsc {
         return new Out().u16(3).u16(8).i32(8 + pool.length + x.size()).raw(pool).raw(x.bytes()).bytes();
     }
 
-    private static int dp(float v) { return Math.round(v * 128) << 8 | 0x10 | 1; } // fixed point 16.7, unit dp
+    static int dp(float v) { return Math.round(v * 128) << 8 | 0x10 | 1; } // fixed point 16.7, unit dp
+    static int sp(float v) { return Math.round(v * 128) << 8 | 0x10 | 2; }
+
+    // an element of a compiled xml; attributes by name, resource id, type and value
+    static final class Node {
+        final String name;
+        final TreeMap<Integer, int[]> attrs = new TreeMap<>(); // Android wants them ordered by id
+        final Map<Integer, String> names = new TreeMap<>();
+        final List<Node> in = new ArrayList<>();
+        Node(String name) { this.name = name; }
+        Node set(String n, int id, int type, int data) { attrs.put(id, new int[]{type, data}); names.put(id, n); return this; }
+        Node add(Node n) { in.add(n); return this; }
+        private void collect(Map<Integer, String> a, List<String> tags) { a.putAll(names); if (!tags.contains(name)) tags.add(name); for (Node n : in) n.collect(a, tags); }
+        private void write(Out x, List<Integer> ids, List<String> tags) {
+            int[][] l = new int[attrs.size()][];
+            int i = 0, tag = ids.size() + 2 + tags.indexOf(name);
+            for (Map.Entry<Integer, int[]> e : attrs.entrySet()) l[i++] = new int[]{ids.size() + 1, ids.indexOf(e.getKey()), -1, e.getValue()[0], e.getValue()[1]};
+            start(x, tag, l);
+            for (Node n : in) n.write(x, ids, tags);
+            end(x, tag);
+        }
+    }
+
+    static byte[] xml(Node root) {
+        Map<Integer, String> a = new TreeMap<>();
+        List<String> tags = new ArrayList<>();
+        root.collect(a, tags);
+        List<Integer> ids = new ArrayList<>(a.keySet());
+        List<String> s = new ArrayList<>(a.values());
+        s.add("android");
+        s.add("http://schemas.android.com/apk/res/android");
+        s.addAll(tags);
+        byte[] pool = pool(s);
+        Out x = new Out().u16(0x180).u16(8).i32(8 + 4 * ids.size());
+        for (int i : ids) x.i32(i);
+        ns(x, 0x100, ids.size());
+        root.write(x, ids, tags);
+        ns(x, 0x101, ids.size());
+        return new Out().u16(3).u16(8).i32(8 + pool.length + x.size()).raw(pool).raw(x.bytes()).bytes();
+    }
 
     // <bitmap src tintMode="multiply">: the apps tint their icons white; multiplied by white a picture keeps its colours
     // src: a resource of the overlay itself

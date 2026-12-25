@@ -15,6 +15,7 @@ import java.io.ByteArrayOutputStream;
 final class Preview extends View {
     int accent, tiles, page;
     String shape = "squircle";
+    String look = ""; // of the panel tiles
     String status = "", switches = "";
     Bitmap wallpaper;
     Bitmap[] bar = {}; // status bar icons of an imported theme
@@ -70,19 +71,21 @@ final class Preview extends View {
                 c.drawCircle(x + 8.25f * u, y + 8.25f * u, 3.4f * u, p);
             }
         } else if (page == 1) {
+            int on = look.isEmpty() ? tiles : PanelLook.plate(look), sign = look.isEmpty() ? 0xffffffff : PanelLook.sign(look, tiles);
             c.drawColor(0xb0000000);
             p.setColor(0xffffffff);
             p.setTextSize(13 * u);
             c.drawText("10:00", 7 * u, 26 * u, p);
             for (int i = 0; i < 4; i++) {
                 float x = (6 + 45 * (i % 2)) * u, y = (36 + 20 * (i / 2)) * u;
-                p.setColor(i == 0 ? tiles : 0x40ffffff);
+                p.setColor(i == 0 ? on : 0x40ffffff);
                 c.drawRoundRect(new RectF(x, y, x + 42 * u, y + 16 * u), 8 * u, 8 * u, p);
-                p.setColor(0xffffffff);
+                p.setColor(i == 0 ? sign : 0xffffffff);
                 c.drawCircle(x + 8 * u, y + 8 * u, 2.6f * u, p);
+                p.setColor(i == 0 && look.equals(PanelLook.WHITE) ? 0xff9a9ca2 : 0xffffffff);
                 c.drawRoundRect(new RectF(x + 15 * u, y + 6.6f * u, x + 33 * u, y + 9.2f * u), u, u, p);
             }
-            p.setColor(tiles);
+            p.setColor(on);
             c.drawCircle(12 * u, 85 * u, 5.8f * u, p);
             p.setColor(0x60ffffff);
             c.drawRoundRect(new RectF(22 * u, 79.5f * u, 93 * u, 90.5f * u), 5.5f * u, 5.5f * u, p);
@@ -90,9 +93,9 @@ final class Preview extends View {
             c.drawRoundRect(new RectF(22 * u, 79.5f * u, 50 * u, 90.5f * u), 5.5f * u, 5.5f * u, p);
             for (int i = 0; i < 12; i++) {
                 float x = (14.5f + 23.7f * (i % 4)) * u, y = (106 + 28 * (i / 4)) * u;
-                p.setColor(i == 1 || i == 3 || i == 4 || i == 7 || i == 10 ? tiles : 0xff3a3a3c);
+                p.setColor(lit(i) ? on : 0xff3a3a3c);
                 c.drawCircle(x, y, 8.3f * u, p);
-                p.setColor(0xffffffff);
+                p.setColor(lit(i) ? sign : 0xffffffff);
                 c.drawCircle(x, y, 2.8f * u, p);
             }
         } else {
@@ -122,6 +125,8 @@ final class Preview extends View {
         }
         bar(c, u);
     }
+
+    private static boolean lit(int i) { return i == 1 || i == 3 || i == 4 || i == 7 || i == 10; }
 
     // signal, Wi-Fi and battery of the chosen set in the top right corner; the phone's own look like "thin"
     private void bar(Canvas c, float u) {

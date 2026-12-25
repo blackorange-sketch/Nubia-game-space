@@ -69,6 +69,7 @@ final class ThemeBuilder {
         int accent = 0xff00bcd4, tiles = 0; // tiles 0: the accent
         String shape = "";
         final Map<String, byte[]> extra = new LinkedHashMap<>(); // previews, wallpaper
+        String panel = "", labelFont = "sans-serif-medium"; // look of the panel tiles, see PanelLook
         String status = "";       // set of status bar icons, "" = the phone's own
         String switches = "";     // look of the on/off switches, "" = the phone's own
         boolean inApps = true;    // icons and buttons inside the system apps too
@@ -252,6 +253,7 @@ final class ThemeBuilder {
         Map<String, String> links = new LinkedHashMap<>(); // file -> layers:name of the picture it shows
         drawables(t, b, files, d);
         if (pkg.equals("com.android.systemui")) StatusIcons.add(d.status, t, b, files);
+        if (pkg.equals("com.android.systemui")) PanelLook.add(d.panel, d.tiles != 0 ? d.tiles : d.accent, d.labelFont, t, b, files);
         if (d.pictures.containsKey(pkg)) pictures(d.pictures.get(pkg), t, b, files, links);
         // the plates of the icons in the list of Settings: 34 dp, round unless told otherwise
         if (pkg.equals("com.android.settings") && d.plate >= 0) for (String c : new String[]{"top_left", "top_right", "bottom_left", "bottom_right"})
