@@ -37,7 +37,7 @@ final class MenuIcon extends View {
                 c.drawPath(d, p);
                 break;
             }
-            case "icons": for (int i = 0; i < 4; i++) { float x = 6 + 6.6f * (i % 2), y = 6 + 6.6f * (i / 2); c.drawRoundRect(new RectF(x, y, x + 5.4f, y + 5.4f), 1.7f, 1.7f, i == 3 ? f : p); } break;
+            case "icons": for (int i = 0; i < 4; i++) { float x = 5.6f + 7.2f * (i % 2), y = 5.6f + 7.2f * (i / 2); c.drawRoundRect(new RectF(x, y, x + 5.4f, y + 5.4f), 1.7f, 1.7f, i == 3 ? f : p); } break;
             case "panel":
                 c.drawRoundRect(new RectF(5.5f, 6, 18.5f, 10.4f), 2.2f, 2.2f, f);
                 c.drawCircle(8, 15.4f, 2.3f, p);
