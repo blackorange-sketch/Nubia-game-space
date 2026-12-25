@@ -67,6 +67,8 @@ public class MainActivity extends Activity {
         int opacity = 0, dim = -1; // panel tiles and the darkness behind them, percent; 0 and -1: as usual
         String note = ""; // plate of notifications, see NoteLook
         int noteOpacity = 0;
+        int[] noteTheme; // colours of the imported one
+        int sun = 0;     // signs on the brightness slider, from the imported theme
         String panel = ""; // look of the panel tiles
         String icons = "shape", pack = "", status = "", switches = "", aod = "", rest = "", tone = "", font = ""; // font: its name, the file is font_<key>
         boolean inApps = true, aodClock = true, parts = true; // parts: Settings icons and panel tiles of the imported theme
@@ -150,7 +152,9 @@ public class MainActivity extends Activity {
                 d.accent = o.optInt("accent", PRESETS[0]); d.tiles = o.optInt("tiles"); d.size = o.optInt("size", 100);
                 JSONObject q = o.optJSONObject("knobs");
                 if (q != null) for (java.util.Iterator<String> i2 = q.keys(); i2.hasNext(); ) { String z = i2.next(); d.knobs.put(z, q.optInt(z, 100)); }
-                d.panel = o.optString("panel"); d.note = o.optString("note"); d.noteOpacity = o.optInt("noteOpacity"); d.opacity = o.optInt("opacity"); d.dim = o.optInt("dim", -1); d.glyphs = o.optInt("glyphs"); d.tone = o.optString("tone"); d.n = o.optInt("n");
+                d.panel = o.optString("panel"); d.note = o.optString("note"); d.noteOpacity = o.optInt("noteOpacity"); d.sun = o.optInt("sun");
+                JSONArray nt = o.optJSONArray("noteTheme");
+                if (nt != null && nt.length() == NoteLook.PARTS) { d.noteTheme = new int[NoteLook.PARTS]; for (int j = 0; j < NoteLook.PARTS; j++) d.noteTheme[j] = nt.optInt(j); } d.opacity = o.optInt("opacity"); d.dim = o.optInt("dim", -1); d.glyphs = o.optInt("glyphs"); d.tone = o.optString("tone"); d.n = o.optInt("n");
                 d.icons = o.optString("icons"); d.pack = o.optString("pack"); d.status = o.optString("status"); d.inApps = o.optBoolean("inApps", true);
                 d.switches = o.optString("switches"); d.rest = o.optString("rest"); d.aod = o.optString("aod"); d.aodClock = o.optBoolean("aodClock", true); d.parts = o.optBoolean("parts", true); d.switchOn = o.optInt("switchOn"); d.font = o.optString("font");
                 JSONArray k = o.optJSONArray("keep");
@@ -168,7 +172,7 @@ public class MainActivity extends Activity {
         JSONArray a = new JSONArray();
         try {
             for (Design d : designs) a.put(new JSONObject().put("key", d.key).put("name", d.name).put("shape", d.shape).put("id", d.id)
-                    .put("accent", d.accent).put("tiles", d.tiles).put("size", d.size).put("knobs", new JSONObject(d.knobs)).put("panel", d.panel).put("note", d.note).put("noteOpacity", d.noteOpacity).put("opacity", d.opacity).put("dim", d.dim).put("glyphs", d.glyphs).put("tone", d.tone).put("n", d.n)
+                    .put("accent", d.accent).put("tiles", d.tiles).put("size", d.size).put("knobs", new JSONObject(d.knobs)).put("panel", d.panel).put("note", d.note).put("noteOpacity", d.noteOpacity).put("sun", d.sun).put("noteTheme", d.noteTheme == null ? JSONObject.NULL : new JSONArray(d.noteTheme)).put("opacity", d.opacity).put("dim", d.dim).put("glyphs", d.glyphs).put("tone", d.tone).put("n", d.n)
                     .put("icons", d.icons).put("pack", d.pack).put("status", d.status).put("inApps", d.inApps).put("switches", d.switches).put("rest", d.rest).put("aod", d.aod).put("aodClock", d.aodClock).put("parts", d.parts).put("switchOn", d.switchOn).put("font", d.font).put("keep", new JSONArray(d.keep)));
         } catch (Exception ignored) {}
         prefs().edit().putString("list", a.toString()).putString("current", cur.key).apply();
@@ -711,7 +715,7 @@ public class MainActivity extends Activity {
         knobs.put(key, percent(v, k.from, k.to, q -> { if (q == 100) cur.knobs.remove(key); else cur.knobs.put(key, q); }));
     }
 
-    String noteName(String k) { return k.isEmpty() ? t("Phone's own", "Стокова") : k.equals(NoteLook.GLASS) ? t("Glass", "Скляна") : t("Accent", "У колір акценту"); }
+    String noteName(String k) { return k.equals(NoteLook.THEME) ? t("From the theme", "З теми") : k.isEmpty() ? t("Phone's own", "Стокова") : k.equals(NoteLook.GLASS) ? t("Glass", "Скляна") : t("Accent", "У колір акценту"); }
 
     String lookName(String k) { return k.isEmpty() ? t("Coloured", "Кольорові") : k.equals(PanelLook.WHITE) ? t("White", "Білі") : t("Glass", "Скляні"); }
 
@@ -774,7 +778,7 @@ public class MainActivity extends Activity {
             barOf = cur.key;
             bar = Pictures.hasStatus(partsDir(cur)) ? Pictures.sample(partsDir(cur)) : new Bitmap[0];
         }
-        for (Preview p : previews) { p.bar = bar; p.accent = cur.accent; p.tiles = tiles(); p.look = cur.panel; p.opacity = cur.opacity; p.dim = cur.dim; p.knobs = cur.knobs; p.note = cur.note; p.noteOpacity = cur.noteOpacity; p.shape = cur.shape; p.wallpaper = wall; p.status = cur.status; p.switches = cur.switches; p.icons = sample; p.invalidate(); }
+        for (Preview p : previews) { p.bar = bar; p.accent = cur.accent; p.tiles = tiles(); p.look = cur.panel; p.opacity = cur.opacity; p.dim = cur.dim; p.knobs = cur.knobs; p.note = cur.note; p.noteOpacity = cur.noteOpacity; p.noteTheme = cur.noteTheme; p.shape = cur.shape; p.wallpaper = wall; p.status = cur.status; p.switches = cur.switches; p.icons = sample; p.invalidate(); }
         if (shapes != null) shapes.removeAllViews();
         if (shapes != null) for (String k : Shapes.KEYS) {
             View v = new View(this) {
@@ -796,7 +800,8 @@ public class MainActivity extends Activity {
         }
         if (plates != null) {
             plates.removeAllViews();
-            for (String k : new String[]{"", NoteLook.GLASS, NoteLook.TINT}) {
+            for (String k : new String[]{"", NoteLook.THEME, NoteLook.GLASS, NoteLook.TINT}) {
+                if (k.equals(NoteLook.THEME) && cur.noteTheme == null) continue;
                 TextView c = chip(noteName(k), x -> { cur.note = k; cur.noteOpacity = 0; refresh(false); });
                 c.setBackground(box(CARD, k.equals(cur.note) ? cur.accent : LINE));
                 plates.addView(c);
@@ -1371,6 +1376,8 @@ public class MainActivity extends Activity {
                 if (Importer.poorPlate(dir)) d.rest = "dark";
                 if (im.icons > 0) d.icons = "import"; else { delete(dir); d.icons = ""; }
                 d.switchOn = im.switchOn;
+                if (im.note != null) { d.note = NoteLook.THEME; d.noteTheme = im.note; d.knobs.put("notes", Math.max(20, Math.min(115, Math.round(im.noteCorner * 10 / 28f)))); }
+                d.sun = im.sun;
                 if (im.tileSign != 0) { d.panel = PanelLook.WHITE; d.tiles = im.tileSign; d.opacity = im.tileOpacity; }
                 d.font = im.font;
                 d.inApps = true;
@@ -1388,7 +1395,7 @@ public class MainActivity extends Activity {
                         + t("\nHome wallpaper: ", "\nШпалери: ") + (r.home ? yes : no) + t("\nLock screen wallpaper: ", "\nШпалери блокування: ") + (r.lock ? yes : no)
                         + t("\nAccent: ", "\nАкцент: ") + (r.accent != 0 ? t("from the theme", "з теми") : r.home ? t("from the wallpaper", "зі шпалер") : no) + "\nAOD: " + (r.aod ? r.aodGif ? t("animation", "анімація") : yes : no)
                         + t("\nFont: ", "\nШрифт: ") + (r.font.isEmpty() ? no : r.font)
-                        + t("\nStatus bar: ", "\nРядок стану: ") + (Pictures.hasStatus(partsDir(d)) ? yes : no) + t("\nPanel icons: ", "\nЗначки шторки: ") + (Pictures.hasPanel(partsDir(d)) ? yes : no) + t("\nSettings icons: ", "\nЗначки Налаштувань: ") + (r.settings > 0 ? String.valueOf(r.settings) : no)
+                        + t("\nStatus bar: ", "\nРядок стану: ") + (Pictures.hasStatus(partsDir(d)) ? yes : no) + t("\nPanel icons: ", "\nЗначки шторки: ") + (Pictures.hasPanel(partsDir(d)) ? yes : no) + t("\nNotifications: ", "\nСповіщення: ") + (r.note != null ? yes : no) + t("\nSettings icons: ", "\nЗначки Налаштувань: ") + (r.settings > 0 ? String.valueOf(r.settings) : no)
                         ).setCancelable(false)
                         .setPositiveButton(t("New theme", "Нова тема"), (x, w) -> { designs.add(d); open(d); })
                         .setNegativeButton(t("Add to the open one", "Додати до відкритої"), (x, w) -> mix(d, r))
@@ -1409,6 +1416,7 @@ public class MainActivity extends Activity {
         if (im.accent != 0 || im.home) { names.add(t("Accent colour", "Колір акценту")); keys.add("accent"); }
         if (Pictures.hasStatus(p)) { names.add(t("Status bar icons", "Значки рядка стану")); keys.add("stat_"); }
         if (Pictures.hasPanel(p) || new File(p, "tile.png").exists()) { names.add(t("Panel icons", "Значки шторки")); keys.add("qs_"); }
+        if (from.noteTheme != null) { names.add(t("Plate of notifications", "Підкладка сповіщень")); keys.add("note"); }
         if (!from.panel.isEmpty()) { names.add(t("White panel tiles", "Білі плитки шторки")); keys.add("panel"); }
         if (Pictures.hasSettings(p)) { names.add(t("Settings icons", "Значки Налаштувань")); keys.add("set_"); }
         if (im.aod) { names.add("AOD"); keys.add("aod"); }
@@ -1425,7 +1433,8 @@ public class MainActivity extends Activity {
                         else if (k.equals("wall") || k.equals("lock")) new File(getFilesDir(), k + "_" + from.key + ".jpg").renameTo(new File(getFilesDir(), k + "_" + to.key + ".jpg"));
                         else if (k.equals("film")) { delete(file(to, "film")); file(from, "film").renameTo(file(to, "film")); }
                         else if (k.equals("accent")) { to.accent = from.accent; to.tiles = 0; to.switchOn = from.switchOn; }
-                        else if (k.equals("panel")) { to.panel = from.panel; to.opacity = from.opacity; to.tiles = from.tiles; }
+                        else if (k.equals("note")) { to.note = from.note; to.noteOpacity = 0; to.noteTheme = from.noteTheme; Integer q = from.knobs.get("notes"); if (q != null) to.knobs.put("notes", q); }
+                        else if (k.equals("panel")) { to.sun = from.sun; to.panel = from.panel; to.opacity = from.opacity; to.tiles = from.tiles; }
                         else if (k.equals("aod")) { String n = from.aod.equals("owngif") ? "aodgif" : "aod"; if (file(from, n).renameTo(file(to, n))) to.aod = from.aod; }
                         else {
                             partsDir(to).mkdirs();
@@ -1674,6 +1683,8 @@ public class MainActivity extends Activity {
         d.panel = c.panel;
         d.note = c.note;
         d.noteOpacity = c.noteOpacity;
+        d.noteTheme = c.noteTheme;
+        d.sun = c.sun;
         d.opacity = c.opacity;
         d.dim = c.dim;
         d.sizes.putAll(c.knobs);

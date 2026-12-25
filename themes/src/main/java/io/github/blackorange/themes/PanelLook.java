@@ -20,14 +20,14 @@ final class PanelLook {
     static int sign(String look, int tiles) { return look.equals(WHITE) ? tiles : 0xffffffff; }
 
     // tiles: the colour chosen for the panel; font: family of the tile labels on this phone
-    static void add(String look, int tiles, int opacity, int dim, int round, String font, Arsc.Table t, Arsc.Builder b, Map<String, byte[]> files) {
+    static void add(String look, int tiles, int opacity, int dim, int round, int sun, String font, Arsc.Table t, Arsc.Builder b, Map<String, byte[]> files) {
         if (dim >= 0) colour(t, b, "mfv_gauss_mask_color", Math.round(2.55f * dim) << 24); // SystemUI reads it once, when it starts
         if (look.isEmpty() && opacity == 0) return;
         int plate = plate(look, tiles, opacity);
         for (String n : new String[]{"mfv_qs_tile_bg_circle_on", "mfv_qs_tile_bg_circle_on_left", "mfv_qs_tile_bg_circle_on_right"}) colour(t, b, n, plate);
         if (look.isEmpty()) return;
         colour(t, b, "mfv_qs_icon_on", sign(look, tiles));
-        colour(t, b, "mifavor_qs_progressbar_icon_color", look.equals(WHITE) ? SUN : 0xffffffff);
+        colour(t, b, "mifavor_qs_progressbar_icon_color", look.equals(WHITE) ? sun != 0 ? sun : SUN : 0xffffffff);
         // the slider: a thin frame, a thick one up to the level
         byte[] plain = Arsc.config(false, 0);
         if (one(t, "brightness_progress")) file(b, files, "brightness_progress", plain, slider());

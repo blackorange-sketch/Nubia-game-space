@@ -34,6 +34,8 @@ final class Importer {
     String title = "";
     int icons, accent, switchOn; // colours: 0 = the theme names none
     int tileSign;               // colour of the signs on its white panel tiles, 0: the tiles are not white
+    int[] note;                 // plate of its notifications, see NoteLook
+    int noteCorner, sun;        // corners in tenths of a dp; colour of the signs on the brightness slider
     int tileOpacity;            // of those tiles, percent
     private boolean whiteTiles;
     private int sign;
@@ -168,6 +170,7 @@ final class Importer {
             if (pkg != null) icon(pkg, b);
             return;
         }
+        if (low.contains("com.android.systemui/") && lb.equals("notification_item_bg.9")) { plate(low, b); return; }
         if (low.contains("nightmode/")) return;
         boolean ui = low.contains("systemui");
         if (ui && low.endsWith(".png") && lb.matches("stat_sys_signal_[0-5]|stat_sys_wifi_signal_[0-4]|stat_sys_battery")) { write(new File(parts, lb + ".png"), b); status++; return; }
@@ -224,6 +227,26 @@ final class Importer {
         int rank = (lb.contains("default") || lb.endsWith("_0") || lb.equals("wallpaper1") ? 2 : 1) + (low.contains("com.") ? 0 : 1);
         if (l && rank > lockRank) { lockRank = rank; lock = jpeg(b, spots.get("lock")); }
         else if (!l && rank > homeRank) { homeRank = rank; home = jpeg(b, spots.get("home")); }
+    }
+
+    private void plate(String low, byte[] b) throws IOException {
+        Bitmap m = decode(b, 4000);
+        if (m == null) return;
+        int w = m.getWidth(), h = m.getHeight();
+        int[] p = new int[w * h];
+        m.getPixels(p, 0, w, 0, 0, w, h);
+        m.recycle();
+        float scale = low.contains("xxxhdpi") ? 4 : low.contains("xxhdpi") ? 3 : low.contains("nxhdpi") || low.contains("440dpi") ? 2.75f : low.contains("xhdpi") ? 2 : 3;
+        int[] c = NoteLook.card(p, w, h, scale);
+        if (c == null) return;
+        boolean night = low.contains("nightmode/");
+        int fill = NoteLook.usable(c[0], night);
+        if (fill == 0) return;
+        if (note == null) note = new int[NoteLook.PARTS];
+        note[night ? 2 : 0] = fill;
+        note[night ? 3 : 1] = c[1] == 0 ? 0 : Math.min(255, Math.round((c[1] >>> 24) * 255 / 216f)) << 24 | c[1] & 0xffffff;
+        if (c[2] > 0) note[4] = c[2];
+        noteCorner = c[3];
     }
 
     private static final Pattern FILM = Pattern.compile("(.*?)_?(\\d{1,4})");
@@ -378,6 +401,7 @@ final class Importer {
             String n = m.group(1).toLowerCase(Locale.ROOT), h = m.group(2);
             int c = (int) Long.parseLong(h, 16);
             if (h.length() == 6) c |= 0xff000000;
+            if (n.equals("toggle_slider_icon_color") && sun == 0 && !low.contains("nightmode/")) sun = c | 0xff000000;
             if (n.equals("qs_enabled_color") && tileOpacity == 0) tileOpacity = Math.round((c >>> 24) / 2.55f);
             if (n.equals("qs_enabled_color") || n.equals("qs_card_enabled_color")) whiteTiles |= c >>> 24 > 0xa0 && Tone.light(c) > .85f;
             if (n.equals("qs_icon_enabled_color") && sign == 0 && Tone.light(c) < .75f) sign = c | 0xff000000;

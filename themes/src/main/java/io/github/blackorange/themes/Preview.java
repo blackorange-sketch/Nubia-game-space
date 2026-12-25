@@ -19,6 +19,7 @@ final class Preview extends View {
     java.util.Map<String, Integer> knobs = java.util.Collections.emptyMap();
     String note = ""; // plate of notifications
     int noteOpacity;
+    int[] noteTheme;
     int opacity, dim = -1;
     String look = ""; // of the panel tiles
     String status = "", switches = "";
@@ -113,11 +114,11 @@ final class Preview extends View {
             float k = 7.8f * u * Knobs.get(knobs, "notes") / 100f;
             for (int i = 0; i < 2; i++) {
                 float y = (12 + 24 * i) * u;
-                p.setColor(note.isEmpty() ? NoteLook.fill(note, noteOpacity, accent, true) & 0xff000000 | 0x26282d : NoteLook.fill(note, noteOpacity, accent, true));
+                p.setColor(note.isEmpty() ? NoteLook.fill(note, noteOpacity, accent, true, noteTheme) & 0xff000000 | 0x26282d : NoteLook.fill(note, noteOpacity, accent, true, noteTheme));
                 RectF card = new RectF(5 * u, y, 95 * u, y + 21 * u);
                 c.drawRoundRect(card, k, k, p);
-                if (NoteLook.edge(note, true) != 0) {
-                    p.setColor(NoteLook.edge(note, true));
+                if (NoteLook.edge(note, true, noteTheme) != 0) {
+                    p.setColor(NoteLook.edge(note, true, noteTheme));
                     p.setStyle(Paint.Style.STROKE);
                     p.setStrokeWidth(.35f * u);
                     c.drawRoundRect(card, k, k, p);
