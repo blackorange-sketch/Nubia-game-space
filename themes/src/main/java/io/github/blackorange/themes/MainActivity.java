@@ -2061,8 +2061,6 @@ public class MainActivity extends Activity {
     // Two ways, since which one a Shizuku phone allows differs: the broadcast the stock app sends, and a direct call to the
     // theme service like the font. The service itself checks no caller permission; the broadcast's sender needs a signature one
     // that the platform-signed shell holds
-    static final String ADAPTER = "com.zte.beautifyadapter";
-
     // Applies the built theme straight from the app. The ZTE theme adapter has a service (ThemeApplyService) whose apply method
     // is gated only by a normal permission we hold: it reads the theme file itself and forwards it with its own privileges, so no
     // root is needed. Returns "" on success, else a short log. A broadcast is kept as a second try for rooted Shizuku
