@@ -2098,31 +2098,40 @@ public class MainActivity extends Activity {
                 else if (!bound.await(6, java.util.concurrent.TimeUnit.SECONDS) || svc[0] == null) log.append("service did not connect\n");
                 else {
                     // The adapter's apply method has a different transaction number in each firmware build, so find it on this
-                    // phone: call each transaction with our content URI and read which one the service logs as applyThemeFromExport
-                    // (the method that reads a content:// and copies it for export). Remember it so later applies are one call.
+                    // phone: call each transaction with our content URI and read which one the service logs as the export copy
+                    // (applyThemeFromExport → copyFileForExport → CopyFileTask). Then remember it so later applies are one call.
                     int saved = prefs().getInt("exportCode", 0);
-                    if (!Shell.ready() && saved == 0) log.append("no Shizuku: cannot read the log to find the apply method\n");
-                    int[] order = saved > 0 ? new int[]{saved} : new int[18];
-                    if (saved == 0) for (int i = 0; i < 18; i++) order[i] = i + 1;
-                    for (int code : order) {
+                    int found = saved;
+                    if (found == 0 && !Shell.ready()) log.append("no Shizuku: cannot read the log to find the apply method\n");
+                    for (int code = 1; found == 0 && Shell.ready() && code <= 18; code++) {
                         try { getApplicationContext().grantUriPermission(ADAPTER, android.net.Uri.parse(uri), Intent.FLAG_GRANT_READ_URI_PERMISSION); } catch (Throwable ignore) {}
-                        if (Shell.ready()) Shell.run("logcat -c");
-                        res[0] = -1; done[0] = new java.util.concurrent.CountDownLatch(1);
+                        Shell.run("logcat -c");
                         android.os.Parcel a = android.os.Parcel.obtain(), b = android.os.Parcel.obtain();
                         try { a.writeInterfaceToken("com.zte.beautifyadapter.IThemeApplyService"); a.writeString(uri); a.writeString(id); svc[0].transact(code, a, b, 0); b.readException(); }
                         catch (Throwable e) { }
                         finally { a.recycle(); b.recycle(); }
                         try { Thread.sleep(450); } catch (InterruptedException ignore) {}
-                        String line = Shell.ready() ? Shell.run("logcat -d 2>/dev/null | grep -aiE 'ThemeApplyService|copyFileForExport|ThemeManagerUtils' | grep -aiE 'in|Export|applyTheme|copyFile|path=' | tail -1 | sed 's/.*ThemeApplyService[^:]*: //' | cut -c1-120").trim() : "";
-                        if (saved == 0) log.append('c').append(code).append(": ").append(line.isEmpty() ? "-" : line).append('\n');
-                        boolean isExport = saved > 0 || line.toLowerCase().contains("fromexport") || line.toLowerCase().contains("copyfileforexport");
-                        if (isExport) {
-                            boolean ok = done[0].await(saved > 0 ? 25 : 14, java.util.concurrent.TimeUnit.SECONDS) && res[0] == 1;
-                            String detail = Shell.ready() ? Shell.run("logcat -d 2>/dev/null | grep -aiE 'ThemeApplyService|copyFileForExport|ThemeManagerUtils|multheme|Constant' | tail -8 | sed 's/.*: //' | cut -c1-160").trim() : "";
-                            if (ok) { prefs().edit().putInt("exportCode", code).apply(); return ""; }
-                            log.append("  code ").append(code).append(" is applyThemeFromExport, result=").append(res[0]).append('\n').append(detail).append('\n');
-                            if (saved > 0) { prefs().edit().remove("exportCode").apply(); break; }
-                        }
+                        String line = Shell.run("logcat -d 2>/dev/null | grep -aiE 'ThemeApplyService|copyFileForExport|CopyFileTask|ThemeManagerUtils' | tail -1 | sed 's/.*ThemeApplyService[^:]*: //;s/.*): //' | cut -c1-120").trim();
+                        log.append('c').append(code).append(": ").append(line.isEmpty() ? "-" : line).append('\n');
+                        String lc = line.toLowerCase();
+                        if (lc.contains("fromexport") || lc.contains("copyfileforexport") || lc.contains("copyfiletask")) found = code;
+                    }
+                    if (found > 0) {
+                        // clean apply through the found transaction, nothing else running
+                        try { getApplicationContext().grantUriPermission(ADAPTER, android.net.Uri.parse(uri), Intent.FLAG_GRANT_READ_URI_PERMISSION); } catch (Throwable ignore) {}
+                        if (Shell.ready()) Shell.run("logcat -c");
+                        res[0] = -1; done[0] = new java.util.concurrent.CountDownLatch(1);
+                        android.os.Parcel a = android.os.Parcel.obtain(), b = android.os.Parcel.obtain();
+                        try { a.writeInterfaceToken("com.zte.beautifyadapter.IThemeApplyService"); a.writeString(uri); a.writeString(id); svc[0].transact(found, a, b, 0); b.readException(); }
+                        catch (Throwable e) { log.append("transact ").append(found).append(": ").append(e.getClass().getSimpleName()).append('\n'); }
+                        finally { a.recycle(); b.recycle(); }
+                        boolean changed = done[0].await(25, java.util.concurrent.TimeUnit.SECONDS) && res[0] == 1;
+                        String detail = Shell.ready() ? Shell.run("logcat -d 2>/dev/null | grep -aiE 'ThemeApplyService|copyFileForExport|CopyFileTask|ThemeManagerUtils|multheme|FAIL' | tail -10 | sed 's/.*ThemeApplyService[^:]*: //;s/.*): //' | cut -c1-160").trim() : "";
+                        String dl = detail.toLowerCase();
+                        boolean finished = dl.contains("broadcast finish") && !dl.contains("fail") && !dl.contains("error") && !dl.contains("not exist");
+                        if (changed || finished) { prefs().edit().putInt("exportCode", found).apply(); return ""; }
+                        prefs().edit().remove("exportCode").apply();
+                        log.append("apply via code ").append(found).append(", THEME_CHANGED=").append(res[0]).append('\n').append(detail).append('\n');
                     }
                 }
             }
