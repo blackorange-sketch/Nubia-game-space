@@ -92,6 +92,7 @@ public class MainActivity extends Activity {
     SeekBar[] hsv;
     EditText hex, name;
     TextView install, wallText;
+    boolean applying; // the second half of the work behind the button
     LinearLayout rests, tones, looks, plates, clocks;
     SeekBar clockBar;
     TextView clockText;
@@ -383,8 +384,8 @@ public class MainActivity extends Activity {
         head(t("MANAGE", "КЕРУВАННЯ"));
         item("saved", 0xff4c9be8, t("My themes", "Мої теми"), t("Saved: ", "Збережено: ") + designs.size());
         item("tools", 0xff7a8450, t("Tools", "Інструменти"), t("Launcher, stock theme, report", "Лаунчер, заводська тема, звіт"));
-        note(t("1. Build, and tap the theme's file on the page that opens. 2. Come back, press Apply, open the theme there and apply it.",
-                "1. Натисни «Зібрати» і файл теми на сторінці, що відкриється. 2. Повернися, натисни «Застосувати», відкрий там тему й застосуй."));
+        note(t("Apply builds the theme and sets it at once. Without the button: Tools, Only build the file.",
+                "«Застосувати» збирає тему й одразу ставить її. Лише файл, без встановлення: Інструменти."));
     }
 
     void item(String key, int colour, String title, String sub) {
@@ -863,6 +864,7 @@ public class MainActivity extends Activity {
 
     void toolsPage() {
         col.addView(new View(this), new LinearLayout.LayoutParams(1, dp(12)));
+        tool(t("Only build the file", "Лише зібрати файл"), t("To Theme on the phone, without applying: to share it or set it by hand", "У папку Theme, без застосування: щоб поділитися або поставити вручну"), x -> install());
         tool(t("Restart the launcher", "Перезапустити лаунчер"), t("If its colours did not change after applying (Shizuku)", "Якщо після застосування його кольори не змінилися (Shizuku)"),
                 x -> shizuku(() -> work(() -> { Shell.run("am force-stop " + LAUNCHER); ui(() -> toast(t("Done", "Готово"))); })));
         tool(t("ZTE Themes", "Програма тем ZTE"), t("Go back to a stock theme here", "Тут можна повернути заводську тему"), x -> stock());
@@ -879,22 +881,15 @@ public class MainActivity extends Activity {
 
     String noteName(String k) { return k.equals(NoteLook.THEME) ? t("From the theme", "З теми") : k.isEmpty() ? t("Phone's own", "Стокова") : k.equals(NoteLook.GLASS) ? t("Glass", "Скляна") : t("Accent", "У колір акценту"); }
 
-    String lookName(String k) { return k.isEmpty() ? t("Coloured", "Кольорові") : k.equals(PanelLook.WHITE) ? t("White", "Білі") : t("Glass", "Скляні"); }
+    String lookName(String k) { return k.isEmpty() ? t("Coloured", "Кольорові") : k.equals(PanelLook.WHITE) ? t("White", "Білі") : k.equals(PanelLook.DARK) ? t("Black", "Чорні") : t("Glass", "Скляні"); }
 
-    // Build and Apply, always at the bottom
+    // one button, always at the bottom: builds the theme and applies it
     void footer() {
         foot.setPadding(dp(16), dp(10), dp(16), dp(12));
         install = text("", 15, TEXT, true);
-        TextView apply = text(t("Apply", "Застосувати"), 15, TEXT, true);
-        apply.setBackground(box(CARD, LINE));
-        install.setOnClickListener(x -> install());
-        apply.setOnClickListener(x -> { if (needZte()) applyNow(); });
-        for (TextView v : new TextView[]{install, apply}) {
-            v.setGravity(Gravity.CENTER);
-            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(0, dp(50), 1);
-            if (v == apply) lp.leftMargin = dp(10);
-            foot.addView(v, lp);
-        }
+        install.setOnClickListener(x -> apply());
+        install.setGravity(Gravity.CENTER);
+        foot.addView(install, new LinearLayout.LayoutParams(0, dp(50), 1));
     }
 
     interface Number { void to(int v); }
@@ -957,8 +952,8 @@ public class MainActivity extends Activity {
             shapes.addView(v, new LinearLayout.LayoutParams(0, dp(52), 1));
         }
         if (looks != null) looks.removeAllViews();
-        if (looks != null) for (String k : new String[]{"", PanelLook.WHITE, PanelLook.GLASS}) {
-            TextView c = chip(k.isEmpty() ? t("Coloured", "Кольорові") : k.equals(PanelLook.WHITE) ? t("White, as in MIUI", "Білі як у MIUI") : t("Glass", "Скляні"), x -> { cur.panel = k; cur.opacity = 0; refresh(false); });
+        if (looks != null) for (String k : new String[]{"", PanelLook.WHITE, PanelLook.DARK, PanelLook.GLASS}) {
+            TextView c = chip(k.isEmpty() ? t("Coloured", "Кольорові") : k.equals(PanelLook.WHITE) ? t("White, as in MIUI", "Білі як у MIUI") : k.equals(PanelLook.DARK) ? t("Black", "Чорні") : t("Glass", "Скляні"), x -> { cur.panel = k; cur.opacity = 0; refresh(false); });
             c.setBackground(box(CARD, k.equals(cur.panel) ? cur.accent : LINE));
             looks.addView(c);
         }
@@ -994,7 +989,7 @@ public class MainActivity extends Activity {
         samples();
         if (wallText != null) wallText.setText(lockFile().exists() ? wall != null ? t("Own for home and lock screen", "Окремі для головного екрана й блокування") : t("Only the lock screen", "Лише екран блокування")
                 : wall != null ? t("Home and lock screen", "Головний екран і блокування") : t("Keeps the current one", "Лишаються теперішні"));
-        install.setText(busy ? t("Building…", "Збираю…") : t("Build", "Зібрати"));
+        install.setText(busy ? applying ? t("Applying…", "Застосовую…") : t("Building…", "Збираю…") : t("Apply", "Застосувати"));
         boolean light = Color.luminance(cur.accent) > .45f;
         install.setTextColor(light ? 0xff101010 : 0xffffffff);
         install.setBackground(box(cur.accent, cur.accent));
@@ -1548,7 +1543,8 @@ public class MainActivity extends Activity {
                 if (im.note != null) { d.note = NoteLook.THEME; d.noteTheme = im.note; d.knobs.put("notes", Math.max(20, Math.min(115, Math.round(im.noteCorner * 10 / 28f)))); }
                 d.sun = im.sun;
                 if (im.clear != null) { d.clear = VolumeLook.THEME; d.clearTheme = im.clear; }
-                if (im.tileSign != 0) { d.panel = PanelLook.WHITE; d.tiles = im.tileSign; d.opacity = Math.min(78, im.tileOpacity); }
+                if (im.darkTiles) { d.panel = PanelLook.DARK; d.volume = VolumeLook.DARK; d.slider = 0xffffffff; }
+                else if (im.tileSign != 0) { d.panel = PanelLook.WHITE; d.tiles = im.tileSign; d.opacity = Math.min(78, im.tileOpacity); }
                 d.font = im.font;
                 d.inApps = true;
                 if (Pictures.hasStatus(pts)) d.status = "import";
@@ -1564,7 +1560,7 @@ public class MainActivity extends Activity {
                 String yes = t("yes", "є"), no = t("none", "немає");
                 new AlertDialog.Builder(this).setTitle(d.name).setMessage(t("Icons for your apps: ", "Значки для твоїх програм: ") + r.icons + " / " + apps
                         + t("\nHome wallpaper: ", "\nШпалери: ") + (r.home ? yes : no) + t("\nLock screen wallpaper: ", "\nШпалери блокування: ") + (r.lock ? yes : no)
-                        + t("\nAccent: ", "\nАкцент: ") + (r.accent != 0 ? t("from the theme", "з теми") : r.home ? t("from the wallpaper", "зі шпалер") : no) + "\nAOD: " + (r.aod ? r.aodGif ? t("animation", "анімація") : yes : no)
+                        + t("\nAccent: ", "\nАкцент: ") + (r.mono ? t("black and white", "чорно-білий") : r.accent != 0 ? t("from the theme", "з теми") : r.home ? t("from the wallpaper", "зі шпалер") : no) + "\nAOD: " + (r.aod ? r.aodGif ? t("animation", "анімація") : yes : no)
                         + t("\nFont: ", "\nШрифт: ") + (r.font.isEmpty() ? no : r.font)
                         + t("\nStatus bar: ", "\nРядок стану: ") + (Pictures.hasStatus(partsDir(d)) ? yes : no) + t("\nPanel icons: ", "\nЗначки шторки: ") + (Pictures.hasPanel(partsDir(d)) ? yes : no) + t("\nVolume, buttons: ", "\nГучність, кнопки: ") + (Extras.hasVolume(partsDir(d)) || Extras.has(partsDir(d), "nav_") || Extras.has(partsDir(d), "btn_") ? yes : no) + t("\nClock digits: ", "\nЦифри годинника: ") + (r.clock ? yes : no) + t("\nNotifications: ", "\nСповіщення: ") + (r.note != null ? yes : no) + t("\nSettings icons: ", "\nЗначки Налаштувань: ") + (r.settings > 0 ? String.valueOf(r.settings) : no)
                         ).setCancelable(false)
@@ -1590,7 +1586,7 @@ public class MainActivity extends Activity {
         if (Extras.hasVolume(p) || Extras.has(p, "nav_") || Extras.has(p, "btn_") || from.clearTheme != null) { names.add(t("Volume, navigation and buttons", "Гучність, навігація, кнопки")); keys.add("extra"); }
         if (im.clock) { names.add(t("Clock digits", "Цифри годинника")); keys.add("digit_"); }
         if (from.noteTheme != null) { names.add(t("Plate of notifications", "Підкладка сповіщень")); keys.add("note"); }
-        if (!from.panel.isEmpty()) { names.add(t("White panel tiles", "Білі плитки шторки")); keys.add("panel"); }
+        if (!from.panel.isEmpty()) { names.add(from.panel.equals(PanelLook.DARK) ? t("Black panel tiles", "Чорні плитки шторки") : t("White panel tiles", "Білі плитки шторки")); keys.add("panel"); }
         if (Pictures.hasSettings(p)) { names.add(t("Settings icons", "Значки Налаштувань")); keys.add("set_"); }
         if (im.aod) { names.add("AOD"); keys.add("aod"); }
         if (im.film > 0) { names.add(t("Animation for the transition", "Анімація для переходу")); keys.add("film"); }
@@ -1612,7 +1608,7 @@ public class MainActivity extends Activity {
                             to.volumeIcons = to.bar = true;
                             if (from.clearTheme != null) { to.clear = from.clear; to.clearTheme = from.clearTheme; }
                         }
-                        else if (k.equals("panel")) { to.sun = from.sun; to.panel = from.panel; to.opacity = from.opacity; to.tiles = from.tiles; }
+                        else if (k.equals("panel")) { to.sun = from.sun; to.panel = from.panel; to.opacity = from.opacity; to.tiles = from.tiles; if (from.panel.equals(PanelLook.DARK)) { to.volume = from.volume; to.slider = from.slider; } }
                         else if (k.equals("aod")) { String n = from.aod.equals("owngif") ? "aodgif" : "aod"; if (file(from, n).renameTo(file(to, n))) to.aod = from.aod; }
                         else {
                             move(p, partsDir(to), k);
@@ -1622,7 +1618,7 @@ public class MainActivity extends Activity {
                     remove(from);
                     barOf = "";
                     open(to);
-                    toast(t("Added. Build the theme again; the font is set separately", "Додано. Збери тему ще раз; шрифт ставиться окремо"));
+                    toast(t("Added. Press Apply; the font is set separately", "Додано. Натисни «Застосувати»; шрифт ставиться окремо"));
                 })
                 .setNegativeButton(t("Cancel", "Скасувати"), (x, w) -> work(() -> remove(from))).show();
     }
@@ -1842,8 +1838,8 @@ public class MainActivity extends Activity {
                     build();
                     AlertDialog.Builder b = new AlertDialog.Builder(this);
                     if (error != null) { b.setTitle(t("Not built", "Не зібрано")).setMessage(error).setPositiveButton("OK", null).show(); return; }
-                    b.setTitle(file).setMessage(t("Apply it now, without opening the themes app?", "Застосувати зараз, без відкривання програми тем?"))
-                            .setPositiveButton(t("Apply now", "Застосувати зараз"), (a, x) -> applyNow())
+                    b.setTitle(t("Built", "Зібрано")).setMessage("Theme/" + file + ".zip")
+                            .setPositiveButton("OK", null)
                             .setNeutralButton(t("Open the page", "Відкрити сторінку"), (a, x) -> page(96)).show();
                 });
             });
@@ -1942,7 +1938,7 @@ public class MainActivity extends Activity {
                     + (old.isEmpty() || old.equals(d.id) ? "" : "; rm -f '" + dir + "/" + old + ".zip'"));
             if (!r.contains("copied")) throw new java.io.IOException(r);
         }
-        try { copy(tmp, ThemeProvider.file(this)); } catch (Exception ignore) {} // served to the theme service for a direct apply
+        copy(tmp, ThemeProvider.file(this)); // the direct apply reads it from there; a failure must be seen, or the previous theme would be applied
         tmp.delete();
         if (Shell.ready()) Shell.run("appops set " + ZTE + " MANAGE_EXTERNAL_STORAGE allow");
         c.id = d.id;
@@ -2118,23 +2114,40 @@ public class MainActivity extends Activity {
         }
     }
 
-    void applyNow() {
-        if (cur.id == null || cur.id.isEmpty()) { toast(t("Build the theme first", "Спершу збери тему")); return; }
+    void apply() {
         if (busy) return;
-        busy = true; refresh(false);
-        String id = cur.id;
-        toast(t("Applying…", "Застосовую…"));
-        work(() -> {
-            String log = applyDirect(id);
-            prefs().edit().putString("applyLog", log.isEmpty() ? "applied " + id : log).apply();
-            ui(() -> {
-                busy = false; refresh(false);
-                if (log.isEmpty()) toast(t("Applied", "Застосовано"));
-                else new AlertDialog.Builder(this).setTitle(t("Direct apply did not work", "Пряме застосування не вийшло"))
-                        .setMessage(t("Open the theme page and apply it by hand. Copy the log and send it to me.\n\n", "Відкрий сторінку теми й застосуй вручну. Скопіюй лог і надішли мені.\n\n") + log)
-                        .setPositiveButton(t("Open the page", "Відкрити сторінку"), (a, w) -> page(1))
-                        .setNeutralButton(t("Copy the log", "Скопіювати лог"), (a, w) -> { ((ClipboardManager) getSystemService(CLIPBOARD_SERVICE)).setPrimaryClip(ClipData.newPlainText("log", log)); toast(t("Copied", "Скопійовано")); })
-                        .setNegativeButton(t("Cancel", "Скасувати"), null).show();
+        save();
+        files(() -> {
+            busy = true;
+            applying = false;
+            refresh(false);
+            Design d = cur;
+            work(() -> {
+                String err = null, out = "";
+                try {
+                    String id = make(d);
+                    ui(() -> { applying = true; refresh(false); });
+                    out = applyDirect(id);
+                    prefs().edit().putString("applyLog", out.isEmpty() ? "applied " + id : out).apply();
+                } catch (Throwable e) { err = e.getClass().getSimpleName() + ": " + e.getMessage(); }
+                String error = err, log = out;
+                ui(() -> {
+                    busy = applying = false;
+                    save();
+                    build();
+                    if (error != null) { new AlertDialog.Builder(this).setTitle(t("Not built", "Не зібрано")).setMessage(error).setPositiveButton("OK", null).show(); return; }
+                    if (log.isEmpty()) {
+                        toast(t("Applied", "Застосовано"));
+                        java.util.Set<String> asked = new java.util.HashSet<>(prefs().getStringSet("restAsked", new java.util.HashSet<>()));
+                        if (d == cur && !rest().isEmpty() && asked.add(d.key)) { prefs().edit().putStringSet("restAsked", asked).apply(); setRest(); } // once for each theme
+                        return;
+                    }
+                    new AlertDialog.Builder(this).setTitle(t("Direct apply did not work", "Пряме застосування не вийшло"))
+                            .setMessage(t("The theme is built. By hand: tap its file on the page that opens, then apply it in My themes. The log will help to find the cause.\n\n", "Тему зібрано. Вручну: натисни її файл на сторінці, що відкриється, і застосуй у «Моїх темах». Лог допоможе знайти причину.\n\n") + log)
+                            .setPositiveButton(t("Open the page", "Відкрити сторінку"), (a, w) -> { if (needZte()) page(96); })
+                            .setNeutralButton(t("Copy the log", "Скопіювати лог"), (a, w) -> { ((ClipboardManager) getSystemService(CLIPBOARD_SERVICE)).setPrimaryClip(ClipData.newPlainText("log", log)); toast(t("Copied", "Скопійовано")); })
+                            .setNegativeButton(t("Cancel", "Скасувати"), null).show();
+                });
             });
         });
     }

@@ -39,6 +39,9 @@ final class Importer {
     int noteCorner, sun;        // corners in tenths of a dp; colour of the signs on the brightness slider
     int tileOpacity;            // of those tiles, percent
     private boolean whiteTiles;
+    boolean darkTiles;          // its tiles are drawn black: pictures win over the colours
+    boolean mono;               // a black-and-white theme: its accent is grey on purpose
+    private boolean named, grey, clearNight;
     private int sign;
     int panel;                  // icons of the panel
     int status, settings;       // status bar pictures and icons of Settings found
@@ -102,8 +105,10 @@ final class Importer {
         aliases();
         film();
         clock();
-        accent = strongest();
-        if (whiteTiles) tileSign = sign;
+        mono = grey && !named;
+        accent = mono ? ThemeBuilder.MONO : strongest(); // stray reds of warnings are not its accent
+        if (mono) switchOn = 0;
+        if (whiteTiles && !darkTiles) tileSign = sign;
     }
 
     private void walk(InputStream in, String at, int depth) throws IOException {
@@ -175,6 +180,7 @@ final class Importer {
             return;
         }
         if (low.contains("com.android.systemui/") && lb.equals("notification_item_bg.9")) { plate(low, b); return; }
+        if (low.contains("systemui") && low.endsWith(".png") && lb.equals("btn_clear_all") && low.contains("nightmode/")) { button(low, b); return; }
         if (low.contains("nightmode/")) return;
         boolean ui = low.contains("systemui");
         if (ui && low.endsWith(".png") && lb.matches("stat_sys_signal_[0-5]|stat_sys_wifi_signal_[0-4]|stat_sys_battery")) { write(new File(parts, lb + ".png"), b); status++; return; }
@@ -190,7 +196,10 @@ final class Importer {
             if (!f.exists() && size(b)[0] >= 24) { write(f, b); panel++; }
             return;
         }
-        if (ui && low.endsWith(".png") && !low.endsWith(".9.png") && lb.equals("qs_background_enabled")) { write(new File(parts, "tile.png"), b); return; }
+        if (ui && low.endsWith(".png") && !low.endsWith(".9.png") && lb.equals("qs_background_enabled")) {
+            int[] c = card(low, b);
+            darkTiles = c != null && c[0] >>> 24 > 0x80 && Tone.light(c[0]) < .2f && Tone.vivid(c[0]) < .1f; // of several the last: the plugin draws the panel
+            write(new File(parts, "tile.png"), b); return; }
         if (low.contains("com.android.settings/") && low.endsWith(".png")) {
             for (int i = 0; i < SETTINGS.length; i++) for (int k = 1; k < SETTINGS[i].length; k++) {
                 if (!lb.equals(SETTINGS[i][k])) continue;
@@ -212,7 +221,7 @@ final class Importer {
                 return;
             }
             int[] s = size(b);
-            if (s[0] >= 300 && s[1] >= 200 && s[0] * s[1] > aodArea) {
+            if (s[0] >= 300 && s[1] >= 200 && s[0] * s[1] > aodArea && (low.endsWith(".gif") || !flat(b))) {
                 aodArea = s[0] * s[1];
                 aodGif = low.endsWith(".gif");
                 if (aodGif) write(spots.get("aodgif"), b); else keep(b, spots.get("aod"), 1440);
@@ -239,11 +248,21 @@ final class Importer {
         }
         if (!low.contains("wallpaper") || low.endsWith(".gif")) return;
         int[] s = size(b);
-        if (s[0] < 600 || s[1] < 900) return;
+        if (s[0] < 540 || s[1] < 900) return;
         boolean l = low.contains("lock") || low.contains("keyguard");
         int rank = (lb.contains("default") || lb.endsWith("_0") || lb.equals("wallpaper1") ? 2 : 1) + (low.contains("com.") ? 0 : 1);
         if (l && rank > lockRank) { lockRank = rank; lock = jpeg(b, spots.get("lock")); }
         else if (!l && rank > homeRank) { homeRank = rank; home = jpeg(b, spots.get("home")); }
+    }
+
+    // an even plate laid under the text of a clock: nothing to show by itself
+    private static boolean flat(byte[] b) {
+        Bitmap m = decode(b, 200);
+        if (m == null) return true;
+        int w = m.getWidth(), h = m.getHeight(), first = m.getPixel(w / 2, h / 2), odd = 0, all = 0;
+        for (int y = h / 10; y < h - h / 10; y += 3) for (int x = w / 10; x < w - w / 10; x += 3) { all++; int c = m.getPixel(x, y); if (Math.abs((c >>> 24) - (first >>> 24)) > 40 || Tone.dist(c, first) > .06f) odd++; }
+        m.recycle();
+        return odd < all * .02f;
     }
 
     private static int[] card(String low, byte[] b) {
@@ -259,8 +278,10 @@ final class Importer {
 
     // its text is white here, so the field stays dark or see-through
     private void button(String low, byte[] b) {
-        int[] c = clear != null ? null : card(low, b);
+        boolean night = low.contains("nightmode/"); // the panel is dark, so the night one suits it better
+        int[] c = clear != null && (clearNight || !night) ? null : card(low, b);
         if (c == null) return;
+        clearNight = night;
         clear = new int[]{c[0] >>> 24 < 20 ? 0x1fffffff : NoteLook.usable(c[0], true), c[1]};
     }
 
@@ -271,6 +292,7 @@ final class Importer {
         int fill = NoteLook.usable(c[0], night);
         if (fill == 0) return;
         if (note == null) note = new int[NoteLook.PARTS];
+        if (c[1] == 0 && note[night ? 3 : 1] != 0) return; // the same plate for another density, without its edge
         note[night ? 2 : 0] = fill;
         note[night ? 3 : 1] = c[1] == 0 ? 0 : Math.min(255, Math.round((c[1] >>> 24) * 255 / 216f)) << 24 | c[1] & 0xffffff;
         if (c[2] > 0) note[4] = c[2];
@@ -455,6 +477,7 @@ final class Importer {
             if (n.equals("qs_enabled_color") || n.equals("qs_card_enabled_color")) whiteTiles |= c >>> 24 > 0xa0 && Tone.light(c) > .85f;
             if (n.equals("qs_icon_enabled_color") && sign == 0 && Tone.light(c) < .75f) sign = c | 0xff000000;
             if (c >>> 24 < 0x60) continue;
+            if (n.equals("miuix_color_blue_light_primary_default")) { if (Tone.vivid(c) < .08f) grey = true; else named = true; }
             float[] v = new float[3];
             Color.colorToHSV(c, v);
             if (v[1] < .28f || v[2] < .35f) continue;

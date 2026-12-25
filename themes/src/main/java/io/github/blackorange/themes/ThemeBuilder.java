@@ -64,6 +64,11 @@ final class ThemeBuilder {
     private static final String[] NOT_OURS = {"google", "material", "mtrl", "m3_", "palette_", "sim_", "abc_", "design_", "browser_actions",
             "gm3", "gm_", "exo_", "facebook", "wechat", "weibo", "qq", "folder_color", "card2", "card3", "card4"};
 
+    // The accent of a black-and-white theme. One grey cannot serve both modes: by day it turns nearly black, at night it stays
+    // light enough for a black ground and dark enough for the white text on buttons
+    static final int MONO = 0xff8f8f8f;
+    static int accent(int a, String name, boolean night) { return a != MONO || night || name.contains("_dark") || name.startsWith("mfv_qs_") ? a : 0xff2b2b2b; }
+
     static final class Design {
         String id = "", name = "", author = "Nubia Themes";
         int accent = 0xff00bcd4, tiles = 0; // tiles 0: the accent
@@ -250,8 +255,9 @@ final class ThemeBuilder {
                     continue;
                 }
                 if (c == null || !(known || blue(c) && ours(n))) continue;
-                int to = d.tiles != 0 && n.startsWith("mfv_qs_") ? d.tiles : d.accent;
+                int to = d.tiles != 0 && n.startsWith("mfv_qs_") ? d.tiles : accent(d.accent, n, v.night());
                 b.add("color", n, v.config, Arsc.ARGB8, c & 0xff000000 | to & 0xffffff);
+                if (to != d.accent && d.accent == MONO && e.getValue().size() == 1) b.add("color", n, Arsc.config(true, 0), Arsc.ARGB8, c & 0xff000000 | MONO & 0xffffff); // the app has one colour for both modes
             }
         }
         return b;

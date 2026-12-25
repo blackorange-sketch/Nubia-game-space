@@ -171,7 +171,7 @@ final class Pictures {
     // the round field behind the icons of the panel; the phone colours it itself, so only its outline is taken
     static ThemeBuilder.Picture tile(File dir) {
         Bitmap b = load(dir, "tile");
-        if (b == null) return null;
+        if (b == null || Math.abs(b.getWidth() - b.getHeight()) > b.getWidth() / 8) return null; // some themes have a wide one there
         int[] p = pixels(b);
         int top = 1;
         for (int x : p) top = Math.max(top, x >>> 24);
@@ -234,11 +234,19 @@ final class Pictures {
             int ink = 0;
             int[] p = pixels(b);
             for (int x : p) if (x >>> 24 > 200) ink++;
+            if (ink < p.length * .6f && !coloured(b) && Tone.light(Tone.main(p, null)) < .4f) { // a black sign made for a white page
+                for (int i = 0; i < p.length; i++) { int g = 255 - Math.round(Tone.light(p[i]) * 255); p[i] = p[i] & 0xff000000 | g << 16 | g << 8 | g; }
+                b = Bitmap.createBitmap(b.getWidth(), b.getHeight(), Bitmap.Config.ARGB_8888);
+                b.setPixels(p, 0, b.getWidth(), 0, 0, b.getWidth(), b.getHeight());
+            }
+            int dark = 0;
+            for (int x : p) if (x >>> 24 > 200 && Tone.light(x) < .5f) dark++;
+            float in = ink < p.length * .6f && !coloured(b) && dark < ink * .1f ? 28 : 0; // a bare white sign needs room on its plate
             Bitmap o = Bitmap.createBitmap(136, 136, Bitmap.Config.ARGB_8888);
             Canvas c = new Canvas(o);
             Paint q = new Paint(Paint.ANTI_ALIAS_FLAG | Paint.FILTER_BITMAP_FLAG);
             if (ink < p.length * .6f) { q.setColor(0xff17191d); c.drawRoundRect(new RectF(0, 0, 136, 136), 38, 38, q); }
-            Bitmap i = place(b, box(b), 136, 136, new RectF(0, 0, 136, 136), false, 255);
+            Bitmap i = place(b, box(b), 136, 136, new RectF(in, in, 136 - in, 136 - in), false, 255);
             c.drawBitmap(i, null, new Rect(0, 0, 136, 136), q);
             m.put(name, new ThemeBuilder.Picture(Icons.png(o), true));
         }

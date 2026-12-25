@@ -4,18 +4,18 @@ import java.util.Arrays;
 import java.util.List;
 import java.util.Map;
 
-// Tiles of the panel in the manner of MIUI: white ones with coloured signs, or grey glass. ZTE takes the plate, its sign and the
+// Tiles of the panel in the manner of MIUI: white ones with coloured signs, black ones with white signs, or grey glass. ZTE takes the plate, its sign and the
 // slider from resources, but writes on the wide tiles in white whatever the theme says; a dark edge makes that readable on white
 final class PanelLook {
-    static final String WHITE = "white", GLASS = "glass";
+    static final String WHITE = "white", GLASS = "glass", DARK = "dark";
     static final int SUN = 0xffff9d00;
 
     static final int DIM = 35; // percent of black ZTE lays over the blurred screen behind the panel
 
-    static int solid(String look) { return look.isEmpty() ? 100 : look.equals(WHITE) ? 75 : 45; } // usual opacity, percent
+    static int solid(String look) { return look.isEmpty() || look.equals(DARK) ? 100 : look.equals(WHITE) ? 75 : 45; } // usual opacity, percent
     // opacity: 0 = the usual one
     static int plate(String look, int tiles, int opacity) {
-        return Math.round(2.55f * (opacity > 0 ? opacity : solid(look))) << 24 | (look.isEmpty() ? tiles : 0xffffff) & 0xffffff;
+        return Math.round(2.55f * (opacity > 0 ? opacity : solid(look))) << 24 | (look.isEmpty() ? tiles : look.equals(DARK) ? 0 : 0xffffff) & 0xffffff;
     }
     static int sign(String look, int tiles) { return look.equals(WHITE) ? tiles : 0xffffffff; }
 
@@ -27,10 +27,10 @@ final class PanelLook {
         for (String n : new String[]{"mfv_qs_tile_bg_circle_on", "mfv_qs_tile_bg_circle_on_left", "mfv_qs_tile_bg_circle_on_right"}) colour(t, b, n, plate);
         if (look.isEmpty()) return;
         colour(t, b, "mfv_qs_icon_on", sign(look, tiles));
-        colour(t, b, "mifavor_qs_progressbar_icon_color", look.equals(WHITE) ? sun != 0 ? sun : SUN : 0xffffffff);
+        colour(t, b, "mifavor_qs_progressbar_icon_color", look.equals(WHITE) ? sun != 0 ? sun : SUN : look.equals(DARK) ? 0xff8a8a8a : 0xffffffff); // black tiles: the sign lies now on the white level, now on the black field
         // the slider: a thin frame, a thick one up to the level
         byte[] plain = Arsc.config(false, 0);
-        if (one(t, "brightness_progress")) file(b, files, "brightness_progress", plain, slider());
+        if (one(t, "brightness_progress")) file(b, files, "brightness_progress", plain, slider(look.equals(DARK)));
         if (one(t, "brightness_auto_checked")) file(b, files, "brightness_auto_checked", plain, auto(plate, sign(look, tiles), round));
         if (look.equals(WHITE)) {
             int family = b.string(font);
@@ -70,11 +70,11 @@ final class PanelLook {
                 .add(new Arsc.Node("corners").set("radius", RADIUS, 5, Arsc.dp(20))); // SystemUI sets its own afterwards
     }
 
-    private static byte[] slider() {
+    private static byte[] slider(boolean dark) {
         return Arsc.xml(new Arsc.Node("layer-list")
-                .add(new Arsc.Node("item").set("gravity", GRAVITY, 0x11, 0x17).set("id", ID, Arsc.REF, 0x01020000).add(shape(0x24ffffff, 0x38ffffff, .8f)))
+                .add(new Arsc.Node("item").set("gravity", GRAVITY, 0x11, 0x17).set("id", ID, Arsc.REF, 0x01020000).add(dark ? shape(0xff000000, 0xe6ffffff, 1.2f) : shape(0x24ffffff, 0x38ffffff, .8f)))
                 .add(new Arsc.Node("item").set("gravity", GRAVITY, 0x11, 0x17).set("id", ID, Arsc.REF, 0x0102000d)
-                        .add(new Arsc.Node("clip").set("gravity", GRAVITY, 0x11, 3).set("clipOrientation", ORIENT, 0x11, 1).add(shape(0x30ffffff, 0xe6ffffff, 4)))));
+                        .add(new Arsc.Node("clip").set("gravity", GRAVITY, 0x11, 3).set("clipOrientation", ORIENT, 0x11, 1).add(dark ? shape(0xffffffff, 0xffffffff, 1) : shape(0x30ffffff, 0xe6ffffff, 4)))));
     }
 
     // ZTE's letter A in a filled circle, 40 dp
