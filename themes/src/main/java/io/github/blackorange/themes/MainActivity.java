@@ -2074,25 +2074,29 @@ public class MainActivity extends Activity {
         android.content.IntentFilter f = new android.content.IntentFilter("com.mifavor.intent.action.THEME_CHANGED");
         if (Build.VERSION.SDK_INT >= 33) getApplicationContext().registerReceiver(r, f, android.content.Context.RECEIVER_EXPORTED); else getApplicationContext().registerReceiver(r, f);
         try {
+            Shell.run("logcat -c");
+            // 1) the broadcast the stock app uses
             String uri = "content://" + ThemeProvider.AUTHORITY + "/" + id;
             String out = Shell.run("am broadcast -a com.zte.theme.THEME_CHANGE --es THEME_ID '" + id + "' --eu THEME_URI '" + uri + "' -f 1");
             log.append("broadcast: ").append(out.replaceAll("\\s+", " ")).append('\n');
-            boolean ok = done[0].await(14, java.util.concurrent.TimeUnit.SECONDS) && res[0] == 1;
-            if (!ok) { // fall back to a direct service call with a file the system can read
+            boolean ok = done[0].await(12, java.util.concurrent.TimeUnit.SECONDS) && res[0] == 1;
+            // 2) a direct service call, trying each path the system might be able to read
+            Shell.run("cp '/sdcard/Theme/" + id + ".zip' /data/local/tmp/nt.zip; chmod 644 /data/local/tmp/nt.zip; chmod 755 /data/local/tmp");
+            String[] paths = {"/sdcard/Theme/" + id + ".zip", "/data/media/0/Theme/" + id + ".zip", "/data/local/tmp/nt.zip"};
+            for (String p : paths) {
+                if (ok) break;
                 res[0] = -1; done[0] = new java.util.concurrent.CountDownLatch(1);
-                String cp = Shell.run("cp '/sdcard/Theme/" + id + ".zip' /data/local/tmp/nt.zip && chmod 644 /data/local/tmp/nt.zip && echo ok");
-                log.append("copy: ").append(cp.replaceAll("\\s+", " ")).append('\n');
-                android.os.IBinder s = (android.os.IBinder) Class.forName("android.os.ServiceManager").getMethod("getService", String.class).invoke(null, "themes");
-                if (s == null) log.append("themes service: null\n");
-                else {
+                try {
+                    android.os.IBinder sv = (android.os.IBinder) Class.forName("android.os.ServiceManager").getMethod("getService", String.class).invoke(null, "themes");
+                    if (sv == null) { log.append("themes service: null\n"); break; }
                     android.os.Parcel a = android.os.Parcel.obtain(), b = android.os.Parcel.obtain();
-                    try { a.writeInterfaceToken("android.mifavor.IThemeService"); a.writeString("/data/local/tmp/nt.zip"); s.transact(1, a, b, 0); b.readException(); log.append("transact 1: sent\n"); }
-                    catch (Throwable e) { log.append("transact 1: ").append(e.getClass().getSimpleName()).append(' ').append(e.getMessage()).append('\n'); }
+                    try { a.writeInterfaceToken("android.mifavor.IThemeService"); a.writeString(p); sv.transact(1, a, b, 0); b.readException(); }
                     finally { a.recycle(); b.recycle(); }
-                    ok = done[0].await(14, java.util.concurrent.TimeUnit.SECONDS) && res[0] == 1;
-                }
+                } catch (Throwable e) { log.append("transact ").append(p).append(": ").append(e.getClass().getSimpleName()).append(' ').append(e.getMessage()).append('\n'); continue; }
+                ok = done[0].await(20, java.util.concurrent.TimeUnit.SECONDS) && res[0] == 1;
+                log.append("transact ").append(p).append(" -> ").append(res[0] == 1 ? "applied" : res[0] == 0 ? "refused" : "no answer").append('\n');
             }
-            log.append("result: ").append(res[0] == 1 ? "applied" : res[0] == 0 ? "the system refused it" : "no answer");
+            log.append("--- system log ---\n").append(Shell.run("logcat -d 2>/dev/null | grep -iE 'ThemeService|multheme|Permission Denial|requires.*THEME|SELinux.*themes|avc.*themes' | tail -40 | cut -c1-200"));
             return ok ? "" : log.toString();
         } catch (Throwable e) { return log.append("error: ").append(e.getClass().getSimpleName()).append(' ').append(e.getMessage()).toString(); }
         finally { try { getApplicationContext().unregisterReceiver(r); } catch (Throwable ignore) {} }
