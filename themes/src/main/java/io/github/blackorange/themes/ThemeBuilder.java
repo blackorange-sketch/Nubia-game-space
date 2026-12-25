@@ -71,6 +71,8 @@ final class ThemeBuilder {
         final Map<String, byte[]> extra = new LinkedHashMap<>(); // previews, wallpaper
         int opacity = 0, dim = -1; // of the panel tiles and of the screen behind them, percent; 0 and -1: as usual
         final Map<String, Integer> sizes = new LinkedHashMap<>(); // see Knobs
+        String note = "";         // plate of notifications, see NoteLook
+        int noteOpacity = 0;
         String panel = "", labelFont = "sans-serif-medium"; // look of the panel tiles, see PanelLook
         String status = "";       // set of status bar icons, "" = the phone's own
         String switches = "";     // look of the on/off switches, "" = the phone's own
@@ -257,6 +259,7 @@ final class ThemeBuilder {
         if (pkg.equals("com.android.systemui")) StatusIcons.add(d.status, t, b, files);
         if (pkg.equals("com.android.systemui")) PanelLook.add(d.panel, d.tiles != 0 ? d.tiles : d.accent, d.opacity, d.dim, Knobs.get(d.sizes, "round"), d.labelFont, t, b, files);
         if (pkg.equals("com.android.systemui")) Knobs.add(d.sizes, b);
+        if (pkg.equals("com.android.systemui")) NoteLook.add(d.note, d.noteOpacity, d.accent, t, b, files);
         if (d.pictures.containsKey(pkg)) pictures(d.pictures.get(pkg), t, b, files, links);
         // the plates of the icons in the list of Settings: 34 dp, round unless told otherwise
         if (pkg.equals("com.android.settings") && d.plate >= 0) for (String c : new String[]{"top_left", "top_right", "bottom_left", "bottom_right"})

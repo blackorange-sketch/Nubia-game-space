@@ -65,6 +65,8 @@ public class MainActivity extends Activity {
         final Map<String, Integer> knobs = new java.util.TreeMap<>(); // see Knobs; missing: 100
         int accent = PRESETS[0], tiles = 0, glyphs = 0, n = 0; // tiles, glyphs (one-colour app icons): 0 = as accent
         int opacity = 0, dim = -1; // panel tiles and the darkness behind them, percent; 0 and -1: as usual
+        String note = ""; // plate of notifications, see NoteLook
+        int noteOpacity = 0;
         String panel = ""; // look of the panel tiles
         String icons = "shape", pack = "", status = "", switches = "", aod = "", rest = "", tone = "", font = ""; // font: its name, the file is font_<key>
         boolean inApps = true, aodClock = true, parts = true; // parts: Settings icons and panel tiles of the imported theme
@@ -81,7 +83,9 @@ public class MainActivity extends Activity {
     SeekBar[] hsv;
     EditText hex, name;
     TextView install, wallText;
-    LinearLayout rests, tones, looks;
+    LinearLayout rests, tones, looks, plates;
+    SeekBar noteBar;
+    TextView noteText;
     SeekBar opacity, dim;
     TextView opacityText, dimText;
     View restBox;
@@ -146,7 +150,7 @@ public class MainActivity extends Activity {
                 d.accent = o.optInt("accent", PRESETS[0]); d.tiles = o.optInt("tiles"); d.size = o.optInt("size", 100);
                 JSONObject q = o.optJSONObject("knobs");
                 if (q != null) for (java.util.Iterator<String> i2 = q.keys(); i2.hasNext(); ) { String z = i2.next(); d.knobs.put(z, q.optInt(z, 100)); }
-                d.panel = o.optString("panel"); d.opacity = o.optInt("opacity"); d.dim = o.optInt("dim", -1); d.glyphs = o.optInt("glyphs"); d.tone = o.optString("tone"); d.n = o.optInt("n");
+                d.panel = o.optString("panel"); d.note = o.optString("note"); d.noteOpacity = o.optInt("noteOpacity"); d.opacity = o.optInt("opacity"); d.dim = o.optInt("dim", -1); d.glyphs = o.optInt("glyphs"); d.tone = o.optString("tone"); d.n = o.optInt("n");
                 d.icons = o.optString("icons"); d.pack = o.optString("pack"); d.status = o.optString("status"); d.inApps = o.optBoolean("inApps", true);
                 d.switches = o.optString("switches"); d.rest = o.optString("rest"); d.aod = o.optString("aod"); d.aodClock = o.optBoolean("aodClock", true); d.parts = o.optBoolean("parts", true); d.switchOn = o.optInt("switchOn"); d.font = o.optString("font");
                 JSONArray k = o.optJSONArray("keep");
@@ -164,7 +168,7 @@ public class MainActivity extends Activity {
         JSONArray a = new JSONArray();
         try {
             for (Design d : designs) a.put(new JSONObject().put("key", d.key).put("name", d.name).put("shape", d.shape).put("id", d.id)
-                    .put("accent", d.accent).put("tiles", d.tiles).put("size", d.size).put("knobs", new JSONObject(d.knobs)).put("panel", d.panel).put("opacity", d.opacity).put("dim", d.dim).put("glyphs", d.glyphs).put("tone", d.tone).put("n", d.n)
+                    .put("accent", d.accent).put("tiles", d.tiles).put("size", d.size).put("knobs", new JSONObject(d.knobs)).put("panel", d.panel).put("note", d.note).put("noteOpacity", d.noteOpacity).put("opacity", d.opacity).put("dim", d.dim).put("glyphs", d.glyphs).put("tone", d.tone).put("n", d.n)
                     .put("icons", d.icons).put("pack", d.pack).put("status", d.status).put("inApps", d.inApps).put("switches", d.switches).put("rest", d.rest).put("aod", d.aod).put("aodClock", d.aodClock).put("parts", d.parts).put("switchOn", d.switchOn).put("font", d.font).put("keep", new JSONArray(d.keep)));
         } catch (Exception ignored) {}
         prefs().edit().putString("list", a.toString()).putString("current", cur.key).apply();
@@ -219,8 +223,8 @@ public class MainActivity extends Activity {
         updating = true;
         head.removeAllViews();
         col.removeAllViews();
-        hsv = null; hex = null; pickBox = null; shapes = styles = tones = rests = looks = sets = toggles = aods = list = null;
-        opacity = dim = sizeBar = null; wallText = fontText = null; fontView = null; inApps = parts = null;
+        hsv = null; hex = null; pickBox = null; shapes = styles = tones = rests = looks = plates = sets = toggles = aods = list = null;
+        opacity = dim = sizeBar = noteBar = null; wallText = fontText = null; fontView = null; inApps = parts = null;
         knobs.clear();
         knobTexts.clear();
         previews = new Preview[0];
@@ -229,7 +233,7 @@ public class MainActivity extends Activity {
             case "colour": top(t("Colours", "Кольори")); show(0, 0, 0, 1, 2); colourPage(); break;
             case "icons": top(t("App icons", "Значки програм")); show(.9f, 0, 68, 0); edit = 2; iconPage(); break;
             case "panel": top(t("Panel", "Шторка")); show(.62f, 14, 102, 1); edit = 1; panelPage(); break;
-            case "notes": top(t("Notifications", "Сповіщення")); show(1, 0, 62, 3); knob("notes"); note(t("Takes effect when the theme is applied; restart the phone if the old corners stay.", "Діє після застосування теми; якщо лишилися старі кути, перезавантаж телефон.")); break;
+            case "notes": top(t("Notifications", "Сповіщення")); show(1, 0, 62, 3); notesPage(); break;
             case "status": top(t("Status bar", "Рядок стану")); show(1, 0, 22, 2); statusPage(); break;
             case "settings": top(t("Settings and switches", "Налаштування й перемикачі")); show(.72f, 24, 90, 2); settingsPage(); break;
             case "wall": top(t("Wallpaper", "Шпалери")); show(.34f, 0, 0, 0); wallPage(); break;
@@ -268,7 +272,7 @@ public class MainActivity extends Activity {
             case "colour": cur.accent = n.accent; break;
             case "icons": cur.icons = n.icons; cur.pack = ""; cur.shape = n.shape; cur.tone = ""; cur.rest = ""; cur.glyphs = 0; cur.size = 100; break;
             case "panel": cur.panel = ""; cur.opacity = 0; cur.dim = -1; cur.tiles = 0; for (String k : new String[]{"round", "label", "clock", "blur"}) cur.knobs.remove(k); break;
-            case "notes": cur.knobs.remove("notes"); break;
+            case "notes": cur.knobs.remove("notes"); cur.note = ""; cur.noteOpacity = 0; break;
             case "status": cur.status = ""; cur.knobs.remove("sclock"); cur.knobs.remove("sicon"); break;
             case "settings": cur.switches = ""; cur.switchOn = 0; cur.inApps = cur.parts = true; break;
         }
@@ -338,7 +342,7 @@ public class MainActivity extends Activity {
         item("colour", 0xffef5da8, t("Colours", "Кольори"), String.format(Locale.ROOT, "#%06X", cur.accent & 0xffffff) + (wall != null ? t(", or from the wallpaper", ", або зі шпалер") : ""));
         item("icons", 0xff5b8def, t("App icons", "Значки програм"), styleName(cur.icons) + (cur.size != 100 ? ", " + cur.size + " %" : ""));
         item("panel", 0xff36b37e, t("Panel", "Шторка"), lookName(cur.panel) + t(" tiles, size, blur", " плитки, розміри, розмиття"));
-        item("notes", 0xffff8a4c, t("Notifications", "Сповіщення"), t("Corners: ", "Кути: ") + Knobs.get(cur.knobs, "notes") + " %");
+        item("notes", 0xffff8a4c, t("Notifications", "Сповіщення"), noteName(cur.note) + t(" plate, corners ", " підкладка, кути ") + Knobs.get(cur.knobs, "notes") + " %");
         item("status", 0xff8f7cf7, t("Status bar", "Рядок стану"), t("Icons, sizes, hiding, seconds", "Значки, розміри, приховати зайве, секунди"));
         item("settings", 0xff8792a2, t("Settings and switches", "Налаштування й перемикачі"), t("Inside system apps", "У системних додатках"));
         head(t("SCREENS AND FONT", "ЕКРАНИ Й ШРИФТ"));
@@ -538,6 +542,17 @@ public class MainActivity extends Activity {
         note(t("The background is shared with notifications and changes after a reboot.", "Фон спільний зі сповіщеннями й міняється після перезавантаження."));
     }
 
+    void notesPage() {
+        head(t("PLATE", "ПІДКЛАДКА"));
+        plates = row();
+        col.addView(strip(plates));
+        noteText = text("", 13, DIM, false);
+        noteBar = percent(noteText, 5, 100, q -> cur.noteOpacity = q);
+        knob("notes");
+        note(t("Takes effect when the theme is applied; restart the phone if the old look stays. Notifications that pop up over apps keep the phone's own plate.",
+                "Діє після застосування теми; якщо лишився старий вигляд, перезавантаж телефон. Спливні сповіщення поверх програм лишаються зі стоковою підкладкою."));
+    }
+
     void statusPage() {
         head(t("ICONS", "ЗНАЧКИ"));
         sets = row();
@@ -696,6 +711,8 @@ public class MainActivity extends Activity {
         knobs.put(key, percent(v, k.from, k.to, q -> { if (q == 100) cur.knobs.remove(key); else cur.knobs.put(key, q); }));
     }
 
+    String noteName(String k) { return k.isEmpty() ? t("Phone's own", "Стокова") : k.equals(NoteLook.GLASS) ? t("Glass", "Скляна") : t("Accent", "У колір акценту"); }
+
     String lookName(String k) { return k.isEmpty() ? t("Coloured", "Кольорові") : k.equals(PanelLook.WHITE) ? t("White", "Білі") : t("Glass", "Скляні"); }
 
     // Build and Apply, always at the bottom
@@ -757,7 +774,7 @@ public class MainActivity extends Activity {
             barOf = cur.key;
             bar = Pictures.hasStatus(partsDir(cur)) ? Pictures.sample(partsDir(cur)) : new Bitmap[0];
         }
-        for (Preview p : previews) { p.bar = bar; p.accent = cur.accent; p.tiles = tiles(); p.look = cur.panel; p.opacity = cur.opacity; p.dim = cur.dim; p.knobs = cur.knobs; p.shape = cur.shape; p.wallpaper = wall; p.status = cur.status; p.switches = cur.switches; p.icons = sample; p.invalidate(); }
+        for (Preview p : previews) { p.bar = bar; p.accent = cur.accent; p.tiles = tiles(); p.look = cur.panel; p.opacity = cur.opacity; p.dim = cur.dim; p.knobs = cur.knobs; p.note = cur.note; p.noteOpacity = cur.noteOpacity; p.shape = cur.shape; p.wallpaper = wall; p.status = cur.status; p.switches = cur.switches; p.icons = sample; p.invalidate(); }
         if (shapes != null) shapes.removeAllViews();
         if (shapes != null) for (String k : Shapes.KEYS) {
             View v = new View(this) {
@@ -776,6 +793,18 @@ public class MainActivity extends Activity {
             TextView c = chip(k.isEmpty() ? t("Coloured", "Кольорові") : k.equals(PanelLook.WHITE) ? t("White, as in MIUI", "Білі як у MIUI") : t("Glass", "Скляні"), x -> { cur.panel = k; cur.opacity = 0; refresh(false); });
             c.setBackground(box(CARD, k.equals(cur.panel) ? cur.accent : LINE));
             looks.addView(c);
+        }
+        if (plates != null) {
+            plates.removeAllViews();
+            for (String k : new String[]{"", NoteLook.GLASS, NoteLook.TINT}) {
+                TextView c = chip(noteName(k), x -> { cur.note = k; cur.noteOpacity = 0; refresh(false); });
+                c.setBackground(box(CARD, k.equals(cur.note) ? cur.accent : LINE));
+                plates.addView(c);
+            }
+            int p = cur.noteOpacity > 0 ? cur.noteOpacity : NoteLook.solid(cur.note);
+            noteBar.setMax(NoteLook.most(cur.note) - 5);
+            noteBar.setProgress(p - 5);
+            noteText.setText(t("Opacity: ", "Непрозорість: ") + p + " %");
         }
         int now = cur.opacity > 0 ? cur.opacity : PanelLook.solid(cur.panel), dark = cur.dim >= 0 ? cur.dim : PanelLook.DIM;
         if (opacity != null) {
@@ -1643,6 +1672,8 @@ public class MainActivity extends Activity {
         d.accent = c.accent;
         d.tiles = c.tiles;
         d.panel = c.panel;
+        d.note = c.note;
+        d.noteOpacity = c.noteOpacity;
         d.opacity = c.opacity;
         d.dim = c.dim;
         d.sizes.putAll(c.knobs);
