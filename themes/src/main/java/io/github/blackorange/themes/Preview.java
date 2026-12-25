@@ -15,6 +15,8 @@ import java.io.ByteArrayOutputStream;
 final class Preview extends View {
     int accent, tiles, page;
     String shape = "squircle";
+    int from, span; // the part shown, in hundredths of the width; span 0: all of it
+    java.util.Map<String, Integer> knobs = java.util.Collections.emptyMap();
     int opacity, dim = -1;
     String look = ""; // of the panel tiles
     String status = "", switches = "";
@@ -27,16 +29,18 @@ final class Preview extends View {
 
     @Override protected void onMeasure(int w, int h) {
         int ww = MeasureSpec.getSize(w);
-        setMeasuredDimension(ww, Math.round(ww * 2.1f));
+        setMeasuredDimension(ww, Math.round(ww * (span > 0 ? span / 100f : 2.1f)));
     }
 
     @Override protected void onDraw(Canvas c) {
         Path clip = new Path();
-        float r = getWidth() * 0.09f;
+        float r = Math.min(getWidth() * .09f, 18 * getResources().getDisplayMetrics().density);
         clip.addRoundRect(new RectF(0, 0, getWidth(), getHeight()), r, r, Path.Direction.CW);
         c.save();
         c.clipPath(clip);
-        draw(c, page, getWidth(), getHeight());
+        if (page == 0 && span > 0) c.translate(0, -(getWidth() * 2.1f - getHeight())); // the lower end, where the icons are
+        else c.translate(0, -from * getWidth() / 100f);
+        draw(c, page, getWidth(), getWidth() * 2.1f);
         c.restore();
     }
 
@@ -44,7 +48,8 @@ final class Preview extends View {
         Paint p = new Paint(Paint.ANTI_ALIAS_FLAG | Paint.FILTER_BITMAP_FLAG);
         c.drawColor(0xff000000);
         float u = w / 100;
-        if (page < 2) {
+        float round = Knobs.get(knobs, "round") / 100f, label = Knobs.get(knobs, "label") / 100f;
+        if (page < 2 || page == 3) {
             if (wallpaper != null) {
                 float k = Math.max(w / wallpaper.getWidth(), h / wallpaper.getHeight());
                 int sw = Math.round(w / k), sh = Math.round(h / k), sx = (wallpaper.getWidth() - sw) / 2, sy = (wallpaper.getHeight() - sh) / 2;
@@ -75,29 +80,45 @@ final class Preview extends View {
             int on = PanelLook.plate(look, tiles, opacity), sign = look.isEmpty() ? 0xffffffff : PanelLook.sign(look, tiles);
             c.drawColor(Math.round(255 * (.42f + .0077f * (dim < 0 ? PanelLook.DIM : dim))) << 24);
             p.setColor(0xffffffff);
-            p.setTextSize(13 * u);
+            p.setTextSize(13 * u * Knobs.get(knobs, "clock") / 100f);
             c.drawText("10:00", 7 * u, 26 * u, p);
             for (int i = 0; i < 4; i++) {
                 float x = (6 + 45 * (i % 2)) * u, y = (36 + 20 * (i / 2)) * u;
                 p.setColor(i == 0 ? on : 0x40ffffff);
-                c.drawRoundRect(new RectF(x, y, x + 42 * u, y + 16 * u), 8 * u, 8 * u, p);
+                c.drawRoundRect(new RectF(x, y, x + 42 * u, y + 16 * u), 8 * u * round, 8 * u * round, p);
                 p.setColor(i == 0 ? sign : 0xffffffff);
                 c.drawCircle(x + 8 * u, y + 8 * u, 2.6f * u, p);
                 p.setColor(i == 0 && look.equals(PanelLook.WHITE) ? 0xff9a9ca2 : 0xffffffff);
-                c.drawRoundRect(new RectF(x + 15 * u, y + 6.6f * u, x + 33 * u, y + 9.2f * u), u, u, p);
+                c.drawRoundRect(new RectF(x + 15 * u, y + (7.9f - 1.3f * label) * u, x + (15 + 18 * label) * u, y + (7.9f + 1.3f * label) * u), u, u, p);
             }
             p.setColor(on);
-            c.drawCircle(12 * u, 85 * u, 5.8f * u, p);
+            c.drawRoundRect(new RectF(6.2f * u, 79.2f * u, 17.8f * u, 90.8f * u), 5.8f * u * round, 5.8f * u * round, p);
             p.setColor(0x60ffffff);
-            c.drawRoundRect(new RectF(22 * u, 79.5f * u, 93 * u, 90.5f * u), 5.5f * u, 5.5f * u, p);
+            c.drawRoundRect(new RectF(22 * u, 79.5f * u, 93 * u, 90.5f * u), 5.5f * u * round, 5.5f * u * round, p);
             p.setColor(0xffe6e6e6);
-            c.drawRoundRect(new RectF(22 * u, 79.5f * u, 50 * u, 90.5f * u), 5.5f * u, 5.5f * u, p);
+            c.drawRoundRect(new RectF(22 * u, 79.5f * u, 50 * u, 90.5f * u), 5.5f * u * round, 5.5f * u * round, p);
             for (int i = 0; i < 12; i++) {
                 float x = (14.5f + 23.7f * (i % 4)) * u, y = (106 + 28 * (i / 4)) * u;
                 p.setColor(lit(i) ? on : 0xff3a3a3c);
-                c.drawCircle(x, y, 8.3f * u, p);
+                c.drawRoundRect(new RectF(x - 8.3f * u, y - 8.3f * u, x + 8.3f * u, y + 8.3f * u), 8.3f * u * round, 8.3f * u * round, p);
                 p.setColor(lit(i) ? sign : 0xffffffff);
                 c.drawCircle(x, y, 2.8f * u, p);
+                p.setColor(0x90ffffff);
+                c.drawRoundRect(new RectF(x - 5 * u * label, y + 11 * u, x + 5 * u * label, y + (11 + 1.8f * label) * u), u, u, p);
+            }
+        } else if (page == 3) {
+            c.drawColor(0x90000000);
+            float k = 7.8f * u * Knobs.get(knobs, "notes") / 100f;
+            for (int i = 0; i < 2; i++) {
+                float y = (12 + 24 * i) * u;
+                p.setColor(0xff26282d);
+                c.drawRoundRect(new RectF(5 * u, y, 95 * u, y + 21 * u), k, k, p);
+                p.setColor(i == 0 ? accent : 0xff6c7280);
+                c.drawCircle(15 * u, y + 10.5f * u, 4 * u, p);
+                p.setColor(0xffe4e6ea);
+                c.drawRoundRect(new RectF(24 * u, y + 6 * u, 56 * u, y + 8.6f * u), u, u, p);
+                p.setColor(0xff8a909b);
+                c.drawRoundRect(new RectF(24 * u, y + 12 * u, 78 * u, y + 14.2f * u), u, u, p);
             }
         } else {
             p.setColor(0xffe0e0e0);
@@ -124,7 +145,17 @@ final class Preview extends View {
                 Switches.draw(c, switches, 81 * u, y, 7 * u, on, accent);
             }
         }
+        if (page != 1) {
+            p.setColor(0xffffffff);
+            p.setTextAlign(Paint.Align.LEFT);
+            p.setTextSize(4.6f * u * Knobs.get(knobs, "sclock") / 100f);
+            c.drawText("10:00", 7 * u, 8.6f * u, p);
+        }
+        c.save();
+        float z = Knobs.get(knobs, "sicon") / 100f;
+        c.scale(z, z, 93 * u, 7 * u);
         bar(c, u);
+        c.restore();
     }
 
     private static boolean lit(int i) { return i == 1 || i == 3 || i == 4 || i == 7 || i == 10; }

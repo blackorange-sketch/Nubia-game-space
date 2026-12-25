@@ -61,6 +61,8 @@ public class MainActivity extends Activity {
 
     static final class Design {
         String key = Long.toString(System.currentTimeMillis(), 36), name = "", shape = "squircle", id = "";
+        int size = 100; // of app icons, percent
+        final Map<String, Integer> knobs = new java.util.TreeMap<>(); // see Knobs; missing: 100
         int accent = PRESETS[0], tiles = 0, glyphs = 0, n = 0; // tiles, glyphs (one-colour app icons): 0 = as accent
         int opacity = 0, dim = -1; // panel tiles and the darkness behind them, percent; 0 and -1: as usual
         String panel = ""; // look of the panel tiles
@@ -78,7 +80,7 @@ public class MainActivity extends Activity {
     Preview[] previews;
     SeekBar[] hsv;
     EditText hex, name;
-    TextView tabAccent, tabTiles, tabGlyphs, install, wallText;
+    TextView install, wallText;
     LinearLayout rests, tones, looks;
     SeekBar opacity, dim;
     TextView opacityText, dimText;
@@ -108,14 +110,25 @@ public class MainActivity extends Activity {
         getWindow().setNavigationBarColor(BG);
         icons = new Icons(getPackageManager());
         load();
-        ScrollView s = new ScrollView(this);
-        s.setBackgroundColor(BG);
+        if (b != null) section = b.getString("section", "");
+        LinearLayout all = new LinearLayout(this);
+        all.setOrientation(LinearLayout.VERTICAL);
+        all.setBackgroundColor(BG);
+        head = new LinearLayout(this);
+        head.setOrientation(LinearLayout.VERTICAL);
+        head.setPadding(dp(16), dp(8), dp(16), 0);
+        foot = row();
+        ScrollView s = scroll = new ScrollView(this);
         s.setFillViewport(true);
         col = new LinearLayout(this);
         col.setOrientation(LinearLayout.VERTICAL);
-        col.setPadding(dp(16), dp(14), dp(16), dp(32));
+        col.setPadding(dp(16), dp(6), dp(16), dp(24));
         s.addView(col);
-        setContentView(s);
+        all.addView(head);
+        all.addView(s, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1));
+        all.addView(foot);
+        footer();
+        setContentView(all);
         build();
     }
 
@@ -130,7 +143,10 @@ public class MainActivity extends Activity {
                 JSONObject o = a.getJSONObject(i);
                 Design d = new Design();
                 d.key = o.getString("key"); d.name = o.optString("name"); d.shape = o.optString("shape", "squircle"); d.id = o.optString("id");
-                d.accent = o.optInt("accent", PRESETS[0]); d.tiles = o.optInt("tiles"); d.panel = o.optString("panel"); d.opacity = o.optInt("opacity"); d.dim = o.optInt("dim", -1); d.glyphs = o.optInt("glyphs"); d.tone = o.optString("tone"); d.n = o.optInt("n");
+                d.accent = o.optInt("accent", PRESETS[0]); d.tiles = o.optInt("tiles"); d.size = o.optInt("size", 100);
+                JSONObject q = o.optJSONObject("knobs");
+                if (q != null) for (java.util.Iterator<String> i2 = q.keys(); i2.hasNext(); ) { String z = i2.next(); d.knobs.put(z, q.optInt(z, 100)); }
+                d.panel = o.optString("panel"); d.opacity = o.optInt("opacity"); d.dim = o.optInt("dim", -1); d.glyphs = o.optInt("glyphs"); d.tone = o.optString("tone"); d.n = o.optInt("n");
                 d.icons = o.optString("icons"); d.pack = o.optString("pack"); d.status = o.optString("status"); d.inApps = o.optBoolean("inApps", true);
                 d.switches = o.optString("switches"); d.rest = o.optString("rest"); d.aod = o.optString("aod"); d.aodClock = o.optBoolean("aodClock", true); d.parts = o.optBoolean("parts", true); d.switchOn = o.optInt("switchOn"); d.font = o.optString("font");
                 JSONArray k = o.optJSONArray("keep");
@@ -148,7 +164,7 @@ public class MainActivity extends Activity {
         JSONArray a = new JSONArray();
         try {
             for (Design d : designs) a.put(new JSONObject().put("key", d.key).put("name", d.name).put("shape", d.shape).put("id", d.id)
-                    .put("accent", d.accent).put("tiles", d.tiles).put("panel", d.panel).put("opacity", d.opacity).put("dim", d.dim).put("glyphs", d.glyphs).put("tone", d.tone).put("n", d.n)
+                    .put("accent", d.accent).put("tiles", d.tiles).put("size", d.size).put("knobs", new JSONObject(d.knobs)).put("panel", d.panel).put("opacity", d.opacity).put("dim", d.dim).put("glyphs", d.glyphs).put("tone", d.tone).put("n", d.n)
                     .put("icons", d.icons).put("pack", d.pack).put("status", d.status).put("inApps", d.inApps).put("switches", d.switches).put("rest", d.rest).put("aod", d.aod).put("aodClock", d.aodClock).put("parts", d.parts).put("switchOn", d.switchOn).put("font", d.font).put("keep", new JSONArray(d.keep)));
         } catch (Exception ignored) {}
         prefs().edit().putString("list", a.toString()).putString("current", cur.key).apply();
@@ -174,13 +190,116 @@ public class MainActivity extends Activity {
 
     @Override protected void onPause() { super.onPause(); save(); }
 
-    // ---- screen
+    // ---- screen: a menu, and a page for each of its items
+
+    String section = "";             // the page shown, "" = the menu
+    LinearLayout head, foot;         // above and below what scrolls
+    ScrollView scroll;
+    int menuAt;                      // where the menu was scrolled to
+    View pickBox;
+    final Map<String, SeekBar> knobs = new java.util.HashMap<>();
+    final Map<String, TextView> knobTexts = new java.util.HashMap<>();
+    SeekBar sizeBar;
+    TextView sizeText;
+
+    void go(String s) {
+        if (section.isEmpty()) menuAt = scroll.getScrollY();
+        section = s;
+        save();
+        build();
+        int y = s.isEmpty() ? menuAt : 0;
+        scroll.post(() -> scroll.scrollTo(0, y));
+    }
+
+    @Override public void onBackPressed() { if (section.isEmpty()) super.onBackPressed(); else go(""); }
+
+    @Override protected void onSaveInstanceState(Bundle b) { super.onSaveInstanceState(b); b.putString("section", section); }
 
     void build() {
         updating = true;
+        head.removeAllViews();
         col.removeAllViews();
-        TextView title = text("Nubia Themes", 24, TEXT, true);
-        col.addView(title);
+        hsv = null; hex = null; pickBox = null; shapes = styles = tones = rests = looks = sets = toggles = aods = list = null;
+        opacity = dim = sizeBar = null; wallText = fontText = null; fontView = null; inApps = parts = null;
+        knobs.clear();
+        knobTexts.clear();
+        previews = new Preview[0];
+        edit = 0;
+        switch (section) {
+            case "colour": top(t("Colours", "Кольори")); show(0, 0, 0, 1, 2); colourPage(); break;
+            case "icons": top(t("App icons", "Значки програм")); show(.9f, 0, 68, 0); edit = 2; iconPage(); break;
+            case "panel": top(t("Panel", "Шторка")); show(.62f, 14, 102, 1); edit = 1; panelPage(); break;
+            case "notes": top(t("Notifications", "Сповіщення")); show(1, 0, 62, 3); knob("notes"); note(t("Takes effect when the theme is applied; restart the phone if the old corners stay.", "Діє після застосування теми; якщо лишилися старі кути, перезавантаж телефон.")); break;
+            case "status": top(t("Status bar", "Рядок стану")); show(1, 0, 22, 2); statusPage(); break;
+            case "settings": top(t("Settings and switches", "Налаштування й перемикачі")); show(.72f, 24, 90, 2); settingsPage(); break;
+            case "wall": top(t("Wallpaper", "Шпалери")); show(.34f, 0, 0, 0); wallPage(); break;
+            case "motion": top(t("Transition from AOD", "Перехід з AOD")); motionPage(); break;
+            case "aod": top("Always-on display"); aodPage(); break;
+            case "font": top(t("Font", "Шрифт")); fontPage(); break;
+            case "saved": top(t("My themes", "Мої теми")); savedPage(); break;
+            case "tools": top(t("Tools", "Інструменти")); toolsPage(); break;
+            default: section = ""; menu();
+        }
+        updating = false;
+        refresh(true);
+    }
+
+    void top(String s) {
+        LinearLayout r = row();
+        TextView back = text("‹", 34, TEXT, false);
+        back.setPadding(0, 0, dp(16), dp(6));
+        back.setContentDescription(t("Back", "Назад"));
+        back.setOnClickListener(x -> go(""));
+        r.addView(back);
+        r.addView(text(s, 21, TEXT, true), new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1));
+        if (java.util.Arrays.asList("colour", "icons", "panel", "notes", "status", "settings").contains(section)) {
+            TextView z = text(t("Reset", "Скинути"), 14, DIM, false);
+            z.setPadding(dp(12), dp(10), 0, dp(10));
+            z.setOnClickListener(x -> new AlertDialog.Builder(this).setTitle(s).setMessage(t("Put this page back to the usual values?", "Повернути цю сторінку до звичайних значень?"))
+                    .setPositiveButton(t("Reset", "Скинути"), (a, w) -> { reset(); save(); build(); }).setNegativeButton(t("Cancel", "Скасувати"), null).show());
+            r.addView(z);
+        }
+        head.addView(r);
+    }
+
+    void reset() {
+        Design n = new Design();
+        switch (section) {
+            case "colour": cur.accent = n.accent; break;
+            case "icons": cur.icons = n.icons; cur.pack = ""; cur.shape = n.shape; cur.tone = ""; cur.rest = ""; cur.glyphs = 0; cur.size = 100; break;
+            case "panel": cur.panel = ""; cur.opacity = 0; cur.dim = -1; cur.tiles = 0; for (String k : new String[]{"round", "label", "clock", "blur"}) cur.knobs.remove(k); break;
+            case "notes": cur.knobs.remove("notes"); break;
+            case "status": cur.status = ""; cur.knobs.remove("sclock"); cur.knobs.remove("sicon"); break;
+            case "settings": cur.switches = ""; cur.switchOn = 0; cur.inApps = cur.parts = true; break;
+        }
+    }
+
+    // the preview stays in sight above the settings. width: its share of the screen; from, span: the part shown, in hundredths of the width
+    void show(float width, int from, int span, int... pages) {
+        LinearLayout r = row();
+        r.setGravity(Gravity.CENTER);
+        r.setPadding(0, dp(8), 0, dp(10));
+        previews = new Preview[pages.length];
+        int w = getResources().getDisplayMetrics().widthPixels - dp(32), one = width > 0 ? Math.round(w * width) : Math.min(dp(96), (w - dp(24)) / 3);
+        for (int i = 0; i < pages.length; i++) {
+            previews[i] = new Preview(this, pages[i]);
+            previews[i].from = from;
+            previews[i].span = span;
+            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(one, ViewGroup.LayoutParams.WRAP_CONTENT);
+            if (i > 0) lp.leftMargin = dp(12);
+            r.addView(previews[i], lp);
+        }
+        head.addView(r);
+    }
+
+    void note(String s) {
+        TextView v = text(s, 13, DIM, false);
+        v.setPadding(0, dp(8), 0, 0);
+        col.addView(v);
+    }
+
+    void menu() {
+        col.addView(text("Nubia Themes", 28, TEXT, true));
         long v = zteVersion();
         if (v < 140000) {
             TextView w = text(t("ZTE Themes installed: " + v + ". Own themes need the Chinese version, Theme_14.5 (145000), installed over it.",
@@ -188,7 +307,6 @@ public class MainActivity extends Activity {
             w.setPadding(0, dp(8), 0, 0);
             col.addView(w);
         }
-
         LinearLayout row = row();
         row.setPadding(0, dp(14), 0, dp(6));
         previews = new Preview[3];
@@ -197,15 +315,10 @@ public class MainActivity extends Activity {
             LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1);
             if (i > 0) lp.leftMargin = dp(8);
             row.addView(previews[i], lp);
+            String to = i == 0 ? "icons" : i == 1 ? "panel" : "settings";
+            previews[i].setOnClickListener(x -> go(to));
         }
         col.addView(row);
-
-        LinearLayout top = row();
-        top.setPadding(0, dp(6), 0, dp(4));
-        top.addView(chip(t("Import a theme", "Імпорт теми"), x -> importHelp()));
-        top.addView(chip(t("Ready themes", "Готові теми"), x -> readyList()));
-        col.addView(top);
-
         name = new EditText(this);
         name.setText(cur.name);
         name.setTextColor(TEXT);
@@ -215,22 +328,65 @@ public class MainActivity extends Activity {
         name.setHintTextColor(DIM);
         name.addTextChangedListener(new Watch() { @Override void on(String s) { cur.name = s.trim(); } });
         col.addView(name);
+        LinearLayout top = row();
+        top.setPadding(0, dp(8), 0, 0);
+        top.addView(chip(t("Import a theme", "Імпорт теми"), x -> importHelp()));
+        top.addView(chip(t("Ready themes", "Готові теми"), x -> readyList()));
+        col.addView(top);
 
-        // colour
-        head(t("COLOUR", "КОЛІР"));
-        LinearLayout tabs = row();
-        tabAccent = chip(t("Accent", "Акцент"), x -> { edit = 0; refresh(true); });
-        tabTiles = chip(t("Panel tiles", "Плитки шторки"), x -> { edit = 1; refresh(true); });
-        tabs.addView(tabAccent);
-        tabs.addView(tabTiles);
-        tabGlyphs = chip(t("App icons", "Значки"), x -> { edit = 2; if (!oneColour()) toast(t("Seen in one-colour icons: choose Tinted, Glass or In one colour below", "Видно на однотонних значках: вибери нижче «Тоновані», «Скляні» або «В один колір»")); refresh(true); });
-        tabs.addView(tabGlyphs);
-        col.addView(tabs);
-        HorizontalScrollView hs = new HorizontalScrollView(this);
-        hs.setHorizontalScrollBarEnabled(false);
-        LinearLayout pr = row();
-        pr.setPadding(0, dp(12), 0, dp(4));
-        for (int c : PRESETS) {
+        head(t("LOOK", "ВИГЛЯД"));
+        item("colour", 0xffef5da8, t("Colours", "Кольори"), String.format(Locale.ROOT, "#%06X", cur.accent & 0xffffff) + (wall != null ? t(", or from the wallpaper", ", або зі шпалер") : ""));
+        item("icons", 0xff5b8def, t("App icons", "Значки програм"), styleName(cur.icons) + (cur.size != 100 ? ", " + cur.size + " %" : ""));
+        item("panel", 0xff36b37e, t("Panel", "Шторка"), lookName(cur.panel) + t(" tiles, size, blur", " плитки, розміри, розмиття"));
+        item("notes", 0xffff8a4c, t("Notifications", "Сповіщення"), t("Corners: ", "Кути: ") + Knobs.get(cur.knobs, "notes") + " %");
+        item("status", 0xff8f7cf7, t("Status bar", "Рядок стану"), t("Icons, sizes, hiding, seconds", "Значки, розміри, приховати зайве, секунди"));
+        item("settings", 0xff8792a2, t("Settings and switches", "Налаштування й перемикачі"), t("Inside system apps", "У системних додатках"));
+        head(t("SCREENS AND FONT", "ЕКРАНИ Й ШРИФТ"));
+        item("wall", 0xff2bb3c0, t("Wallpaper", "Шпалери"), wall == null && !lockFile().exists() ? t("The current ones stay", "Лишаються теперішні") : t("Chosen", "Вибрано"));
+        item("aod", 0xff515c6b, "Always-on display", cur.aod.isEmpty() ? t("Not chosen", "Не вибрано") : t("Chosen", "Вибрано"));
+        item("motion", 0xffc75bd6, t("Transition from AOD", "Перехід з AOD"), t("Live and super wallpapers", "Живі та супершпалери"));
+        item("font", 0xffd9a441, t("Font", "Шрифт"), cur.font.isEmpty() ? t("The phone's own", "Стоковий") : cur.font);
+        head(t("MANAGE", "КЕРУВАННЯ"));
+        item("saved", 0xff4c9be8, t("My themes", "Мої теми"), t("Saved: ", "Збережено: ") + designs.size());
+        item("tools", 0xff7a8450, t("Tools", "Інструменти"), t("Launcher, stock theme, report", "Лаунчер, заводська тема, звіт"));
+        note(t("1. Build, and tap the theme's file on the page that opens. 2. Come back, press Apply, open the theme there and apply it.",
+                "1. Натисни «Зібрати» і файл теми на сторінці, що відкриється. 2. Повернися, натисни «Застосувати», відкрий там тему й застосуй."));
+    }
+
+    void item(String key, int colour, String title, String sub) {
+        LinearLayout r = row();
+        r.setPadding(dp(12), dp(11), dp(14), dp(11));
+        GradientDrawable g = box(CARD, CARD);
+        g.setCornerRadius(dp(18));
+        r.setBackground(new android.graphics.drawable.RippleDrawable(android.content.res.ColorStateList.valueOf(0x22ffffff), g, null));
+        r.addView(new MenuIcon(this, key, colour), new LinearLayout.LayoutParams(dp(42), dp(42)));
+        LinearLayout c = new LinearLayout(this);
+        c.setOrientation(LinearLayout.VERTICAL);
+        c.setPadding(dp(14), 0, dp(8), 0);
+        c.addView(text(title, 16, TEXT, false));
+        TextView s = text(sub, 13, DIM, false);
+        s.setSingleLine(true);
+        s.setEllipsize(android.text.TextUtils.TruncateAt.END);
+        c.addView(s);
+        r.addView(c, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1));
+        r.addView(text("›", 22, DIM, false));
+        r.setOnClickListener(x -> go(key));
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        lp.bottomMargin = dp(8);
+        col.addView(r, lp);
+    }
+
+    // ---- pages
+
+    HorizontalScrollView strip(LinearLayout in) {
+        HorizontalScrollView h = new HorizontalScrollView(this);
+        h.setHorizontalScrollBarEnabled(false);
+        h.addView(in);
+        return h;
+    }
+
+    void dots(LinearLayout to, int[] colours) {
+        for (int c : colours) {
             View o = new View(this);
             GradientDrawable g = new GradientDrawable();
             g.setShape(GradientDrawable.OVAL);
@@ -239,10 +395,34 @@ public class MainActivity extends Activity {
             o.setOnClickListener(x -> { set(c); refresh(true); });
             LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(dp(40), dp(40));
             lp.rightMargin = dp(10);
-            pr.addView(o, lp);
+            to.addView(o, lp);
         }
-        hs.addView(pr);
-        col.addView(hs);
+    }
+
+    // the colour named by "edit": ready ones in sight, sliders and the code behind a button
+    View picker(LinearLayout into) {
+        LinearLayout box = new LinearLayout(this);
+        box.setOrientation(LinearLayout.VERTICAL);
+        LinearLayout pr = row();
+        dots(pr, PRESETS);
+        box.addView(strip(pr));
+        LinearLayout more = new LinearLayout(this);
+        more.setOrientation(LinearLayout.VERTICAL);
+        more.setVisibility(prefs().getBoolean("exact", false) ? View.VISIBLE : View.GONE);
+        LinearLayout bar = row();
+        bar.setPadding(0, dp(12), 0, 0);
+        TextView toggle = chip("", null);
+        Runnable name = () -> toggle.setText(t("Exact colour ", "Точний колір ") + (more.getVisibility() == View.VISIBLE ? "▴" : "▾"));
+        name.run();
+        toggle.setOnClickListener(x -> {
+            boolean open = more.getVisibility() != View.VISIBLE;
+            more.setVisibility(open ? View.VISIBLE : View.GONE);
+            prefs().edit().putBoolean("exact", open).apply();
+            name.run();
+        });
+        bar.addView(toggle);
+        if (edit > 0) bar.addView(chip(t("Same as accent", "Як акцент"), x -> { if (edit == 2) cur.glyphs = 0; else cur.tiles = 0; refresh(true); }));
+        box.addView(bar);
         hsv = new SeekBar[3];
         String[] names = {t("Hue", "Відтінок"), t("Saturation", "Насиченість"), t("Brightness", "Яскравість")};
         for (int i = 0; i < 3; i++) {
@@ -262,7 +442,7 @@ public class MainActivity extends Activity {
                 @Override public void onStopTrackingTouch(SeekBar b) {}
             });
             r.addView(hsv[i], new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1));
-            col.addView(r);
+            more.addView(r);
         }
         LinearLayout hr = row();
         hr.addView(text(t("Code", "Код"), 13, DIM, false), new LinearLayout.LayoutParams(dp(96), ViewGroup.LayoutParams.WRAP_CONTENT));
@@ -281,67 +461,138 @@ public class MainActivity extends Activity {
             }
         });
         hr.addView(hex, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1));
-        hr.addView(chip(t("Same as accent", "Як акцент"), x -> { if (edit == 2) cur.glyphs = 0; else cur.tiles = 0; edit = 0; refresh(true); }));
-        col.addView(hr);
+        more.addView(hr);
+        box.addView(more);
+        into.addView(box);
+        return box;
+    }
 
-        // panel
-        head(t("PANEL TILES", "ПЛИТКИ ШТОРКИ"));
-        looks = row();
-        col.addView(looks);
-        TextView lt = text(t("On white tiles the signs take the colour chosen above for Panel tiles.", "На білих плитках знаки беруть колір, вибраний угорі для «Плитки шторки»."), 13, DIM, false);
-        lt.setPadding(0, dp(8), 0, 0);
-        col.addView(lt);
-        opacityText = text("", 13, DIM, false);
-        opacity = percent(opacityText, 20, 100, q -> cur.opacity = q);
-        dimText = text("", 13, DIM, false);
-        dim = percent(dimText, 0, 80, q -> cur.dim = q);
-        TextView dt = text(t("Behind the panel: also behind notifications; needs a reboot.", "Затемнення діє і за сповіщеннями; береться після перезавантаження."), 13, DIM, false);
-        col.addView(dt);
+    void colourPage() {
+        head(t("ACCENT", "АКЦЕНТ"));
+        picker(col);
+        head(t("FROM THE WALLPAPER", "ЗІ ШПАЛЕР"));
+        int[] p = wall == null ? new int[0] : Importer.palette(wall);
+        if (p.length == 0) note(wall == null ? t("Choose a wallpaper in this theme, and its colours will be here.", "Вибери шпалери в цій темі, і тут будуть їхні кольори.") : t("The wallpaper has no lively colours.", "У шпалерах немає яскравих кольорів."));
+        else { LinearLayout r = row(); dots(r, p); col.addView(strip(r)); }
+        note(t("The colour of the panel tiles and of one-colour icons is set on their own pages; until then it follows the accent.", "Колір плиток шторки й однотонних значків вибирається на їхніх сторінках, а доти він як акцент."));
+    }
 
-        // shape
-        head(t("ICON SHAPE", "ФОРМА ІКОНОК"));
-        shapes = row();
-        col.addView(shapes);
-
-        // app icons
-        head(t("APP ICONS", "ЗНАЧКИ ПРОГРАМ"));
-        HorizontalScrollView is = new HorizontalScrollView(this);
-        is.setHorizontalScrollBarEnabled(false);
+    void iconPage() {
+        head(t("STYLE", "СТИЛЬ"));
         styles = row();
-        is.addView(styles);
-        col.addView(is);
-        HorizontalScrollView ts = new HorizontalScrollView(this);
-        ts.setHorizontalScrollBarEnabled(false);
+        col.addView(strip(styles));
         tones = row();
         tones.setPadding(0, dp(8), 0, 0);
-        ts.addView(tones);
-        col.addView(ts);
+        col.addView(strip(tones));
         packText = text("", 13, DIM, false);
-        packText.setPadding(0, dp(8), 0, dp(8));
+        packText.setPadding(0, dp(8), 0, 0);
         col.addView(packText);
+        LinearLayout pb = new LinearLayout(this);
+        pb.setOrientation(LinearLayout.VERTICAL);
+        TextView pt = text(t("Colour of the icons", "Колір значків"), 14, TEXT, false);
+        pt.setPadding(0, dp(14), 0, dp(10));
+        pb.addView(pt);
+        picker(pb);
+        pickBox = pb;
+        col.addView(pb);
+        head(t("SHAPE", "ФОРМА"));
+        shapes = row();
+        col.addView(shapes);
+        sizeText = text("", 13, DIM, false);
+        sizeBar = percent(sizeText, 70, 110, q -> cur.size = q);
         LinearLayout rb = new LinearLayout(this);
         rb.setOrientation(LinearLayout.VERTICAL);
-        rb.setPadding(0, 0, 0, dp(12));
-        TextView rt = text(t("The other apps:", "Решта програм:"), 14, TEXT, false);
-        rt.setPadding(0, 0, 0, dp(8));
+        TextView rt = text(t("Apps it has no icon for:", "Програми, яких там немає:"), 14, TEXT, false);
+        rt.setPadding(0, dp(14), 0, dp(8));
         rb.addView(rt);
-        HorizontalScrollView rs = new HorizontalScrollView(this);
-        rs.setHorizontalScrollBarEnabled(false);
         rests = row();
-        rs.addView(rests);
-        rb.addView(rs);
+        rb.addView(strip(rests));
         restBox = rb;
         col.addView(rb);
+        head(t("SINGLE APPS", "ОКРЕМІ ПРОГРАМИ"));
         LinearLayout or = row();
         ownText = text("", 14, DIM, false);
         or.addView(ownText, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1));
-        or.addView(chip(t("Per app", "Окремі програми"), x -> appList()));
+        or.addView(chip(t("Choose", "Вибрати"), x -> appList()));
         col.addView(or);
+    }
 
-        // status bar and system apps
-        head(t("STATUS BAR ICONS", "ЗНАЧКИ РЯДКА СТАНУ"));
+    void panelPage() {
+        head(t("TILES", "ПЛИТКИ"));
+        looks = row();
+        col.addView(strip(looks));
+        TextView pt = text(t("Their colour; on white tiles, that of the signs", "Їхній колір, а на білих плитках колір знаків"), 13, DIM, false);
+        pt.setPadding(0, dp(14), 0, dp(10));
+        col.addView(pt);
+        picker(col);
+        opacityText = text("", 13, DIM, false);
+        opacity = percent(opacityText, 20, 100, q -> cur.opacity = q);
+        knob("round");
+        head(t("TEXT", "ТЕКСТ"));
+        knob("label");
+        knob("clock");
+        head(t("BEHIND THE PANEL", "ФОН ЗА ШТОРКОЮ"));
+        dimText = text("", 13, DIM, false);
+        dim = percent(dimText, 0, 80, q -> cur.dim = q);
+        knob("blur");
+        note(t("The background is shared with notifications and changes after a reboot.", "Фон спільний зі сповіщеннями й міняється після перезавантаження."));
+    }
+
+    void statusPage() {
+        head(t("ICONS", "ЗНАЧКИ"));
         sets = row();
         col.addView(sets);
+        knob("sicon");
+        knob("sclock");
+        head(t("SHOW", "ПОКАЗУВАТИ"));
+        note(t("At once, without building the theme. Needs Shizuku.", "Діє одразу, без збирання теми. Потрібен Shizuku."));
+        LinearLayout at = new LinearLayout(this);
+        at.setOrientation(LinearLayout.VERTICAL);
+        at.setPadding(0, dp(10), 0, 0);
+        col.addView(at);
+        if (!Shell.ready()) { LinearLayout r = row(); r.addView(chip(t("Connect Shizuku", "Підключити Shizuku"), x -> shizuku(this::build))); at.addView(r); return; }
+        work(() -> { // the phone's own state, not the theme's
+            String hidden = Shell.run("settings get secure " + HIDDEN), sec = Shell.run("settings get secure clock_seconds");
+            ui(() -> { if (section.equals("status")) hiding(at, hidden, sec.equals("1")); });
+        });
+    }
+
+    static final String HIDDEN = "status_bar_keys_close"; // ZTE's name for the list Android calls icon_blacklist
+
+    void hiding(LinearLayout at, String hidden, boolean seconds) {
+        at.removeAllViews();
+        java.util.Set<String> off = new java.util.LinkedHashSet<>();
+        if (hidden.isEmpty() || hidden.equals("null")) off.add("rotate"); else for (String s : hidden.split(";")) if (!s.trim().isEmpty()) off.add(s.trim());
+        String[][] all = {{"clock_seconds", t("Seconds in the clock", "Секунди в годиннику")}, {"alarm_clock", t("Alarm", "Будильник")}, {"bluetooth", "Bluetooth"}, {"location", t("Location", "Геодані")}, {"nfc", "NFC"},
+                {"headset", t("Headphones", "Навушники")}, {"vpn", "VPN"}, {"hotspot", t("Hotspot", "Точка доступу")}, {"volume,mute", t("Silent, vibration", "Тихий, вібрація")}, {"zen", t("Do not disturb", "Не турбувати")}, {"rotate", t("Rotation", "Автоповорот")}};
+        LinearLayout r = null;
+        for (int i = 0; i < all.length; i++) {
+            String key = all[i][0];
+            boolean sec = i == 0, on = sec ? seconds : !off.contains(key.split(",")[0]);
+            if (i % 2 == 0) { r = row(); r.setPadding(0, 0, 0, dp(8)); at.addView(r); }
+            TextView c = chip((on ? "✓ " : "") + all[i][1], x -> work(() -> {
+                String out;
+                if (sec) out = Shell.run("settings put secure clock_seconds " + (on ? 0 : 1));
+                else {
+                    java.util.Set<String> n = new java.util.LinkedHashSet<>(off);
+                    for (String k : key.split(",")) if (on) n.add(k); else n.remove(k);
+                    out = Shell.run("settings put secure " + HIDDEN + " '" + (n.isEmpty() ? ";" : android.text.TextUtils.join(";", n)) + "'");
+                }
+                String h = Shell.run("settings get secure " + HIDDEN), z = Shell.run("settings get secure clock_seconds");
+                ui(() -> { if (!out.isEmpty()) toast(out); if (section.equals("status") && at.isAttachedToWindow()) hiding(at, h, z.equals("1")); });
+            }));
+            c.setBackground(box(CARD, on ? cur.accent : LINE));
+            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1);
+            if (i % 2 == 0) lp.rightMargin = dp(8);
+            r.addView(c, lp);
+        }
+        if (all.length % 2 == 1) r.addView(new View(this), new LinearLayout.LayoutParams(0, 1, 1));
+        LinearLayout z = row();
+        z.addView(chip(t("As from the factory", "Як із заводу"), x -> work(() -> { Shell.run("settings delete secure " + HIDDEN + "; settings delete secure clock_seconds"); ui(() -> { if (section.equals("status") && at.isAttachedToWindow()) hiding(at, "", false); }); })));
+        at.addView(z);
+    }
+
+    void settingsPage() {
         head(t("SWITCHES", "ПЕРЕМИКАЧІ"));
         toggles = row();
         col.addView(toggles);
@@ -351,9 +602,10 @@ public class MainActivity extends Activity {
         parts = chip("", x -> { cur.parts = !cur.parts; refresh(false); });
         col.addView(parts);
         ((LinearLayout.LayoutParams) parts.getLayoutParams()).topMargin = dp(8);
+    }
 
-        // always-on display
-        head("ALWAYS-ON DISPLAY (AOD)");
+    void aodPage() {
+        head(t("PICTURE", "МАЛЮНОК"));
         aods = row();
         col.addView(aods);
         aodText = text("", 13, DIM, false);
@@ -365,9 +617,10 @@ public class MainActivity extends Activity {
         ar.addView(chip(t("Set now", "Поставити"), x -> shizuku(() -> work(this::setAod))));
         ar.addView(chip(t("Previous", "Повернути"), x -> shizuku(() -> work(this::oldAod))));
         col.addView(ar);
+    }
 
-        // font
-        head(t("FONT", "ШРИФТ"));
+    void fontPage() {
+        head(t("SAMPLE", "ЗРАЗОК"));
         fontView = text("", 20, TEXT, false);
         fontView.setPadding(dp(14), dp(12), dp(14), dp(12));
         fontView.setBackground(box(CARD, LINE));
@@ -384,22 +637,23 @@ public class MainActivity extends Activity {
         fr.addView(chip(t("Phone's own", "Стоковий"), x -> work(() -> setFont(true))));
         col.addView(fr);
         showFont();
+    }
 
-        // wallpaper
-        head(t("WALLPAPER", "ШПАЛЕРИ"));
-        LinearLayout wr = row();
+    void wallPage() {
+        head(t("PICTURES", "КАРТИНКИ"));
         wallText = text("", 14, DIM, false);
-        wr.addView(wallText, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1));
-        col.addView(wr);
+        col.addView(wallText);
         LinearLayout wc = row();
-        wc.setPadding(0, dp(8), 0, 0);
+        wc.setPadding(0, dp(10), 0, 0);
         wc.addView(chip(t("Home", "Головний"), x -> pick("image/*", PICK_WALL)));
         wc.addView(chip(t("Lock screen", "Блокування"), x -> pick("image/*", PICK_LOCK)));
         wc.addView(chip(t("None", "Без шпалер"), x -> { wallFile().delete(); lockFile().delete(); wall = null; refresh(false); }));
         col.addView(wc);
+    }
 
-        // the way from the always-on display to the home screen
-        head(t("TRANSITION: AOD → LOCK → HOME", "ПЕРЕХІД: AOD → БЛОКУВАННЯ → СТІЛ"));
+    // the way from the always-on display to the home screen
+    void motionPage() {
+        head(t("AOD → LOCK → HOME", "AOD → БЛОКУВАННЯ → СТІЛ"));
         TextView mt = text(t("A live wallpaper: when the screen wakes, the lock screen's picture opens out of the black, and unlocking flies on into the home screen. Set it after applying the theme: a theme brings its own wallpaper back.",
                 "Живі шпалери: коли екран прокидається, картинка блокування відкривається з темряви, а після розблокування камера летить далі, на робочий стіл. Став їх після застосування теми, бо тема повертає свої шпалери."), 13, DIM, false);
         mt.setPadding(0, 0, 0, dp(8));
@@ -408,42 +662,56 @@ public class MainActivity extends Activity {
         mr.addView(chip(t("From this theme", "Зі шпалер теми"), x -> work(this::motion)));
         mr.addView(chip(t("From a video", "З відео"), x -> pick("video/*", PICK_VIDEO)));
         col.addView(mr);
+        head(t("XIAOMI SUPER WALLPAPERS", "СУПЕРШПАЛЕРИ XIAOMI"));
         LinearLayout ms = row();
-        ms.setPadding(0, dp(8), 0, 0);
-        ms.addView(chip(t("Xiaomi super wallpaper", "Супершпалери Xiaomi"), x -> planets()));
+        ms.addView(chip(t("Set", "Поставити"), x -> planets()));
         ms.addView(chip(t("Smoother", "Плавніше"), x -> smoother()));
         col.addView(ms);
+    }
 
-        // install
-        install = button("", x -> install());
-        ((LinearLayout.LayoutParams) install.getLayoutParams()).topMargin = dp(22);
-        TextView apply = button(t("APPLY: MY THEMES", "ЗАСТОСУВАТИ: МОЇ ТЕМИ"), x -> { if (needZte()) page(1); });
-        apply.setBackground(box(CARD, LINE));
-        TextView hint = text(t("1. Install and tap the theme's file on the page that opens. 2. Come back, press Apply, open the theme there and apply it.",
-                "1. Встанови й натисни файл теми на сторінці, що відкриється. 2. Повернися, натисни «Застосувати», відкрий там тему й застосуй."), 13, DIM, false);
-        hint.setPadding(0, dp(8), 0, 0);
-        col.addView(hint);
-
-        // saved
-        head(t("SAVED THEMES", "ЗБЕРЕЖЕНІ ТЕМИ"));
+    void savedPage() {
         list = new LinearLayout(this);
         list.setOrientation(LinearLayout.VERTICAL);
+        list.setPadding(0, dp(12), 0, 0);
         col.addView(list);
         for (Design d : designs) list.addView(saved(d));
-        TextView nw = chip(t("+ New theme", "+ Нова тема"), x -> { add(); shown = null; wall = null; edit = 0; save(); build(); });
+        TextView nw = chip(t("+ New theme", "+ Нова тема"), x -> { add(); shown = null; wall = null; save(); go(""); });
         col.addView(nw);
         ((LinearLayout.LayoutParams) nw.getLayoutParams()).topMargin = dp(8);
+    }
 
-        // tools
-        head(t("TOOLS", "ІНСТРУМЕНТИ"));
+    void toolsPage() {
+        col.addView(new View(this), new LinearLayout.LayoutParams(1, dp(12)));
         tool(t("Restart the launcher", "Перезапустити лаунчер"), t("If its colours did not change after applying (Shizuku)", "Якщо після застосування його кольори не змінилися (Shizuku)"),
                 x -> shizuku(() -> work(() -> { Shell.run("am force-stop " + LAUNCHER); ui(() -> toast(t("Done", "Готово"))); })));
         tool(t("ZTE Themes", "Програма тем ZTE"), t("Go back to a stock theme here", "Тут можна повернути заводську тему"), x -> stock());
         tool(t("Copy a report", "Скопіювати звіт"), t("What the theme changes and what the system says about it", "Що змінює тема і що про неї каже система"), x -> work(this::report));
         tool(t("Save the launcher's APK", "Зберегти APK лаунчера"), t("To Download, to look into colours that stay blue", "У Download, щоб розібрати кольори, які лишаються синіми"), x -> files(() -> work(this::saveLauncher)));
+    }
 
-        updating = false;
-        refresh(true);
+    void knob(String key) {
+        Knobs.Knob k = Knobs.of(key);
+        TextView v = text("", 13, DIM, false);
+        knobTexts.put(key, v);
+        knobs.put(key, percent(v, k.from, k.to, q -> { if (q == 100) cur.knobs.remove(key); else cur.knobs.put(key, q); }));
+    }
+
+    String lookName(String k) { return k.isEmpty() ? t("Coloured", "Кольорові") : k.equals(PanelLook.WHITE) ? t("White", "Білі") : t("Glass", "Скляні"); }
+
+    // Build and Apply, always at the bottom
+    void footer() {
+        foot.setPadding(dp(16), dp(10), dp(16), dp(12));
+        install = text("", 15, TEXT, true);
+        TextView apply = text(t("Apply", "Застосувати"), 15, TEXT, true);
+        apply.setBackground(box(CARD, LINE));
+        install.setOnClickListener(x -> install());
+        apply.setOnClickListener(x -> { if (needZte()) page(1); });
+        for (TextView v : new TextView[]{install, apply}) {
+            v.setGravity(Gravity.CENTER);
+            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(0, dp(50), 1);
+            if (v == apply) lp.leftMargin = dp(10);
+            foot.addView(v, lp);
+        }
     }
 
     interface Number { void to(int v); }
@@ -470,6 +738,7 @@ public class MainActivity extends Activity {
     void set(int c) { if (edit == 1) cur.tiles = c; else if (edit == 2) cur.glyphs = c; else cur.accent = c; }
 
     void sliders() {
+        if (hsv == null) return;
         float[] h = new float[3];
         Color.colorToHSV(color(), h);
         hsv[0].setProgress(Math.round(h[0]));
@@ -480,19 +749,17 @@ public class MainActivity extends Activity {
     void refresh(boolean all) {
         updating = true;
         if (all) sliders();
-        String h = String.format(Locale.ROOT, "#%06X", color() & 0xffffff);
-        if (!hex.hasFocus() || all) hex.setText(h);
-        tabAccent.setBackground(box(CARD, edit == 0 ? cur.accent : LINE));
-        tabTiles.setBackground(box(CARD, edit == 1 ? tiles() : LINE));
-        tabGlyphs.setBackground(box(CARD, edit == 2 ? glyphs(cur) : LINE));
-        for (SeekBar b : hsv) { b.getProgressDrawable().setTint(color()); b.getThumb().setTint(color()); }
+        if (hex != null) {
+            if (!hex.hasFocus() || all) hex.setText(String.format(Locale.ROOT, "#%06X", color() & 0xffffff));
+            for (SeekBar b : hsv) { b.getProgressDrawable().setTint(color()); b.getThumb().setTint(color()); }
+        }
         if (!barOf.equals(cur.key)) {
             barOf = cur.key;
             bar = Pictures.hasStatus(partsDir(cur)) ? Pictures.sample(partsDir(cur)) : new Bitmap[0];
         }
-        for (Preview p : previews) { p.bar = bar; p.accent = cur.accent; p.tiles = tiles(); p.look = cur.panel; p.opacity = cur.opacity; p.dim = cur.dim; p.shape = cur.shape; p.wallpaper = wall; p.status = cur.status; p.switches = cur.switches; p.icons = sample; p.invalidate(); }
-        shapes.removeAllViews();
-        for (String k : Shapes.KEYS) {
+        for (Preview p : previews) { p.bar = bar; p.accent = cur.accent; p.tiles = tiles(); p.look = cur.panel; p.opacity = cur.opacity; p.dim = cur.dim; p.knobs = cur.knobs; p.shape = cur.shape; p.wallpaper = wall; p.status = cur.status; p.switches = cur.switches; p.icons = sample; p.invalidate(); }
+        if (shapes != null) shapes.removeAllViews();
+        if (shapes != null) for (String k : Shapes.KEYS) {
             View v = new View(this) {
                 final Paint p = new Paint(Paint.ANTI_ALIAS_FLAG);
                 @Override protected void onDraw(Canvas c) {
@@ -504,22 +771,31 @@ public class MainActivity extends Activity {
             v.setOnClickListener(x -> { cur.shape = k; refresh(false); });
             shapes.addView(v, new LinearLayout.LayoutParams(0, dp(52), 1));
         }
-        looks.removeAllViews();
-        for (String k : new String[]{"", PanelLook.WHITE, PanelLook.GLASS}) {
+        if (looks != null) looks.removeAllViews();
+        if (looks != null) for (String k : new String[]{"", PanelLook.WHITE, PanelLook.GLASS}) {
             TextView c = chip(k.isEmpty() ? t("Coloured", "Кольорові") : k.equals(PanelLook.WHITE) ? t("White, as in MIUI", "Білі як у MIUI") : t("Glass", "Скляні"), x -> { cur.panel = k; cur.opacity = 0; refresh(false); });
             c.setBackground(box(CARD, k.equals(cur.panel) ? cur.accent : LINE));
             looks.addView(c);
         }
         int now = cur.opacity > 0 ? cur.opacity : PanelLook.solid(cur.panel), dark = cur.dim >= 0 ? cur.dim : PanelLook.DIM;
+        if (opacity != null) {
         opacity.setProgress(now - 20);
         dim.setProgress(dark);
         opacityText.setText(t("Tiles: opacity ", "Непрозорість плиток: ") + now + " %");
         dimText.setText(t("Darkness behind the panel: ", "Затемнення за шторкою: ") + dark + " %");
+        }
+        for (Map.Entry<String, SeekBar> e : knobs.entrySet()) {
+            Knobs.Knob k = Knobs.of(e.getKey());
+            int v = Knobs.get(cur.knobs, k.key);
+            e.getValue().setProgress(v - k.from);
+            knobTexts.get(k.key).setText(t(k.en, k.ua) + ": " + v + " %");
+        }
+        if (sizeBar != null) { sizeBar.setProgress(cur.size - 70); sizeText.setText(t("Size: ", "Розмір: ") + cur.size + " %"); }
         iconViews();
         samples();
-        wallText.setText(lockFile().exists() ? wall != null ? t("Own for home and lock screen", "Окремі для головного екрана й блокування") : t("Only the lock screen", "Лише екран блокування")
+        if (wallText != null) wallText.setText(lockFile().exists() ? wall != null ? t("Own for home and lock screen", "Окремі для головного екрана й блокування") : t("Only the lock screen", "Лише екран блокування")
                 : wall != null ? t("Home and lock screen", "Головний екран і блокування") : t("Keeps the current one", "Лишаються теперішні"));
-        install.setText(busy ? t("BUILDING…", "ЗБИРАЮ…") : t("BUILD AND INSTALL", "ЗІБРАТИ Й УСТАНОВИТИ"));
+        install.setText(busy ? t("Building…", "Збираю…") : t("Build", "Зібрати"));
         boolean light = Color.luminance(cur.accent) > .45f;
         install.setTextColor(light ? 0xff101010 : 0xffffffff);
         install.setBackground(box(cur.accent, cur.accent));
@@ -543,6 +819,14 @@ public class MainActivity extends Activity {
     }
 
     void iconViews() {
+        if (styles != null) appViews();
+        if (sets != null) statusViews();
+        if (toggles != null) switchViews();
+        if (aods != null) aodViews();
+    }
+
+    void appViews() {
+        if (pickBox != null) pickBox.setVisibility(oneColour() ? View.VISIBLE : View.GONE);
         styles.removeAllViews();
         for (String k : Icons.STYLES) {
             if (k.equals("import") && !packDir(cur).isDirectory()) continue;
@@ -573,14 +857,17 @@ public class MainActivity extends Activity {
             case "import": s = t("From the imported theme.", "З імпортованої теми."); break;
             case "pack": s = t("From: ", "Із пакета: ") + label(cur.pack) + "."; break;
             case "night": s = t("Signs in their own colours on a dark plate.", "Знаки у своїх кольорах на темній підкладці."); break;
-            case "dark": s = t("One-colour signs on a dark plate. The colour: above, App icons.", "Знаки одного кольору на темній підкладці. Колір: угорі, «Значки»."); break;
-            case "glass": s = t("White signs on a see-through plate; a colour chosen above for App icons tints it.", "Білі знаки на напівпрозорій підкладці. Колір, вибраний угорі для «Значки», підфарбує скло."); break;
-            default: s = t("One-colour signs. The colour: above, App icons.", "Однотонні знаки. Колір: угорі, «Значки».");
+            case "dark": s = t("One-colour signs on a dark plate.", "Знаки одного кольору на темній підкладці."); break;
+            case "glass": s = t("White signs on a see-through plate; a colour chosen below tints it.", "Білі знаки на напівпрозорій підкладці. Колір, вибраний нижче, підфарбує скло."); break;
+            default: s = t("One-colour signs.", "Однотонні знаки.");
         }
         packText.setText(s);
         String[] own = ownDir(cur).list();
         int n = own == null ? 0 : own.length;
         ownText.setText(n + cur.keep.size() == 0 ? t("No exceptions", "Без винятків") : t("Own pictures: ", "Свої картинки: ") + n + t(", unchanged: ", ", без змін: ") + cur.keep.size());
+    }
+
+    void statusViews() {
         sets.removeAllViews();
         for (int i = -1; i < StatusIcons.KEYS.length; i++) {
             String k = i < 0 ? "" : StatusIcons.KEYS[i];
@@ -610,6 +897,9 @@ public class MainActivity extends Activity {
             Paint p = new Paint(Paint.FILTER_BITMAP_FLAG);
             for (int i = 0; i < bar.length; i++) if (bar[i] != null) c.drawBitmap(bar[i], null, new android.graphics.RectF(at[i] * f, y, at[i] * f + bar[i].getWidth() / 4f * f, y + 14 * f), p);
         }, x -> { cur.status = "import"; refresh(false); });
+    }
+
+    void switchViews() {
         boolean tile = new File(partsDir(cur), "tile.png").exists() || Pictures.hasPanel(partsDir(cur)), rows = Pictures.hasSettings(partsDir(cur));
         parts.setVisibility(tile || rows ? View.VISIBLE : View.GONE);
         parts.setText((cur.parts ? "✓ " : "") + (rows ? tile ? t("Settings and panel icons of the theme", "Значки Налаштувань і шторки з теми") : t("Settings icons of the theme", "Значки Налаштувань із теми") : t("Panel icons and tiles of the theme", "Значки й плитки шторки з теми")));
@@ -623,6 +913,11 @@ public class MainActivity extends Activity {
                 Switches.draw(c, k, x + z * 2.03f, y, z, true, cur.accent);
             }, x -> { cur.switches = k; refresh(false); });
         }
+        inApps.setText(cur.inApps ? t("✓ Blue icons and buttons take the accent", "✓ Сині значки й кнопки стають акцентними") : t("Icons and buttons stay as they are", "Значки й кнопки лишаються як є"));
+        inApps.setBackground(box(CARD, cur.inApps ? cur.accent : LINE));
+    }
+
+    void aodViews() {
         aods.removeAllViews();
         for (int i = 0; i < Art.AOD.length; i++) {
             String k = Art.AOD[i];
@@ -641,8 +936,6 @@ public class MainActivity extends Activity {
                 : t("Drawn in the accent.", "Малюнок у кольорі акценту."));
         aodClock.setText(cur.aodClock ? t("✓ Clock", "✓ Годинник") : t("No clock", "Без годинника"));
         aodClock.setBackground(box(CARD, cur.aodClock ? cur.accent : LINE));
-        inApps.setText(cur.inApps ? t("✓ Blue icons and buttons take the accent", "✓ Сині значки й кнопки стають акцентними") : t("Icons and buttons stay as they are", "Значки й кнопки лишаються як є"));
-        inApps.setBackground(box(CARD, cur.inApps ? cur.accent : LINE));
     }
 
     interface Painter { void draw(Canvas c, int w, int h); }
@@ -904,6 +1197,7 @@ public class MainActivity extends Activity {
     // every app then draws its text with it. ZTE Themes asks the same service in the same way
 
     void showFont() {
+        if (fontView == null) return;
         File f = file(cur, "font");
         fontView.setTypeface(android.graphics.Typeface.DEFAULT);
         fontView.setText(t("Not chosen", "Не вибрано"));
@@ -922,7 +1216,7 @@ public class MainActivity extends Activity {
                 String no = !Fonts.has(b, Fonts.MUST[0]) ? t("Latin letters or digits", "латинських літер чи цифр") : !Fonts.has(b, Fonts.MUST[1]) ? t("Cyrillic letters", "кирилиці") : !Fonts.has(b, Fonts.MUST[2]) ? t("the letters ґ є і ї", "літер ґ є і ї") : null;
                 String m = no != null ? t("The font has no " + no + ": the phone will draw them with its own.", "У шрифті немає " + no + ": їх телефон малюватиме своїм шрифтом.")
                         : Fonts.collection(b) ? t("Several weights in one file.", "Кілька накреслень в одному файлі.") : t("One weight: the phone makes the bold one itself.", "Одне накреслення: жирне телефон зробить сам.");
-                ui(() -> { if (cur == d) fontText.setText(m); });
+                ui(() -> { if (cur == d && fontText != null) fontText.setText(m); });
             } catch (Exception ignored) {}
         });
     }
@@ -1133,7 +1427,7 @@ public class MainActivity extends Activity {
         delete(file(d, "film"));
     }
 
-    void open(Design d) { cur = d; shown = null; edit = 0; loadWall(); save(); build(); }
+    void open(Design d) { cur = d; shown = null; section = ""; menuAt = 0; loadWall(); save(); build(); }
 
     // ---- ready themes: name, accent, tiles, icons, shape, status bar, switches, aod, wallpaper, its two colours
 
@@ -1175,7 +1469,7 @@ public class MainActivity extends Activity {
 
     Icons.Style style(Design d) {
         Icons.Style s = new Icons.Style();
-        s.kind = d.icons; s.pack = d.pack; s.shape = d.shape; s.accent = glyphs(d); s.own = d.glyphs != 0; s.tone = d.tone; s.imported = packDir(d); s.rest = d.rest;
+        s.kind = d.icons; s.pack = d.pack; s.shape = d.shape; s.accent = glyphs(d); s.own = d.glyphs != 0; s.size = d.size; s.tone = d.tone; s.imported = packDir(d); s.rest = d.rest;
         return s;
     }
 
@@ -1301,7 +1595,7 @@ public class MainActivity extends Activity {
                     build();
                 }).setNegativeButton(t("Cancel", "Скасувати"), null).show());
         r.addView(x);
-        r.setOnClickListener(v -> { cur = d; shown = null; edit = 0; loadWall(); save(); build(); });
+        r.setOnClickListener(v -> open(d));
         LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
         lp.bottomMargin = dp(8);
         r.setLayoutParams(lp);
@@ -1351,6 +1645,7 @@ public class MainActivity extends Activity {
         d.panel = c.panel;
         d.opacity = c.opacity;
         d.dim = c.dim;
+        d.sizes.putAll(c.knobs);
         try { // the labels keep the font the phone gives them
             android.content.res.Resources r = getPackageManager().getResourcesForApplication("com.android.systemui");
             String f = r.getString(r.getIdentifier("intl_config_bodyFontFamilyMedium", "string", "com.android.systemui"));
@@ -1385,7 +1680,7 @@ public class MainActivity extends Activity {
         p.bar = c.status.equals("import") ? Pictures.sample(partsDir(c)) : new Bitmap[0];
         p.switches = c.switches;
         p.icons = sample;
-        p.accent = c.accent; p.tiles = c.tiles != 0 ? c.tiles : c.accent; p.look = c.panel; p.opacity = c.opacity; p.dim = c.dim; p.shape = c.shape; p.wallpaper = wall;
+        p.accent = c.accent; p.tiles = c.tiles != 0 ? c.tiles : c.accent; p.look = c.panel; p.opacity = c.opacity; p.dim = c.dim; p.knobs = c.knobs; p.shape = c.shape; p.wallpaper = wall;
         int[] order = {1, 0, 2}; // preview02 is the cover
         for (int i = 0; i < 3; i++) d.extra.put("preview/preview0" + (i + 1) + ".jpg", p.jpeg(order[i]));
         File w = new File(getFilesDir(), "wall_" + c.key + ".jpg");
@@ -1701,17 +1996,6 @@ public class MainActivity extends Activity {
         LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
         lp.rightMargin = dp(8);
         v.setLayoutParams(lp);
-        return v;
-    }
-
-    TextView button(String s, View.OnClickListener l) {
-        TextView v = text(s, 16, TEXT, true);
-        v.setGravity(Gravity.CENTER);
-        v.setPadding(dp(12), dp(16), dp(12), dp(16));
-        v.setOnClickListener(l);
-        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-        lp.topMargin = dp(10);
-        col.addView(v, lp);
         return v;
     }
 

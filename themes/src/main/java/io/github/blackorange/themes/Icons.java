@@ -53,10 +53,11 @@ final class Icons {
 
     static final class Style {
         String kind = "", pack = "", shape = "squircle", tone = "", rest = ""; // rest: style of apps the pack or the imported theme lacks
+        int size = 100; // percent of the usual one
         int accent; // colour of one-colour icons
         boolean own; // it was chosen for the icons, not taken from the theme
         File imported; // icons taken from another phone's theme
-        boolean same(Style o) { return o != null && kind.equals(o.kind) && pack.equals(o.pack) && rest.equals(o.rest) && shape.equals(o.shape) && tone.equals(o.tone) && own == o.own && accent == o.accent; }
+        boolean same(Style o) { return o != null && kind.equals(o.kind) && pack.equals(o.pack) && rest.equals(o.rest) && shape.equals(o.shape) && tone.equals(o.tone) && own == o.own && size == o.size && accent == o.accent; }
     }
 
     private final PackageManager pm;
@@ -119,6 +120,11 @@ final class Icons {
 
     // null: the app's own icon stays
     Bitmap icon(App a, Style s, File own, Set<String> keep) {
+        Bitmap b = whole(a, s, own, keep);
+        return b == null ? null : zoom(square(b), s.size / 100f);
+    }
+
+    private Bitmap whole(App a, Style s, File own, Set<String> keep) {
         if (keep.contains(a.pkg)) return null;
         File f = new File(own, a.pkg + ".png");
         if (f.exists()) {
@@ -184,7 +190,7 @@ final class Icons {
     }
 
     private static Bitmap zoom(Bitmap in, float k) {
-        if (k < 1.02f) return in;
+        if (Math.abs(k - 1) < .015f) return in;
         Bitmap b = blank();
         float m = SIZE * (1 - k) / 2;
         new Canvas(b).drawBitmap(in, new Rect(0, 0, SIZE, SIZE), new RectF(m, m, SIZE - m, SIZE - m), new Paint(Paint.FILTER_BITMAP_FLAG));

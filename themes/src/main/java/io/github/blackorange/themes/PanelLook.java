@@ -20,7 +20,7 @@ final class PanelLook {
     static int sign(String look, int tiles) { return look.equals(WHITE) ? tiles : 0xffffffff; }
 
     // tiles: the colour chosen for the panel; font: family of the tile labels on this phone
-    static void add(String look, int tiles, int opacity, int dim, String font, Arsc.Table t, Arsc.Builder b, Map<String, byte[]> files) {
+    static void add(String look, int tiles, int opacity, int dim, int round, String font, Arsc.Table t, Arsc.Builder b, Map<String, byte[]> files) {
         if (dim >= 0) colour(t, b, "mfv_gauss_mask_color", Math.round(2.55f * dim) << 24); // SystemUI reads it once, when it starts
         if (look.isEmpty() && opacity == 0) return;
         int plate = plate(look, tiles, opacity);
@@ -31,7 +31,7 @@ final class PanelLook {
         // the slider: a thin frame, a thick one up to the level
         byte[] plain = Arsc.config(false, 0);
         if (one(t, "brightness_progress")) file(b, files, "brightness_progress", plain, slider());
-        if (one(t, "brightness_auto_checked")) file(b, files, "brightness_auto_checked", plain, auto(plate, sign(look, tiles)));
+        if (one(t, "brightness_auto_checked")) file(b, files, "brightness_auto_checked", plain, auto(plate, sign(look, tiles), round));
         if (look.equals(WHITE)) {
             int family = b.string(font);
             b.bag("style", "TextAppearance.QS.TileLabel", plain, 0, new int[][]{ // everything the original sets, and the shadow; by attribute id
@@ -78,9 +78,11 @@ final class PanelLook {
     }
 
     // ZTE's letter A in a filled circle, 40 dp
-    private static byte[] auto(int plate, int sign) {
+    private static byte[] auto(int plate, int sign, int round) {
+        float r = Math.max(.1f, .2f * round), k = r * .4477f, e = 40 - r, m = 40 - k;
+        String edge = "M" + r + ",0L" + e + ",0C" + m + ",0,40," + k + ",40," + r + "L40," + e + "C40," + m + "," + m + ",40," + e + ",40L" + r + ",40C" + k + ",40,0," + m + ",0," + e + "L0," + r + "C0," + k + "," + k + ",0," + r + ",0Z";
         return Arsc.vector(0, 40, 40, Arrays.asList(
-                new Arsc.Line("M20,0C31,0,40,9,40,20C40,31,31,40,20,40C9,40,0,31,0,20C0,9,9,0,20,0Z", plate),
+                new Arsc.Line(edge, plate),
                 new Arsc.Line("M26.03,25.57L20.54,13.56C20.2,12.81,18.93,12.81,18.59,13.56L13.1,25.57C12.86,26.1,13.08,26.72,13.6,26.96C14.13,27.21,14.74,26.98,14.99,26.45L16.23,23.73L22.89,23.73L24.14,26.45C24.31,26.84,24.69,27.06,25.08,27.06C25.23,27.06,25.38,27.03,25.52,26.97C26.04,26.72,26.27,26.1,26.03,25.57ZM17.19,21.63L19.56,16.44L21.94,21.63Z", sign)));
     }
 }

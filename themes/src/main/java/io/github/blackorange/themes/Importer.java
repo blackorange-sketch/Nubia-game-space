@@ -428,6 +428,35 @@ final class Importer {
         return Color.HSVToColor(new float[]{at[k][0], Math.max(.55f, at[k][1]), Math.max(.7f, at[k][2])});
     }
 
+    // the lively colours of a picture, the most frequent first, no two alike
+    static int[] palette(Bitmap b) {
+        double[] sum = new double[24];
+        float[][] at = new float[24][3];
+        float[] v = new float[3];
+        for (int y = 0; y < 96; y++) for (int x = 0; x < 48; x++) {
+            Color.colorToHSV(b.getPixel(x * b.getWidth() / 48, y * b.getHeight() / 96), v);
+            if (v[1] < .22f || v[2] < .22f) continue;
+            int i = Math.min(23, (int) (v[0] / 15));
+            double w = v[1] * v[2];
+            sum[i] += w;
+            at[i][0] += w * v[0]; at[i][1] += w * v[1]; at[i][2] += w * v[2];
+        }
+        java.util.List<Integer> l = new java.util.ArrayList<>();
+        while (l.size() < 6) {
+            int k = 0;
+            for (int i = 1; i < 24; i++) if (sum[i] > sum[k]) k = i;
+            if (sum[k] < 12) break;
+            int c = Color.HSVToColor(new float[]{(float) (at[k][0] / sum[k]), Math.max(.5f, (float) (at[k][1] / sum[k])), Math.max(.72f, (float) (at[k][2] / sum[k]))});
+            sum[k] = 0;
+            boolean near = false;
+            for (int o : l) if (Icons.dist(o, c) < .13f) near = true;
+            if (!near) l.add(c);
+        }
+        int[] r = new int[l.size()];
+        for (int i = 0; i < r.length; i++) r[i] = l.get(i);
+        return r;
+    }
+
     // an app the theme has no icon for: its own icon on the theme's plate, cut by the theme's mask. null: the theme has no plate
     static Bitmap onPlate(File dir, Bitmap icon) {
         File plate = new File(dir, "-plate.png"), mask = new File(dir, "-mask.png"), border = new File(dir, "-border.png");
