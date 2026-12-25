@@ -292,9 +292,9 @@ public class MainActivity extends Activity {
         lt.setPadding(0, dp(8), 0, 0);
         col.addView(lt);
         opacityText = text("", 13, DIM, false);
-        opacity = percent(opacityText, 20, 100, v -> cur.opacity = v);
+        opacity = percent(opacityText, 20, 100, q -> cur.opacity = q);
         dimText = text("", 13, DIM, false);
-        dim = percent(dimText, 0, 80, v -> cur.dim = v);
+        dim = percent(dimText, 0, 80, q -> cur.dim = q);
         TextView dt = text(t("Behind the panel: also behind notifications; needs a reboot.", "Затемнення діє і за сповіщеннями; береться після перезавантаження."), 13, DIM, false);
         col.addView(dt);
 
