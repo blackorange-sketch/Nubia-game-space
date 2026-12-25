@@ -2075,7 +2075,9 @@ public class MainActivity extends Activity {
         };
         android.content.IntentFilter rf = new android.content.IntentFilter("com.mifavor.intent.action.THEME_CHANGED");
         if (Build.VERSION.SDK_INT >= 33) getApplicationContext().registerReceiver(br, rf, android.content.Context.RECEIVER_EXPORTED); else getApplicationContext().registerReceiver(br, rf);
-        String path = "/sdcard/Theme/" + id + ".zip";
+        // the adapter's copyFileForExport does Uri.parse + openInputStream, so it needs a content:// uri, not a file path
+        String uri = "content://" + ThemeProvider.AUTHORITY + "/" + id;
+        try { getApplicationContext().grantUriPermission(ADAPTER, android.net.Uri.parse(uri), Intent.FLAG_GRANT_READ_URI_PERMISSION); } catch (Throwable ignore) {}
         android.content.ServiceConnection[] conn = {null};
         try {
             boolean adapter = false;
@@ -2098,7 +2100,7 @@ public class MainActivity extends Activity {
                     android.os.Parcel a = android.os.Parcel.obtain(), b = android.os.Parcel.obtain();
                     try {
                         a.writeInterfaceToken("com.zte.beautifyadapter.IThemeApplyService");
-                        a.writeString(path); a.writeString(id);
+                        a.writeString(uri); a.writeString(id);
                         svc[0].transact(2, a, b, 0); b.readException();
                         rc = b.readInt();
                         log.append("adapter applyThemeFromExport -> ").append(rc).append('\n');
