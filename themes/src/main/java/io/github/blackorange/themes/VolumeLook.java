@@ -36,6 +36,14 @@ final class VolumeLook {
                 {0x01010535, 0x10, 1}, {0x01010538, 5, Arsc.sp(10)}, {0x01010546, 5, Arsc.sp(16)}});
     }
 
+    // SystemUI lays a blurred screenshot under the panel, whatever the veil. Of a shot 3 px high nothing is left once it is made
+    // six times smaller; its code catches that error and goes on without the picture, so the screen itself is seen
+    static void clear(Arsc.Table t, Arsc.Builder b) {
+        b.remove("dimen", "mifavor_volume_dialog_ringer_total_height");
+        b.add("dimen", "mifavor_volume_dialog_ringer_total_height", Arsc.config(false, 0), 5, 3 << 8);
+        colour(t, b, "volume_dialog_shadow_color", 0); // it would show through
+    }
+
     private static Integer value(Arsc.Builder b, String n) {
         Map<String, List<Arsc.Variant>> m = b.types.get("color");
         List<Arsc.Variant> l = m == null ? null : m.get(n);

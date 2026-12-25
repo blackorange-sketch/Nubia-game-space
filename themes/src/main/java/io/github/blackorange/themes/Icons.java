@@ -95,16 +95,21 @@ final class Icons {
     byte[] zip(Style s, File own, Set<String> keep) throws Exception {
         ByteArrayOutputStream o = new ByteArrayOutputStream();
         int n = 0;
+        if (s.kind.equals("import") && s.imported != null) room(s.imported); // read once, before the threads need it
+        java.util.concurrent.ExecutorService pool = java.util.concurrent.Executors.newFixedThreadPool(Math.max(2, Math.min(6, Runtime.getRuntime().availableProcessors())));
         try (ZipOutputStream z = new ZipOutputStream(o)) {
+            z.setLevel(0); // pictures are packed already
             z.putNextEntry(new ZipEntry("icon/"));
             z.closeEntry();
-            for (App a : apps()) {
-                Bitmap b = null;
-                try { b = icon(a, s, own, keep); } catch (Throwable ignored) {} // an app with a broken icon keeps it
-                if (b == null) continue;
-                String name = a.pkg.replace('.', '_');
-                byte[] png = png(b);
-                put(z, "icon/" + name + ".png", png);
+            List<App> list = apps();
+            List<java.util.concurrent.Future<byte[]>> made = new ArrayList<>();
+            for (App a : list) made.add(pool.submit(() -> {
+                try { Bitmap b = icon(a, s, own, keep); return b == null ? null : png(b); } catch (Throwable e) { return null; } // an app with a broken icon keeps it
+            }));
+            for (int i = 0; i < list.size(); i++) {
+                byte[] png = made.get(i).get();
+                if (png == null) continue;
+                put(z, "icon/" + list.get(i).pkg.replace('.', '_') + ".png", png);
                 n++;
             }
             // Contacts holds two apps; the phone keeps a separate picture for its dialer under this very name only
@@ -114,8 +119,23 @@ final class Icons {
                 try { b = icon(new App(r.activityInfo.packageName, "", r.activityInfo), s, new File(own, "-"), keep); } catch (Throwable ignored) {}
                 if (b != null) put(z, "icon/com_android_contacts-com_android_contacts_activities_DialtactsActivity.png", png(b));
             }
-        }
+        } finally { pool.shutdownNow(); }
         return n == 0 ? null : o.toByteArray();
+    }
+
+    // everything the icons depend on: while it stays the same they need not be drawn again
+    String state(Style s, File own, Set<String> keep, String version) {
+        StringBuilder k = new StringBuilder(version).append('|').append(s.kind).append('|').append(s.pack).append('|').append(s.shape).append('|').append(s.tone).append('|').append(s.rest)
+                .append('|').append(s.size).append('|').append(s.accent).append('|').append(s.own).append('|').append(new java.util.TreeSet<>(keep));
+        for (File d : new File[]{own, s.imported}) {
+            File[] l = d == null ? null : d.listFiles();
+            long sum = 0;
+            if (l != null) for (File f : l) sum += (f.getName().hashCode() & 0xffffffffL) * 31 + f.lastModified() * 7 + f.length();
+            k.append('|').append(l == null ? 0 : l.length).append(':').append(sum);
+        }
+        long apps = 0;
+        for (android.content.pm.PackageInfo p : pm.getInstalledPackages(0)) apps += (p.packageName.hashCode() & 0xffffffffL) * 31 + p.lastUpdateTime;
+        return k.append('|').append(apps).toString();
     }
 
     // null: the app's own icon stays
@@ -344,7 +364,7 @@ final class Icons {
 
     // ---- icon packs (the common "appfilter" format)
 
-    private Bitmap fromPack(App a, String pack) {
+    private synchronized Bitmap fromPack(App a, String pack) {
         try {
             if (!pack.equals(packName)) readPack(pack);
             String n = packMap.get(a.pkg + "/" + a.info.name);

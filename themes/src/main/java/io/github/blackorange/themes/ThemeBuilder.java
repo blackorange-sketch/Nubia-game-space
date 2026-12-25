@@ -82,6 +82,7 @@ final class ThemeBuilder {
         int[] noteTheme;          // colours of an imported one
         int[] skin;               // how the panel of an imported theme is painted, see Skin
         String volume = "";       // veil of the volume panel, see VolumeLook
+        boolean volumeClear;      // no blur under the panel: the screen is seen through it
         int volumeOpacity = 0, slider = 0; // percent; colour of its slider, 0 = the accent
         String clear = "";        // button that clears notifications
         int[] clearTheme;
@@ -285,6 +286,7 @@ final class ThemeBuilder {
         }
         if (pkg.equals("com.android.systemui")) {
             VolumeLook.add(d.volume, d.volumeOpacity, d.slider, t, b, files);
+            if (d.volumeClear) VolumeLook.clear(t, b);
             VolumeLook.button(d.clear, d.accent, d.clearTheme, t, b, files);
         }
         if (d.pictures.containsKey(pkg)) pictures(d.pictures.get(pkg), t, b, files, links);
@@ -320,6 +322,7 @@ final class ThemeBuilder {
     // apps: package -> its resources. "androidzte" is a must: only with it does the service open the theme's folder to the apps
     static void write(OutputStream out, Design d, Map<String, Arsc.Table> apps) throws IOException {
         try (ZipOutputStream z = new ZipOutputStream(out)) {
+            z.setLevel(1); // most of it is pictures, and the file lives for one apply
             put(z, "description.xml", description(d).getBytes("UTF-8"));
             Arsc.Table zte = apps.get("androidzte");
             put(z, "overlays/androidzte/resources.apk", overlay("androidzte", zte == null ? new Arsc.Table() : zte, d));

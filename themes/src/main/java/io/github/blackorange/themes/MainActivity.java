@@ -74,6 +74,7 @@ public class MainActivity extends Activity {
         int[] skin;      // how its panel is painted, see Skin
         String volume = "", clear = ""; // volume panel and the button that clears notifications, see VolumeLook
         int volumeOpacity = 0, slider = 0;
+        boolean volumeClear; // no blur under the volume panel
         int[] clearTheme;
         boolean volumeIcons = true, bar = true; // signs of the imported theme there and in the navigation bar
         int sun = 0;     // signs on the brightness slider, from the imported theme
@@ -102,7 +103,7 @@ public class MainActivity extends Activity {
     SeekBar noteBar;
     TextView noteText;
     LinearLayout volumes, clears, barRow;
-    TextView volumeText, volumeIcons;
+    TextView volumeText, volumeIcons, volumeBlur;
     SeekBar volumeBar;
     Bitmap[] extra = {}, extraRow = {}; // signs of the imported theme for the preview
     SeekBar opacity, dim;
@@ -170,7 +171,7 @@ public class MainActivity extends Activity {
                 JSONObject q = o.optJSONObject("knobs");
                 if (q != null) for (java.util.Iterator<String> i2 = q.keys(); i2.hasNext(); ) { String z = i2.next(); d.knobs.put(z, q.optInt(z, 100)); }
                 d.panel = o.optString("panel"); d.note = o.optString("note"); d.clock = o.optString("clock"); d.clockTint = o.optBoolean("clockTint"); d.clockSize = o.optInt("clockSize", 100); d.noteOpacity = o.optInt("noteOpacity"); d.sun = o.optInt("sun");
-                d.volume = o.optString("volume"); d.volumeOpacity = o.optInt("volumeOpacity"); d.slider = o.optInt("slider"); d.clear = o.optString("clear"); d.volumeIcons = o.optBoolean("volumeIcons", true); d.bar = o.optBoolean("bar", true);
+                d.volume = o.optString("volume"); d.volumeOpacity = o.optInt("volumeOpacity"); d.volumeClear = o.optBoolean("volumeClear", d.volumeOpacity > 0 && d.volumeOpacity <= 20); d.slider = o.optInt("slider"); d.clear = o.optString("clear"); d.volumeIcons = o.optBoolean("volumeIcons", true); d.bar = o.optBoolean("bar", true);
                 JSONArray ct = o.optJSONArray("clearTheme");
                 if (ct != null && ct.length() == 2) d.clearTheme = new int[]{ct.optInt(0), ct.optInt(1)};
                 JSONArray sk = o.optJSONArray("skin");
@@ -195,7 +196,7 @@ public class MainActivity extends Activity {
         try {
             for (Design d : designs) a.put(new JSONObject().put("key", d.key).put("name", d.name).put("shape", d.shape).put("id", d.id)
                     .put("accent", d.accent).put("tiles", d.tiles).put("size", d.size).put("knobs", new JSONObject(d.knobs)).put("panel", d.panel).put("note", d.note).put("clock", d.clock).put("clockTint", d.clockTint).put("clockSize", d.clockSize).put("noteOpacity", d.noteOpacity).put("sun", d.sun).put("skin", d.skin == null ? JSONObject.NULL : new JSONArray(d.skin)).put("noteTheme", d.noteTheme == null ? JSONObject.NULL : new JSONArray(d.noteTheme)).put("opacity", d.opacity).put("dim", d.dim).put("glyphs", d.glyphs).put("tone", d.tone).put("n", d.n)
-                    .put("volume", d.volume).put("volumeOpacity", d.volumeOpacity).put("slider", d.slider).put("clear", d.clear).put("volumeIcons", d.volumeIcons).put("bar", d.bar).put("clearTheme", d.clearTheme == null ? JSONObject.NULL : new JSONArray(d.clearTheme))
+                    .put("volume", d.volume).put("volumeOpacity", d.volumeOpacity).put("volumeClear", d.volumeClear).put("slider", d.slider).put("clear", d.clear).put("volumeIcons", d.volumeIcons).put("bar", d.bar).put("clearTheme", d.clearTheme == null ? JSONObject.NULL : new JSONArray(d.clearTheme))
                     .put("icons", d.icons).put("pack", d.pack).put("status", d.status).put("inApps", d.inApps).put("switches", d.switches).put("rest", d.rest).put("aod", d.aod).put("aodClock", d.aodClock).put("parts", d.parts).put("switchOn", d.switchOn).put("font", d.font).put("keep", new JSONArray(d.keep)));
         } catch (Exception ignored) {}
         prefs().edit().putString("list", a.toString()).putString("current", cur.key).apply();
@@ -251,7 +252,7 @@ public class MainActivity extends Activity {
         head.removeAllViews();
         col.removeAllViews();
         hsv = null; hex = null; pickBox = null; shapes = styles = tones = rests = looks = plates = clocks = sets = toggles = aods = list = volumes = clears = barRow = null;
-        opacity = dim = sizeBar = noteBar = clockBar = volumeBar = null; volumeIcons = volumeText = null; wallText = fontText = null; fontView = null; inApps = parts = null;
+        opacity = dim = sizeBar = noteBar = clockBar = volumeBar = null; volumeIcons = volumeText = volumeBlur = null; wallText = fontText = null; fontView = null; inApps = parts = null;
         knobs.clear();
         knobTexts.clear();
         previews = new Preview[0];
@@ -302,7 +303,7 @@ public class MainActivity extends Activity {
             case "icons": cur.icons = n.icons; cur.pack = ""; cur.shape = n.shape; cur.tone = ""; cur.rest = ""; cur.glyphs = 0; cur.size = 100; break;
             case "panel": cur.panel = ""; cur.opacity = 0; cur.dim = -1; cur.tiles = 0; for (String k : new String[]{"round", "label", "clock", "blur"}) cur.knobs.remove(k); break;
             case "notes": cur.knobs.remove("notes"); cur.note = ""; cur.noteOpacity = 0; break;
-            case "volume": cur.knobs.remove("vwide"); cur.volume = cur.clear = ""; cur.volumeOpacity = cur.slider = 0; cur.volumeIcons = cur.bar = true; break;
+            case "volume": cur.knobs.remove("vwide"); cur.volume = cur.clear = ""; cur.volumeOpacity = cur.slider = 0; cur.volumeClear = false; cur.volumeIcons = cur.bar = true; break;
             case "status": cur.status = ""; cur.knobs.remove("sclock"); cur.knobs.remove("sicon"); break;
             case "lock": cur.clock = ""; if (cur.aod.equals("digits")) cur.aod = ""; cur.clockTint = false; cur.clockSize = 100; break;
             case "settings": cur.switches = ""; cur.switchOn = 0; cur.inApps = cur.parts = true; break;
@@ -595,10 +596,12 @@ public class MainActivity extends Activity {
         col.addView(strip(volumes));
         volumeText = text("", 13, DIM, false);
         volumeBar = percent(volumeText, 5, 100, q -> cur.volumeOpacity = q);
+        volumeBlur = chip("", x -> { cur.volumeClear = !cur.volumeClear; refresh(false); });
         knob("vwide");
         volumeIcons = chip("", x -> { cur.volumeIcons = !cur.volumeIcons; refresh(false); });
         LinearLayout vr = row();
         vr.setPadding(0, dp(10), 0, 0);
+        vr.addView(volumeBlur);
         vr.addView(volumeIcons);
         col.addView(vr);
         TextView pt = text(t("Colour of the slider", "Колір повзунка"), 14, TEXT, false);
@@ -626,6 +629,8 @@ public class MainActivity extends Activity {
         volumeBar.setMax(VolumeLook.most(cur.volume) - 5);
         volumeBar.setProgress(v - 5);
         volumeText.setText(t("Opacity: ", "Непрозорість: ") + v + " %");
+        volumeBlur.setText((cur.volumeClear ? "" : "✓ ") + t("Blur under the panel", "Розмиття під панеллю"));
+        volumeBlur.setBackground(box(CARD, cur.volumeClear ? LINE : cur.accent));
         volumeIcons.setVisibility(Extras.hasVolume(partsDir(cur)) ? View.VISIBLE : View.GONE);
         volumeIcons.setText((cur.volumeIcons ? "✓ " : "") + t("Signs of the theme", "Значки з теми"));
         volumeIcons.setBackground(box(CARD, cur.volumeIcons ? cur.accent : LINE));
@@ -733,7 +738,8 @@ public class MainActivity extends Activity {
         if (!was.matches("null|-?\\d+")) return was;
         if (on) {
             if (!prefs().contains("clockOld")) prefs().edit().putString("clockOld", was).apply();
-            Shell.run("settings put system " + key + " " + Digits.LOCK_STYLE);
+            // SystemUI measures the clock when it puts it up, so one that stands already is taken down first: a new size shows at once
+            Shell.run((was.equals("" + Digits.LOCK_STYLE) ? "settings put system " + key + " 0; sleep 0.7; " : "") + "settings put system " + key + " " + Digits.LOCK_STYLE);
             return Shell.run("settings get system " + key).equals("" + Digits.LOCK_STYLE) ? t("Lock screen clock: set", "Годинник блокування: поставлено") : t("The system did not take it", "Система не прийняла");
         }
         String old = prefs().getString("clockOld", null);
@@ -786,8 +792,9 @@ public class MainActivity extends Activity {
         c.setBackground(box(CARD, cur.clockTint ? cur.accent : LINE));
         if (!cur.clock.isEmpty()) clocks.addView(c);
         clockBar.setProgress(cur.clockSize - 60);
+        clockBar.setVisibility(cur.clock.isEmpty() ? View.GONE : View.VISIBLE);
         clockText.setText(cur.clock.isEmpty() && !Digits.has(partsDir(cur)) && cur.font.isEmpty() ? t("This theme has no digits of its own. Choose a font on its page, and the clock can be written in it.", "У цій темі немає своїх цифр. Вибери шрифт на його сторінці, і годинник можна буде зробити ним.")
-                : t("Size: ", "Розмір: ") + cur.clockSize + " %");
+                : cur.clock.isEmpty() ? t("Choose the digits, and their size can be set.", "Вибери цифри, і тоді можна буде змінити їхній розмір.") : t("Size: ", "Розмір: ") + cur.clockSize + " %");
     }
 
     void aodPage() {
@@ -834,7 +841,9 @@ public class MainActivity extends Activity {
         wc.addView(chip(t("Home", "Головний"), x -> pick("image/*", PICK_WALL)));
         wc.addView(chip(t("Lock screen", "Блокування"), x -> pick("image/*", PICK_LOCK)));
         wc.addView(chip(t("None", "Без шпалер"), x -> { wallFile().delete(); lockFile().delete(); wall = null; refresh(false); }));
-        col.addView(wc);
+        wc.addView(chip(t("Set now", "Поставити"), x -> { if (!wallFile().exists() && !lockFile().exists()) toast(t("Choose a picture first", "Спершу вибери картинку")); else { Design d = cur; work(() -> { setWallpapers(d); if (wallState(d).equals(prefs().getString("wallSet", ""))) ui(() -> toast(t("Set", "Поставлено"))); }); } }));
+        col.addView(strip(wc));
+        note(t("Applying a theme sets its pictures once. If you put up another wallpaper later, applying the same theme again leaves it.", "Застосування ставить картинки теми один раз. Якщо потім поставиш інші шпалери, повторне застосування тієї ж теми їх не змінить."));
     }
 
     // the way from the always-on display to the home screen
@@ -1621,7 +1630,7 @@ public class MainActivity extends Activity {
                             to.volumeIcons = to.bar = true;
                             if (from.clearTheme != null) { to.clear = from.clear; to.clearTheme = from.clearTheme; }
                         }
-                        else if (k.equals("panel")) { to.sun = from.sun; to.panel = from.panel; to.opacity = from.opacity; to.tiles = from.tiles; to.skin = from.skin; to.volume = from.volume; to.volumeOpacity = from.volumeOpacity; to.slider = from.slider; Integer q = from.knobs.get("round"); if (q != null) to.knobs.put("round", q); q = from.knobs.get("vwide"); if (q != null) to.knobs.put("vwide", q); }
+                        else if (k.equals("panel")) { to.sun = from.sun; to.panel = from.panel; to.opacity = from.opacity; to.tiles = from.tiles; to.skin = from.skin; to.volume = from.volume; to.volumeOpacity = from.volumeOpacity; to.volumeClear = from.volumeClear; to.slider = from.slider; Integer q = from.knobs.get("round"); if (q != null) to.knobs.put("round", q); q = from.knobs.get("vwide"); if (q != null) to.knobs.put("vwide", q); }
                         else if (k.equals("aod")) { String n = from.aod.equals("owngif") ? "aodgif" : "aod"; if (file(from, n).renameTo(file(to, n))) to.aod = from.aod; }
                         else {
                             move(p, partsDir(to), k);
@@ -1843,7 +1852,7 @@ public class MainActivity extends Activity {
             Bitmap w = wall;
             work(() -> {
                 String err = null, id = null;
-                try { id = make(d); } catch (Throwable e) { err = e.getClass().getSimpleName() + ": " + e.getMessage(); }
+                try { id = make(d); toCard(d); } catch (Throwable e) { err = e.getClass().getSimpleName() + ": " + e.getMessage(); }
                 String error = err, file = id;
                 ui(() -> {
                     busy = false;
@@ -1859,10 +1868,16 @@ public class MainActivity extends Activity {
         });
     }
 
-    // builds the zip, puts it into /sdcard/Theme, returns its name
+    // builds the zip where the theme service takes it from, returns its name
     String make(Design c) throws Exception {
         ThemeBuilder.Design d = new ThemeBuilder.Design();
         String old = c.id;
+        long t0 = android.os.SystemClock.elapsedRealtime();
+        times.setLength(0);
+        java.util.concurrent.FutureTask<byte[]> drawn = new java.util.concurrent.FutureTask<>(() -> iconZip(c));
+        java.util.concurrent.FutureTask<Map<String, Arsc.Table>> read = new java.util.concurrent.FutureTask<>(this::apps);
+        work(drawn);
+        work(read);
         c.n++;
         // the file name is the theme's id: ASCII, no dots, and the import page skips names that start with ZT
         String slug = latin(c.name);
@@ -1878,6 +1893,7 @@ public class MainActivity extends Activity {
         d.skin = c.skin;
         d.volume = c.volume;
         d.volumeOpacity = c.volumeOpacity;
+        d.volumeClear = c.volumeClear;
         d.slider = c.slider;
         d.clear = c.clear;
         d.clearTheme = c.clearTheme;
@@ -1921,8 +1937,7 @@ public class MainActivity extends Activity {
             @Override public byte[] recolour(byte[] png, Arsc.Tint t) { return Icons.recolour(png, t); }
             @Override public byte[] toggle(String key, String name, byte[] png) { return Icons.toggle(key, name, png); }
         };
-        byte[] zip = new Icons(getPackageManager()).zip(style(c), ownDir(c), new java.util.HashSet<>(c.keep));
-        if (zip != null) d.extra.put(Icons.PATH, zip);
+        times.append("pictures ").append(android.os.SystemClock.elapsedRealtime() - t0);
         Preview p = new Preview(this, 0);
         p.status = c.status;
         p.bar = c.status.equals("import") ? Pictures.sample(partsDir(c)) : new Bitmap[0];
@@ -1935,30 +1950,56 @@ public class MainActivity extends Activity {
         if (w.exists()) d.extra.put("wallpaper/wallpaper1.jpg", bytes(w));
         File lk = new File(getFilesDir(), "lock_" + c.key + ".jpg");
         if (lk.exists()) d.extra.put("lockscreen/wallpaper1.jpg", bytes(lk));
-        File tmp = new File(getExternalFilesDir(null), "theme.zip");
-        try (OutputStream o = new java.io.BufferedOutputStream(new FileOutputStream(tmp))) { ThemeBuilder.write(o, d, apps()); }
-
-        String dir = "/sdcard/Theme", dst = dir + "/" + d.id + ".zip";
-        if (allFiles()) {
-            File f = new File(Environment.getExternalStorageDirectory(), "Theme");
-            if (!f.isDirectory() && !f.mkdirs()) throw new java.io.IOException("/sdcard/Theme");
-            try (InputStream in = new FileInputStream(tmp); OutputStream o = new FileOutputStream(new File(f, d.id + ".zip"))) {
-                byte[] buf = new byte[65536];
-                int n;
-                while ((n = in.read(buf)) > 0) o.write(buf, 0, n);
-            }
-            if (!old.isEmpty() && !old.equals(d.id)) new File(f, old + ".zip").delete();
-        } else {
-            String r = Shell.run("mkdir -p " + dir + " && cp '" + tmp.getPath() + "' '" + dst + "' && echo copied"
-                    + (old.isEmpty() || old.equals(d.id) ? "" : "; rm -f '" + dir + "/" + old + ".zip'"));
-            if (!r.contains("copied")) throw new java.io.IOException(r);
-        }
-        copy(tmp, ThemeProvider.file(this)); // the direct apply reads it from there; a failure must be seen, or the previous theme would be applied
-        tmp.delete();
-        if (Shell.ready()) Shell.run("appops set " + ZTE + " MANAGE_EXTERNAL_STORAGE allow");
+        byte[] zip = drawn.get();
+        if (zip != null) d.extra.put(Icons.PATH, zip);
+        times.append(", icons ").append(android.os.SystemClock.elapsedRealtime() - t0);
+        Map<String, Arsc.Table> apps = read.get();
+        times.append(", apps ").append(android.os.SystemClock.elapsedRealtime() - t0);
+        // the direct apply reads it from here
+        try (OutputStream o = new java.io.BufferedOutputStream(new FileOutputStream(ThemeProvider.file(this)), 1 << 16)) { ThemeBuilder.write(o, d, apps); }
+        if (!prefs().contains("sd_" + c.key)) prefs().edit().putString("sd_" + c.key, old).apply(); // its file in /sdcard/Theme
         c.id = d.id;
+        times.append(", file ").append(android.os.SystemClock.elapsedRealtime() - t0);
         return d.id;
     }
+
+    // the built theme as a file in /sdcard/Theme, in place of its previous one
+    void toCard(Design c) throws java.io.IOException {
+        String dir = "/sdcard/Theme", old = prefs().getString("sd_" + c.key, "");
+        File from = ThemeProvider.file(this);
+        if (allFiles()) {
+            File f = new File(Environment.getExternalStorageDirectory(), "Theme");
+            if (!f.isDirectory() && !f.mkdirs()) throw new java.io.IOException(dir);
+            copy(from, new File(f, c.id + ".zip"));
+            if (!old.isEmpty() && !old.equals(c.id)) new File(f, old + ".zip").delete();
+        } else {
+            File tmp = new File(getExternalFilesDir(null), "theme.zip"); // the shell cannot read our own folder
+            copy(from, tmp);
+            String r = Shell.run("mkdir -p " + dir + " && cp '" + tmp.getPath() + "' '" + dir + "/" + c.id + ".zip' && echo copied"
+                    + (old.isEmpty() || old.equals(c.id) ? "" : "; rm -f '" + dir + "/" + old + ".zip'"));
+            tmp.delete();
+            if (!r.contains("copied")) throw new java.io.IOException(r);
+        }
+        prefs().edit().putString("sd_" + c.key, c.id).apply();
+        if (Shell.ready()) Shell.run("appops set " + ZTE + " MANAGE_EXTERNAL_STORAGE allow");
+    }
+
+    // the icons are the longest part, and most changes do not touch them
+    byte[] iconZip(Design c) throws Exception {
+        Icons i = new Icons(getPackageManager());
+        Icons.Style s = style(c);
+        java.util.Set<String> keep = new java.util.HashSet<>(c.keep);
+        String state = i.state(s, ownDir(c), keep, ver());
+        File f = new File(getCacheDir(), "icons_" + c.key + ".zip"), mark = new File(getCacheDir(), "icons_" + c.key + ".txt");
+        try { if (f.exists() && mark.exists() && new String(bytes(mark), "UTF-8").equals(state)) return bytes(f); } catch (java.io.IOException ignored) {}
+        byte[] zip = i.zip(s, ownDir(c), keep);
+        mark.delete();
+        if (zip != null) try (OutputStream o = new FileOutputStream(f); OutputStream m = new FileOutputStream(mark)) { o.write(zip); m.write(state.getBytes("UTF-8")); }
+        catch (java.io.IOException e) { mark.delete(); }
+        return zip;
+    }
+
+    final StringBuilder times = new StringBuilder(); // of the last apply, ms from its start: for the report
 
     // the resources of the installed apps a theme may recolour
     Map<String, Arsc.Table> apps() {
@@ -1975,14 +2016,21 @@ public class MainActivity extends Activity {
             }
         }
         m.put("androidzte", zte);
-        for (String p : ThemeBuilder.APPS) {
-            try {
-                ApplicationInfo a = getPackageManager().getApplicationInfo(p, 0);
-                m.put(p, Arsc.read(a.publicSourceDir != null ? a.publicSourceDir : a.sourceDir));
-            } catch (Throwable ignored) {} // not installed here, or unreadable
-        }
+        java.util.concurrent.ExecutorService pool = java.util.concurrent.Executors.newFixedThreadPool(4);
+        Map<String, java.util.concurrent.Future<Arsc.Table>> l = new LinkedHashMap<>();
+        for (String p : ThemeBuilder.APPS) l.put(p, pool.submit(() -> {
+            ApplicationInfo a = getPackageManager().getApplicationInfo(p, 0);
+            String apk = a.publicSourceDir != null ? a.publicSourceDir : a.sourceDir, k = apk + new File(apk).lastModified();
+            Arsc.Table t = TABLES.get(k);
+            if (t == null) TABLES.put(k, t = Arsc.read(apk));
+            return t;
+        }));
+        for (Map.Entry<String, java.util.concurrent.Future<Arsc.Table>> e : l.entrySet())
+            try { m.put(e.getKey(), e.getValue().get()); } catch (Throwable ignored) {} // not installed here, or unreadable
+        pool.shutdown();
         return m;
     }
+    private static final Map<String, Arsc.Table> TABLES = new java.util.concurrent.ConcurrentHashMap<>(); // they change only with the apps
 
     static byte[] bytes(File f) throws java.io.IOException {
         byte[] b = new byte[(int) f.length()];
@@ -2130,14 +2178,34 @@ public class MainActivity extends Activity {
     }
 
     // The theme service and the adapter leave the wallpapers alone: ZTE's own app sets them itself, so here it is our work
+    String wallState(Design d) { return d.key + new File(getFilesDir(), "wall_" + d.key + ".jpg").lastModified() + "/" + new File(getFilesDir(), "lock_" + d.key + ".jpg").lastModified(); }
+
+    // digits of another size or look: the clock on the lock screen reads them only when it is put up
+    void clockAgain(Design d) {
+        if (d.clock.isEmpty()) return;
+        work(() -> {
+            if (!Shell.ready() || !Shell.run("sleep 1.5; settings get system clock_style_index").equals("" + Digits.LOCK_STYLE)) return;
+            setClock(true);
+        });
+    }
+
     void setWallpapers(Design d) {
         File home = new File(getFilesDir(), "wall_" + d.key + ".jpg"), lock = new File(getFilesDir(), "lock_" + d.key + ".jpg");
         try {
             android.app.WallpaperManager m = android.app.WallpaperManager.getInstance(this);
             int system = android.app.WallpaperManager.FLAG_SYSTEM, locked = android.app.WallpaperManager.FLAG_LOCK;
-            if (home.exists()) m.setBitmap(screen(home), null, true, lock.exists() ? system : system | locked);
-            if (lock.exists()) m.setBitmap(screen(lock), null, true, locked);
+            prefs().edit().remove("wallSet").apply();
+            if (home.exists()) m.setStream(jpeg(screen(home)), null, true, lock.exists() ? system : system | locked);
+            if (lock.exists()) m.setStream(jpeg(screen(lock)), null, true, locked);
+            prefs().edit().putString("wallSet", wallState(d)).apply(); // the next apply leaves them, and what the user puts up instead
         } catch (Throwable e) { ui(() -> toast(t("Wallpaper not set: ", "Шпалери не поставлено: ") + e.getClass().getSimpleName() + " " + e.getMessage())); }
+    }
+
+    // setBitmap would pack it as PNG, which takes seconds
+    static InputStream jpeg(Bitmap b) {
+        ByteArrayOutputStream o = new ByteArrayOutputStream(1 << 20);
+        b.compress(Bitmap.CompressFormat.JPEG, 97, o);
+        return new java.io.ByteArrayInputStream(o.toByteArray());
     }
 
     // the middle of a picture in the proportions of the screen, not enlarged: a wider one would slide or show its side
@@ -2153,7 +2221,8 @@ public class MainActivity extends Activity {
     void apply() {
         if (busy) return;
         save();
-        files(() -> {
+        {
+            long start = android.os.SystemClock.elapsedRealtime();
             busy = true;
             applying = false;
             refresh(false);
@@ -2169,14 +2238,19 @@ public class MainActivity extends Activity {
                 String error = err, log = out;
                 boolean pictures = new File(getFilesDir(), "wall_" + d.key + ".jpg").exists() || new File(getFilesDir(), "lock_" + d.key + ".jpg").exists();
                 boolean living = android.app.WallpaperManager.getInstance(this).getWallpaperInfo() != null; // a moving one was chosen on purpose: ask first
-                if (err == null && out.isEmpty() && pictures && !living) setWallpapers(d);
+                times.append(", applied ").append(android.os.SystemClock.elapsedRealtime() - start);
+                if (err == null && out.isEmpty() && pictures && !living && !wallState(d).equals(prefs().getString("wallSet", ""))) setWallpapers(d);
+                long took = android.os.SystemClock.elapsedRealtime() - start;
+                times.append(", wallpaper ").append(took);
+                prefs().edit().putString("times", times.toString()).apply();
                 ui(() -> {
                     busy = applying = false;
                     save();
                     build();
                     if (error != null) { new AlertDialog.Builder(this).setTitle(t("Not built", "Не зібрано")).setMessage(error).setPositiveButton("OK", null).show(); return; }
                     if (log.isEmpty()) {
-                        toast(t("Applied", "Застосовано"));
+                        toast(String.format(Locale.getDefault(), t("Applied in %.1f s", "Застосовано за %.1f с"), took / 1000f));
+                        clockAgain(d);
                         java.util.Set<String> asked = new java.util.HashSet<>(prefs().getStringSet("restAsked", new java.util.HashSet<>()));
                         if (d == cur && !rest().isEmpty() && asked.add(d.key)) { prefs().edit().putStringSet("restAsked", asked).apply(); setRest(); } // once for each theme
                         if (pictures && living) new AlertDialog.Builder(this).setTitle(t("Wallpaper of the theme", "Шпалери з теми"))
@@ -2186,12 +2260,17 @@ public class MainActivity extends Activity {
                     }
                     new AlertDialog.Builder(this).setTitle(t("Direct apply did not work", "Пряме застосування не вийшло"))
                             .setMessage(t("The theme is built. By hand: tap its file on the page that opens, then apply it in My themes. The log will help to find the cause.\n\n", "Тему зібрано. Вручну: натисни її файл на сторінці, що відкриється, і застосуй у «Моїх темах». Лог допоможе знайти причину.\n\n") + log)
-                            .setPositiveButton(t("Open the page", "Відкрити сторінку"), (a, w) -> { if (needZte()) page(96); })
+                            .setPositiveButton(t("Open the page", "Відкрити сторінку"), (a, w) -> files(() -> work(() -> {
+                                String bad = null;
+                                try { toCard(d); } catch (Throwable e) { bad = e.getClass().getSimpleName() + ": " + e.getMessage(); }
+                                String m = bad;
+                                ui(() -> { if (m != null) toast(m); else if (needZte()) page(96); });
+                            })))
                             .setNeutralButton(t("Copy the log", "Скопіювати лог"), (a, w) -> { ((ClipboardManager) getSystemService(CLIPBOARD_SERVICE)).setPrimaryClip(ClipData.newPlainText("log", log)); toast(t("Copied", "Скопійовано")); })
                             .setNegativeButton(t("Cancel", "Скасувати"), null).show();
                 });
             });
-        });
+        }
     }
 
     // ---- report
@@ -2202,6 +2281,7 @@ public class MainActivity extends Activity {
         ThemeBuilder.Design d = new ThemeBuilder.Design();
         d.accent = cur.accent;
         Map<String, Arsc.Table> m = apps();
+        s.append("last apply, ms: ").append(prefs().getString("times", "-")).append('\n');
         s.append("\n## colours the theme changes\n");
         for (Map.Entry<String, Arsc.Table> a : m.entrySet()) {
             Arsc.Builder b = ThemeBuilder.colors(a.getValue(), a.getKey(), d);
