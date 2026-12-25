@@ -211,6 +211,7 @@ final class Importer {
             }
             return;
         }
+        if (low.contains("com.miui.aod/")) return; // the settings of the always-on display, not its picture
         if (low.contains("aod/") || low.contains("/aod")) {
             Matcher f = FILM.matcher(lb);
             if (f.matches() && !low.endsWith(".gif")) {
@@ -333,7 +334,7 @@ final class Importer {
         if (best == null && !aod && full != null && full[1] < full[0] * 1.6f) best = most; // full-screen ones are effects of the fingerprint sensor; no always-on display of its own: the lock screen's animation suits it too
         if (best == null) return;
         if (best.size() < 8) {
-            if (!aod) { keep(best.lastEntry().getValue(), spots.get("aod"), 1440); aod = true; }
+            if (!aod && digits.isEmpty()) { keep(best.lastEntry().getValue(), spots.get("aod"), 1440); aod = true; }
             return;
         }
         java.util.List<byte[]> l = new java.util.ArrayList<>(best.values());
