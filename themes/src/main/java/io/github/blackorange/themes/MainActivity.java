@@ -302,7 +302,7 @@ public class MainActivity extends Activity {
             case "icons": cur.icons = n.icons; cur.pack = ""; cur.shape = n.shape; cur.tone = ""; cur.rest = ""; cur.glyphs = 0; cur.size = 100; break;
             case "panel": cur.panel = ""; cur.opacity = 0; cur.dim = -1; cur.tiles = 0; for (String k : new String[]{"round", "label", "clock", "blur"}) cur.knobs.remove(k); break;
             case "notes": cur.knobs.remove("notes"); cur.note = ""; cur.noteOpacity = 0; break;
-            case "volume": cur.volume = cur.clear = ""; cur.volumeOpacity = cur.slider = 0; cur.volumeIcons = cur.bar = true; break;
+            case "volume": cur.knobs.remove("vwide"); cur.volume = cur.clear = ""; cur.volumeOpacity = cur.slider = 0; cur.volumeIcons = cur.bar = true; break;
             case "status": cur.status = ""; cur.knobs.remove("sclock"); cur.knobs.remove("sicon"); break;
             case "lock": cur.clock = ""; if (cur.aod.equals("digits")) cur.aod = ""; cur.clockTint = false; cur.clockSize = 100; break;
             case "settings": cur.switches = ""; cur.switchOn = 0; cur.inApps = cur.parts = true; break;
@@ -595,6 +595,7 @@ public class MainActivity extends Activity {
         col.addView(strip(volumes));
         volumeText = text("", 13, DIM, false);
         volumeBar = percent(volumeText, 5, 100, q -> cur.volumeOpacity = q);
+        knob("vwide");
         volumeIcons = chip("", x -> { cur.volumeIcons = !cur.volumeIcons; refresh(false); });
         LinearLayout vr = row();
         vr.setPadding(0, dp(10), 0, 0);
@@ -1553,6 +1554,7 @@ public class MainActivity extends Activity {
                     boolean glass = v >>> 24 < 0x80;
                     if (glass || Tone.light(v) < .4f) { d.volume = VolumeLook.DARK; d.volumeOpacity = glass ? 50 : 85; if (Skin.has(im.skin, Skin.SLIDER)) d.slider = im.skin[Skin.SLIDER]; }
                 }
+                if (im.skin != null) d.knobs.put("vwide", 180); // its volume sliders are broad
                 if (Skin.has(im.skin, Skin.ROUND) && im.skin[Skin.ROUND] < 92) d.knobs.put("round", Math.max(20, im.skin[Skin.ROUND]));
                 if (im.tileSign == 0 && Skin.has(im.skin, Skin.LEFT)) d.panel = PanelLook.THEME;
                 else if (im.tileSign != 0) { d.panel = PanelLook.WHITE; d.tiles = im.tileSign; d.opacity = Math.min(78, im.tileOpacity); }
@@ -1619,7 +1621,7 @@ public class MainActivity extends Activity {
                             to.volumeIcons = to.bar = true;
                             if (from.clearTheme != null) { to.clear = from.clear; to.clearTheme = from.clearTheme; }
                         }
-                        else if (k.equals("panel")) { to.sun = from.sun; to.panel = from.panel; to.opacity = from.opacity; to.tiles = from.tiles; to.skin = from.skin; to.volume = from.volume; to.volumeOpacity = from.volumeOpacity; to.slider = from.slider; Integer q = from.knobs.get("round"); if (q != null) to.knobs.put("round", q); }
+                        else if (k.equals("panel")) { to.sun = from.sun; to.panel = from.panel; to.opacity = from.opacity; to.tiles = from.tiles; to.skin = from.skin; to.volume = from.volume; to.volumeOpacity = from.volumeOpacity; to.slider = from.slider; Integer q = from.knobs.get("round"); if (q != null) to.knobs.put("round", q); q = from.knobs.get("vwide"); if (q != null) to.knobs.put("vwide", q); }
                         else if (k.equals("aod")) { String n = from.aod.equals("owngif") ? "aodgif" : "aod"; if (file(from, n).renameTo(file(to, n))) to.aod = from.aod; }
                         else {
                             move(p, partsDir(to), k);
@@ -1911,6 +1913,7 @@ public class MainActivity extends Activity {
         }
         d.pictures.put("com.android.systemui", ui);
         boolean rows = c.parts && Pictures.hasSettings(partsDir(c));
+        if (rows && Pictures.darkRows(partsDir(c))) d.rowPlate = Pictures.ROW;
         d.plate = rows ? 9 : c.shape.equals("circle") ? -1 : c.shape.equals("square") ? 4 : c.shape.equals("octagon") ? 6 : 10;
         d.switches = c.switches;
         d.knobs = Switches.colouredKnob(c.switches);

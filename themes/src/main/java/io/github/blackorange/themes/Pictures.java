@@ -192,6 +192,8 @@ final class Pictures {
             {"quiet_on", "do_not_disturb_2", "donotdisturb_on"}, {"paper_mode_on", "brightness_eyes", "brightnesseyes_animation", "read_mode"}, {"screen_lock_off", "screen_lock_portrait"},
             {"mute_off", "ic_volume_ringer_mfv", "notificationsoff_on"}, {"mute_on", "ic_volume_ringer_mute_mfv", "vibration_notificationsoff"}, {"vibrate_on", "ic_volume_ringer_vibrate_mfv", "notifications_vibration"}};
 
+    private static int signs(File dir) { int n = 0; String[] l = dir.list(); if (l != null) for (String s : l) if (s.startsWith("qs_") && !(s.endsWith("_off.png") && new File(dir, s.replace("_off.png", "_on.png")).exists())) n++; return n; }
+
     static boolean hasPanel(File dir) { String[] l = dir.list(); if (l != null) for (String n : l) if (n.startsWith("qs_") && load(dir, n.replace(".png", "")) != null) return true; return false; }
 
     static Map<String, ThemeBuilder.Picture> panel(File dir) {
@@ -200,7 +202,7 @@ final class Pictures {
             Bitmap b = load(dir, "qs_" + r[0]);
             if (b == null) b = load(dir, "qs_" + (r[0].endsWith("_on") ? r[0].replaceAll("_on$", "_off") : r[0].replaceAll("_off$", "_on")));
             // no Wi-Fi sign or an invisible one: that of the status bar goes with the theme
-            if (b == null && r[0].equals("wifi_on") && hasPanel(dir)) { b = load(dir, "stat_sys_wifi_signal_4"); if (b != null && coloured(b)) b = null; }
+            if (b == null && r[0].equals("wifi_on") && (new File(dir, "qs_wifi_on.png").exists() || signs(dir) >= 4)) { b = load(dir, "stat_sys_wifi_signal_4"); if (b != null && coloured(b)) b = null; }
             if (b == null) continue;
             ThemeBuilder.Picture p = glyph(b, box(b));
             for (int i = 1; i < r.length; i++) m.put(r[i], p); // the volume panel, which shares the bells, tints them as well
@@ -221,8 +223,24 @@ final class Pictures {
     private static ThemeBuilder.Picture glyph(Bitmap b, Rect from) { return new ThemeBuilder.Picture(Icons.png(place(b, from, 96, 96, new RectF(9, 9, 87, 87), false, 255)), false); }
 
     // full-colour icons for the rows of Settings, 34 dp; one that is only a rim gets a dark plate, else ZTE's gradient shows through
+    static final int ROW = 0xff17191d;
+
+    // most of the theme's rows are bare signs or rims: they stand on dark plates, and so should the rows it has no icon for
+    static boolean darkRows(File dir) {
+        int bare = 0, all = 0;
+        String[] l = dir.list();
+        if (l != null) for (String n : l) {
+            Bitmap b = n.startsWith("set_") && n.endsWith(".png") ? load(dir, n.substring(0, n.length() - 4)) : null;
+            if (b == null) continue;
+            all++;
+            if (Tone.cover(pixels(b)) < .6f) bare++;
+        }
+        return all > 0 && bare > all * .6f;
+    }
+
     static Map<String, ThemeBuilder.Picture> settings(File dir) {
         Map<String, ThemeBuilder.Picture> m = new LinkedHashMap<>();
+        boolean plates = darkRows(dir);
         String[] l = dir.list();
         if (l == null) return m;
         java.util.Arrays.sort(l);
@@ -241,11 +259,22 @@ final class Pictures {
             }
             int dark = 0;
             for (int x : p) if (x >>> 24 > 200 && Tone.light(x) < .5f) dark++;
+            if (plates && ink >= p.length * .6f && !coloured(b) && dark > ink * .5f && dark < ink * .97f) { // a white sign on a black field of its own: the common plate instead
+                for (int i = 0; i < p.length; i++) p[i] = Math.round((p[i] >>> 24) * Tone.light(p[i])) << 24 | 0xffffff;
+                b = Bitmap.createBitmap(b.getWidth(), b.getHeight(), Bitmap.Config.ARGB_8888);
+                b.setPixels(p, 0, b.getWidth(), 0, 0, b.getWidth(), b.getHeight());
+                ink = dark = 0;
+                for (int x : p) if (x >>> 24 > 200) ink++;
+            }
             float in = ink < p.length * .6f && !coloured(b) && dark < ink * .1f ? 28 : 0; // a bare white sign needs room on its plate
+            if (plates && in > 0) { // the row itself has the dark plate, and ZTE paints the sign white
+                m.put(name, new ThemeBuilder.Picture(Icons.png(place(b, box(b), 136, 136, new RectF(in, in, 136 - in, 136 - in), false, 255)), false));
+                continue;
+            }
             Bitmap o = Bitmap.createBitmap(136, 136, Bitmap.Config.ARGB_8888);
             Canvas c = new Canvas(o);
             Paint q = new Paint(Paint.ANTI_ALIAS_FLAG | Paint.FILTER_BITMAP_FLAG);
-            if (ink < p.length * .6f) { q.setColor(0xff17191d); c.drawRoundRect(new RectF(0, 0, 136, 136), 38, 38, q); }
+            if (plates || ink < p.length * .6f) { q.setColor(ROW); c.drawRoundRect(new RectF(0, 0, 136, 136), 38, 38, q); }
             Bitmap i = place(b, box(b), 136, 136, new RectF(in, in, 136 - in, 136 - in), false, 255);
             c.drawBitmap(i, null, new Rect(0, 0, 136, 136), q);
             m.put(name, new ThemeBuilder.Picture(Icons.png(o), true));

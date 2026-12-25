@@ -358,7 +358,9 @@ final class Importer {
             {"settings_sms", "ic_notification_center"}, {"settings_volume_up", "ic_sound_settings"}, {"settings_lock", "ic_unlock_set_settings", "ic_security_settings_settings"},
             {"settings_app_manager", "ic_system_app_settings"}, {"settings_perm_device_info", "ic_my_device"}, {"settings_info", "ic_other_advanced_settings"},
             {"settings_privacy_lock", "ic_privacy_protection", "ic_privacy_settings", "ic_set_privacy"}, {"settings_perm_identity", "ic_account_settings", "xiaomi_account"},
-            {"settings_place", "ic_location_settings", "ic_location_info_settings"}};
+            {"settings_place", "ic_location_settings", "ic_location_info_settings"},
+            {"settings_battery", "ic_battery_settings", "ic_battery"}, {"settings_change_image", "ic_miui_home_settings", "ic_launcher_settings"}, {"settings_google", "ic_google_settings"},
+            {"settings_sos_sms", "ic_settings_safety_emergency"}, {"settings_ai", "ic_hyper_ai", "ic_ai_services"}, {"settings_hourglass_in", "ic_app_timer", "ic_google_wellbeing"}, {"settings_well_being", "ic_google_wellbeing", "ic_app_timer"}};
     private final Map<Integer, Integer> settingRank = new HashMap<>();
 
     // the longest series of numbered pictures becomes a gif: ZTE's always-on display plays those, Xiaomi's scripts it cannot

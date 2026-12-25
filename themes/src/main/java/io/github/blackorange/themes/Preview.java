@@ -142,11 +142,11 @@ final class Preview extends View {
             p.setColor(VolumeLook.veil(volume, volumeOpacity));
             c.drawRoundRect(new RectF(58 * u, 12 * u, 94 * u, 58 * u), 7 * u, 7 * u, p);
             for (int i = 0; i < 2; i++) {
-                float x = (67.5f + 17 * i) * u;
+                float x = (67.5f + 17 * i) * u, half = 3.4f * u * Knobs.get(knobs, "vwide") / 100f;
                 p.setColor(light ? 0x2e7d7d7d : 0x40a0a0a0);
-                c.drawRoundRect(new RectF(x - 4 * u, 17 * u, x + 4 * u, 43 * u), 4 * u, 4 * u, p);
+                c.drawRoundRect(new RectF(x - half, 17 * u, x + half, 43 * u), half, half, p);
                 p.setColor(slider);
-                c.drawRoundRect(new RectF(x - 4 * u, (26 + 6 * i) * u, x + 4 * u, 43 * u), 4 * u, 4 * u, p);
+                c.drawRoundRect(new RectF(x - half, (26 + 4 * i) * u, x + half, 43 * u), half, half, p);
                 int sign = i == 0 ? slider : light ? 0xff666666 : 0xccffffff;
                 if (volumeIcons && extra.length > 2 && extra[2 * i] != null) sign(c, extra[2 * i], x, 50 * u, 8.4f * u, sign);
                 else if (i == 0) Icons.draw(c, java.util.Collections.singletonList(new Arsc.Line("M12,3C8,3,6.5,6,6.5,9L6.5,14L4.5,17L19.5,17L17.5,14L17.5,9C17.5,6,16,3,12,3ZM9.8,18.6L14.2,18.6L12,21Z", 0, 1)), x - 4.2f * u, 45.8f * u, .35f * u, sign);

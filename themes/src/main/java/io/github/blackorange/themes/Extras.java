@@ -116,6 +116,7 @@ final class Extras {
         Bitmap bell = load(dir, "vol_bell", "qs_mute_off"), mute = load(dir, "vol_bell_off", "qs_mute_on"), shake = load(dir, "qs_vibrate_on"), alarm = load(dir, "vol_alarm", "stat_x_alarm"), quiet = load(dir, "vol_alarm_off"),
                 media = load(dir, "vol_media"), still = load(dir, "vol_media_off"), wired = load(dir, "vol_wired", "stat_x_phones");
         if (bell == null && alarm == null) return;
+        if (bell == null) bell = own(BELL); // beside solid signs the phone's thin bell looks foreign
         if (bell != null) {
             put(m, big(bell), "ic_volume_ringer_mfv", "ringer_mute_on", "ringer_vibration_on", "notificationsoff_on");
             put(m, mute != null ? big(mute) : struck(big(bell)), "ic_volume_ringer_mute_mfv", "ringer_on_mute", "ringer_vibration_mute", "vibration_notificationsoff");
@@ -133,7 +134,7 @@ final class Extras {
         if (wired != null) put(m, big(wired), "volume_wired");
     }
 
-    private static final int NOTE = 0, TALK = 1, SHAKE = 2;
+    private static final int NOTE = 0, TALK = 1, SHAKE = 2, BELL = 3;
 
     private static Bitmap own(int what) {
         Bitmap b = Bitmap.createBitmap(96, 96, Bitmap.Config.ARGB_8888);
@@ -153,6 +154,12 @@ final class Extras {
             c.drawPath(a, p);
             c.drawRoundRect(new RectF(31, 24, 38, 74), 2, 2, p);
             c.drawRoundRect(new RectF(75, 14, 82, 66), 2, 2, p);
+        } else if (what == BELL) {
+            a.moveTo(48, 10);
+            a.cubicTo(66, 10, 74, 24, 74, 40); a.lineTo(74, 56); a.lineTo(84, 68); a.lineTo(84, 73); a.lineTo(12, 73); a.lineTo(12, 68); a.lineTo(22, 56); a.lineTo(22, 40);
+            a.cubicTo(22, 24, 30, 10, 48, 10); a.close();
+            c.drawPath(a, p);
+            c.drawRoundRect(new RectF(38, 78, 58, 87), 4.5f, 4.5f, p);
         } else if (what == TALK) {
             c.drawRoundRect(new RectF(10, 13, 86, 73), 27, 27, p);
             a.moveTo(24, 62); a.lineTo(24, 86); a.lineTo(48, 70); a.close();
@@ -216,6 +223,7 @@ final class Extras {
     static Bitmap[] sample(File dir) {
         Bitmap bell = load(dir, "vol_bell", "qs_mute_off"), alarm = load(dir, "vol_alarm", "stat_x_alarm");
         Bitmap[] r = new Bitmap[9], n = {load(dir, "nav_back"), load(dir, "nav_home"), load(dir, "nav_recent")};
+        if (bell == null && alarm != null) bell = own(BELL);
         if (bell != null) r[0] = big(bell);
         if (alarm != null) r[2] = big(alarm);
         float most = 1;

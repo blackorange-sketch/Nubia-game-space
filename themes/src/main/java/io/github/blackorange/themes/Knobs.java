@@ -22,6 +22,8 @@ final class Knobs {
             new Knob("clock", "Size of the clock", "Розмір годинника", 60, 115, DP, "control_center_header_clock_text_size=48", "control_center_header_clock_height=57"),
             new Knob("blur", "Blur behind the panel", "Розмиття за шторкою", 10, 100, PX, "max_window_blur_radius=200"),
             new Knob("notes", "Roundness of notifications", "Округлення сповіщень", 0, 115, DP, "notification_corner_radius=28"),
+            new Knob("vwide", "Width of the volume sliders", "Ширина стовпців гучності", 60, 200, DP, "mfvc_track_height_color_seekbar=20", "mfvc_thumb_radius_color_seekbar=10", "mfvc_thumb_inner_radius_color_seekbar=6",
+                    "mfvc_topLeftRadius_color_seekbar=20", "mfvc_topRightRadius_color_seekbar=20", "mfvc_bottomLeftRadius_color_seekbar=20", "mfvc_bottomRightRadius_color_seekbar=20"),
             new Knob("sclock", "Size of the clock", "Розмір годинника", 80, 130, DP, "mifavor_status_bar_clock_text_size=12"),
             new Knob("sicon", "Size of the icons", "Розмір значків", 80, 130, DP, "mifavor_status_bar_icon_size=14", "mifavor_status_bar_icon_width_size=16", "mifavor_status_bar_icon_drawing_size=14", "mifavor_status_bar_icon_drawing_size_dark=14")};
 

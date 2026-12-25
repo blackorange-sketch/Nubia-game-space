@@ -91,6 +91,7 @@ final class ThemeBuilder {
         String switches = "";     // look of the on/off switches, "" = the phone's own
         boolean inApps = true;    // icons and buttons inside the system apps too
         Images images;            // recolours pictures; null: xml only
+        int rowPlate = 0;         // colour of those plates, 0: each its own
         float plate = -1;         // corner radius of the plates in Settings, dp; -1: leave them round
         int switchOn = 0;         // colour of a switch that is on, 0 = accent
         final Map<String, Map<String, Picture>> pictures = new LinkedHashMap<>(); // app -> drawable -> its new picture
@@ -182,7 +183,7 @@ final class ThemeBuilder {
     // A file of an overlay can point only to resources of the overlay: any 0x7f… in it is redirected there. The picture itself
     // stands in the place of one never shown on this phone (icons of Vertu, SoftBank, a tablet's pencil), so its name exists
     // in the app as well and the reference holds whichever way the system resolves it
-    private static final String SPARE = "vertu_.*|signal_cellular_[0-4]_bar_sb.*|pencil_battery_.*";
+    private static final String SPARE = "vertu_.*|signal_cellular_[0-4]_bar_sb.*|pencil_battery_.*|air_clean.*|air_condition.*|airflow_.*|blizzard.*|camerahdr.*"; // the last ones: signs of household devices and of a camera, never referred to
 
     private static void pictures(Map<String, Picture> m, Arsc.Table t, Arsc.Builder b, Map<String, byte[]> files, Map<String, String> links) {
         Map<String, Integer> variants = new java.util.TreeMap<>();
@@ -287,6 +288,11 @@ final class ThemeBuilder {
             VolumeLook.button(d.clear, d.accent, d.clearTheme, t, b, files);
         }
         if (d.pictures.containsKey(pkg)) pictures(d.pictures.get(pkg), t, b, files, links);
+        if (pkg.equals("com.android.settings") && d.rowPlate != 0) for (Map.Entry<String, List<Arsc.Variant>> e : t.colors.entrySet()) {
+            if (!e.getKey().startsWith("mfv_settings_mainlist_icon_bg")) continue;
+            b.remove("color", e.getKey());
+            for (Arsc.Variant v : e.getValue()) b.add("color", e.getKey(), v.config, Arsc.ARGB8, d.rowPlate);
+        }
         // the plates of the icons in the list of Settings: 34 dp, round unless told otherwise
         if (pkg.equals("com.android.settings") && d.plate >= 0) for (String c : new String[]{"top_left", "top_right", "bottom_left", "bottom_right"})
             b.add("dimen", "mfv_mainlist_icon_" + c, Arsc.config(false, 0), 5, Math.round(d.plate * 128) << 8 | 0x10 | 1);
