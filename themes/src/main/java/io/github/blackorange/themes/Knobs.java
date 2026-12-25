@@ -37,6 +37,7 @@ final class Knobs {
             for (String n : k.names) {
                 int e = n.indexOf('=');
                 float v = Float.parseFloat(n.substring(e + 1)) * p / 100;
+                if (p > 120 && n.startsWith("mfvc_thumb_inner_radius")) v = 0; // the white dot inside would grow into a second knob
                 b.remove("dimen", n.substring(0, e));
                 b.add("dimen", n.substring(0, e), Arsc.config(false, 0), 5, k.unit == PX ? Math.round(v) << 8 : Arsc.dp(v)); // whole pixels: radix 0, unit 0
             }

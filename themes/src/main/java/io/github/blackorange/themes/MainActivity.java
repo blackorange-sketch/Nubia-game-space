@@ -2129,6 +2129,27 @@ public class MainActivity extends Activity {
         }
     }
 
+    // The theme service and the adapter leave the wallpapers alone: ZTE's own app sets them itself, so here it is our work
+    void setWallpapers(Design d) {
+        File home = new File(getFilesDir(), "wall_" + d.key + ".jpg"), lock = new File(getFilesDir(), "lock_" + d.key + ".jpg");
+        try {
+            android.app.WallpaperManager m = android.app.WallpaperManager.getInstance(this);
+            int system = android.app.WallpaperManager.FLAG_SYSTEM, locked = android.app.WallpaperManager.FLAG_LOCK;
+            if (home.exists()) m.setBitmap(screen(home), null, true, lock.exists() ? system : system | locked);
+            if (lock.exists()) m.setBitmap(screen(lock), null, true, locked);
+        } catch (Throwable e) { ui(() -> toast(t("Wallpaper not set: ", "Шпалери не поставлено: ") + e.getClass().getSimpleName() + " " + e.getMessage())); }
+    }
+
+    // the middle of a picture in the proportions of the screen, not enlarged: a wider one would slide or show its side
+    Bitmap screen(File f) throws java.io.IOException {
+        Bitmap b = BitmapFactory.decodeFile(f.getPath());
+        if (b == null) throw new java.io.IOException(f.getName());
+        android.graphics.Point p = new android.graphics.Point();
+        getWindowManager().getDefaultDisplay().getRealSize(p);
+        int sw = Math.min(p.x, p.y), sh = Math.max(p.x, p.y), w = b.getWidth(), h = b.getHeight(), cw = Math.min(w, Math.round((float) h * sw / sh)), ch = Math.min(h, Math.round((float) w * sh / sw));
+        return Bitmap.createBitmap(b, (w - cw) / 2, (h - ch) / 2, cw, ch);
+    }
+
     void apply() {
         if (busy) return;
         save();
@@ -2146,6 +2167,9 @@ public class MainActivity extends Activity {
                     prefs().edit().putString("applyLog", out.isEmpty() ? "applied " + id : out).apply();
                 } catch (Throwable e) { err = e.getClass().getSimpleName() + ": " + e.getMessage(); }
                 String error = err, log = out;
+                boolean pictures = new File(getFilesDir(), "wall_" + d.key + ".jpg").exists() || new File(getFilesDir(), "lock_" + d.key + ".jpg").exists();
+                boolean living = android.app.WallpaperManager.getInstance(this).getWallpaperInfo() != null; // a moving one was chosen on purpose: ask first
+                if (err == null && out.isEmpty() && pictures && !living) setWallpapers(d);
                 ui(() -> {
                     busy = applying = false;
                     save();
@@ -2155,6 +2179,9 @@ public class MainActivity extends Activity {
                         toast(t("Applied", "Застосовано"));
                         java.util.Set<String> asked = new java.util.HashSet<>(prefs().getStringSet("restAsked", new java.util.HashSet<>()));
                         if (d == cur && !rest().isEmpty() && asked.add(d.key)) { prefs().edit().putStringSet("restAsked", asked).apply(); setRest(); } // once for each theme
+                        if (pictures && living) new AlertDialog.Builder(this).setTitle(t("Wallpaper of the theme", "Шпалери з теми"))
+                                .setMessage(t("A live wallpaper is on now. Replace it with the pictures of the theme?", "Зараз увімкнено живі шпалери. Замінити їх картинками з теми?"))
+                                .setPositiveButton(t("Replace", "Замінити"), (a, w) -> work(() -> setWallpapers(d))).setNegativeButton(t("Keep", "Залишити"), null).show();
                         return;
                     }
                     new AlertDialog.Builder(this).setTitle(t("Direct apply did not work", "Пряме застосування не вийшло"))
