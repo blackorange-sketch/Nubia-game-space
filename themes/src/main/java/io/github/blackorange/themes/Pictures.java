@@ -40,7 +40,7 @@ final class Pictures {
         return all > 0 && n > all * .2f;
     }
 
-    private static Rect box(Bitmap b) {
+    static Rect box(Bitmap b) {
         int w = b.getWidth(), h = b.getHeight(), l = w, t = h, r = 0, o = 0;
         int[] p = pixels(b);
         for (int y = 0; y < h; y++) for (int x = 0; x < w; x++) if (p[y * w + x] >>> 24 > 20) { l = Math.min(l, x); r = Math.max(r, x + 1); t = Math.min(t, y); o = Math.max(o, y + 1); }

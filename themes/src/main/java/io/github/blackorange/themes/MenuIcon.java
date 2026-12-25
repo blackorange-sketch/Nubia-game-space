@@ -68,6 +68,11 @@ final class MenuIcon extends View {
                 c.drawCircle(15, 9.4f, 1.1f, f);
                 break;
             }
+            case "lock":
+                c.drawRoundRect(new RectF(6.6f, 11, 17.4f, 18.6f), 2, 2, p);
+                c.drawArc(new RectF(8.6f, 5.4f, 15.4f, 12.8f), 180, 180, false, p);
+                c.drawCircle(12, 14.8f, 1.2f, f);
+                break;
             case "aod":
                 c.drawRoundRect(new RectF(7.5f, 5, 16.5f, 19), 2, 2, p);
                 c.drawLine(12, 9.5f, 12, 12, p);

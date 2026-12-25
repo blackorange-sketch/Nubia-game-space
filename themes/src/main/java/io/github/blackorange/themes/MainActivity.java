@@ -65,6 +65,9 @@ public class MainActivity extends Activity {
         final Map<String, Integer> knobs = new java.util.TreeMap<>(); // see Knobs; missing: 100
         int accent = PRESETS[0], tiles = 0, glyphs = 0, n = 0; // tiles, glyphs (one-colour app icons): 0 = as accent
         int opacity = 0, dim = -1; // panel tiles and the darkness behind them, percent; 0 and -1: as usual
+        String clock = "";      // digits of the lock screen and AOD, see Digits
+        boolean clockTint;      // they take the accent
+        int clockSize = 100;
         String note = ""; // plate of notifications, see NoteLook
         int noteOpacity = 0;
         int[] noteTheme; // colours of the imported one
@@ -85,7 +88,11 @@ public class MainActivity extends Activity {
     SeekBar[] hsv;
     EditText hex, name;
     TextView install, wallText;
-    LinearLayout rests, tones, looks, plates;
+    LinearLayout rests, tones, looks, plates, clocks;
+    SeekBar clockBar;
+    TextView clockText;
+    Bitmap[] digits;                 // of the clock chosen in this theme
+    String digitsOf = "";
     SeekBar noteBar;
     TextView noteText;
     SeekBar opacity, dim;
@@ -152,7 +159,7 @@ public class MainActivity extends Activity {
                 d.accent = o.optInt("accent", PRESETS[0]); d.tiles = o.optInt("tiles"); d.size = o.optInt("size", 100);
                 JSONObject q = o.optJSONObject("knobs");
                 if (q != null) for (java.util.Iterator<String> i2 = q.keys(); i2.hasNext(); ) { String z = i2.next(); d.knobs.put(z, q.optInt(z, 100)); }
-                d.panel = o.optString("panel"); d.note = o.optString("note"); d.noteOpacity = o.optInt("noteOpacity"); d.sun = o.optInt("sun");
+                d.panel = o.optString("panel"); d.note = o.optString("note"); d.clock = o.optString("clock"); d.clockTint = o.optBoolean("clockTint"); d.clockSize = o.optInt("clockSize", 100); d.noteOpacity = o.optInt("noteOpacity"); d.sun = o.optInt("sun");
                 JSONArray nt = o.optJSONArray("noteTheme");
                 if (nt != null && nt.length() == NoteLook.PARTS) { d.noteTheme = new int[NoteLook.PARTS]; for (int j = 0; j < NoteLook.PARTS; j++) d.noteTheme[j] = nt.optInt(j); } d.opacity = o.optInt("opacity"); d.dim = o.optInt("dim", -1); d.glyphs = o.optInt("glyphs"); d.tone = o.optString("tone"); d.n = o.optInt("n");
                 d.icons = o.optString("icons"); d.pack = o.optString("pack"); d.status = o.optString("status"); d.inApps = o.optBoolean("inApps", true);
@@ -172,7 +179,7 @@ public class MainActivity extends Activity {
         JSONArray a = new JSONArray();
         try {
             for (Design d : designs) a.put(new JSONObject().put("key", d.key).put("name", d.name).put("shape", d.shape).put("id", d.id)
-                    .put("accent", d.accent).put("tiles", d.tiles).put("size", d.size).put("knobs", new JSONObject(d.knobs)).put("panel", d.panel).put("note", d.note).put("noteOpacity", d.noteOpacity).put("sun", d.sun).put("noteTheme", d.noteTheme == null ? JSONObject.NULL : new JSONArray(d.noteTheme)).put("opacity", d.opacity).put("dim", d.dim).put("glyphs", d.glyphs).put("tone", d.tone).put("n", d.n)
+                    .put("accent", d.accent).put("tiles", d.tiles).put("size", d.size).put("knobs", new JSONObject(d.knobs)).put("panel", d.panel).put("note", d.note).put("clock", d.clock).put("clockTint", d.clockTint).put("clockSize", d.clockSize).put("noteOpacity", d.noteOpacity).put("sun", d.sun).put("noteTheme", d.noteTheme == null ? JSONObject.NULL : new JSONArray(d.noteTheme)).put("opacity", d.opacity).put("dim", d.dim).put("glyphs", d.glyphs).put("tone", d.tone).put("n", d.n)
                     .put("icons", d.icons).put("pack", d.pack).put("status", d.status).put("inApps", d.inApps).put("switches", d.switches).put("rest", d.rest).put("aod", d.aod).put("aodClock", d.aodClock).put("parts", d.parts).put("switchOn", d.switchOn).put("font", d.font).put("keep", new JSONArray(d.keep)));
         } catch (Exception ignored) {}
         prefs().edit().putString("list", a.toString()).putString("current", cur.key).apply();
@@ -227,8 +234,8 @@ public class MainActivity extends Activity {
         updating = true;
         head.removeAllViews();
         col.removeAllViews();
-        hsv = null; hex = null; pickBox = null; shapes = styles = tones = rests = looks = plates = sets = toggles = aods = list = null;
-        opacity = dim = sizeBar = noteBar = null; wallText = fontText = null; fontView = null; inApps = parts = null;
+        hsv = null; hex = null; pickBox = null; shapes = styles = tones = rests = looks = plates = clocks = sets = toggles = aods = list = null;
+        opacity = dim = sizeBar = noteBar = clockBar = null; wallText = fontText = null; fontView = null; inApps = parts = null;
         knobs.clear();
         knobTexts.clear();
         previews = new Preview[0];
@@ -243,6 +250,7 @@ public class MainActivity extends Activity {
             case "wall": top(t("Wallpaper", "Шпалери")); show(.34f, 0, 0, 0); wallPage(); break;
             case "motion": top(t("Transition from AOD", "Перехід з AOD")); motionPage(); break;
             case "aod": top("Always-on display"); aodPage(); break;
+            case "lock": top(t("Lock screen", "Екран блокування")); show(.6f, 0, 100, 4); lockPage(); break;
             case "font": top(t("Font", "Шрифт")); fontPage(); break;
             case "saved": top(t("My themes", "Мої теми")); savedPage(); break;
             case "tools": top(t("Tools", "Інструменти")); toolsPage(); break;
@@ -260,7 +268,7 @@ public class MainActivity extends Activity {
         back.setOnClickListener(x -> go(""));
         r.addView(back);
         r.addView(text(s, 21, TEXT, true), new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1));
-        if (java.util.Arrays.asList("colour", "icons", "panel", "notes", "status", "settings").contains(section)) {
+        if (java.util.Arrays.asList("colour", "icons", "panel", "notes", "status", "settings", "lock").contains(section)) {
             TextView z = text(t("Reset", "Скинути"), 14, DIM, false);
             z.setPadding(dp(12), dp(10), 0, dp(10));
             z.setOnClickListener(x -> new AlertDialog.Builder(this).setTitle(s).setMessage(t("Put this page back to the usual values?", "Повернути цю сторінку до звичайних значень?"))
@@ -278,6 +286,7 @@ public class MainActivity extends Activity {
             case "panel": cur.panel = ""; cur.opacity = 0; cur.dim = -1; cur.tiles = 0; for (String k : new String[]{"round", "label", "clock", "blur"}) cur.knobs.remove(k); break;
             case "notes": cur.knobs.remove("notes"); cur.note = ""; cur.noteOpacity = 0; break;
             case "status": cur.status = ""; cur.knobs.remove("sclock"); cur.knobs.remove("sicon"); break;
+            case "lock": cur.clock = ""; if (cur.aod.equals("digits")) cur.aod = ""; cur.clockTint = false; cur.clockSize = 100; break;
             case "settings": cur.switches = ""; cur.switchOn = 0; cur.inApps = cur.parts = true; break;
         }
     }
@@ -351,9 +360,11 @@ public class MainActivity extends Activity {
         item("settings", 0xff8792a2, t("Settings and switches", "Налаштування й перемикачі"), t("Inside system apps", "У системних додатках"));
         head(t("SCREENS AND FONT", "ЕКРАНИ Й ШРИФТ"));
         item("wall", 0xff2bb3c0, t("Wallpaper", "Шпалери"), wall == null && !lockFile().exists() ? t("The current ones stay", "Лишаються теперішні") : t("Chosen", "Вибрано"));
+        item("lock", 0xff6a7cf0, t("Lock screen", "Екран блокування"), t("Clock: ", "Годинник: ") + clockName(cur.clock).toLowerCase(Locale.getDefault()));
         item("aod", 0xff515c6b, "Always-on display", cur.aod.isEmpty() ? t("Not chosen", "Не вибрано") : t("Chosen", "Вибрано"));
         item("motion", 0xffc75bd6, t("Transition from AOD", "Перехід з AOD"), t("Live and super wallpapers", "Живі та супершпалери"));
         item("font", 0xffd9a441, t("Font", "Шрифт"), cur.font.isEmpty() ? t("The phone's own", "Стоковий") : cur.font);
+        if (!rest().isEmpty()) tool(t("Set the rest of the theme", "Поставити решту з теми"), t("After applying it: ", "Після застосування: ") + android.text.TextUtils.join(", ", rest()), x -> setRest());
         head(t("MANAGE", "КЕРУВАННЯ"));
         item("saved", 0xff4c9be8, t("My themes", "Мої теми"), t("Saved: ", "Збережено: ") + designs.size());
         item("tools", 0xff7a8450, t("Tools", "Інструменти"), t("Launcher, stock theme, report", "Лаунчер, заводська тема, звіт"));
@@ -623,6 +634,86 @@ public class MainActivity extends Activity {
         ((LinearLayout.LayoutParams) parts.getLayoutParams()).topMargin = dp(8);
     }
 
+    String clockName(String k) { return k.isEmpty() ? t("Phone's own", "Стоковий") : k.equals(Digits.THEME) ? t("Digits of the theme", "Цифри теми") : t("In the chosen font", "Вибраним шрифтом"); }
+
+    void lockPage() {
+        head(t("CLOCK", "ГОДИННИК"));
+        clocks = row();
+        col.addView(strip(clocks));
+        clockText = text("", 13, DIM, false);
+        clockBar = percent(clockText, 60, 130, q -> cur.clockSize = q);
+        LinearLayout r = row();
+        r.setPadding(0, dp(12), 0, 0);
+        r.addView(chip(t("Set now", "Поставити"), x -> { if (cur.clock.isEmpty()) toast(t("Choose the digits first", "Спершу вибери цифри")); else shizuku(() -> work(() -> { String m = setClock(true); ui(() -> toast(m)); })); }));
+        r.addView(chip(t("Previous", "Повернути"), x -> shizuku(() -> work(() -> { String m = setClock(false); ui(() -> toast(m)); }))));
+        col.addView(r);
+        note(t("The digits are part of the theme: build and apply it first, then press Set now. Hours and minutes stand in two rows, as in ZTE's own clock made of pictures. The place, weather and widgets of Xiaomi's lock screen cannot be moved over.",
+                "Цифри входять у тему: спершу збери й застосуй її, потім натисни «Поставити». Години й хвилини стоять у два рядки, бо так влаштований картинковий годинник ZTE. Розташування, погоду й віджети з блокування Xiaomi перенести не можна."));
+    }
+
+    // the clock of pictures instead of the one chosen in the phone's settings, and back
+    String setClock(boolean on) {
+        String key = "clock_style_index", was = Shell.run("settings get system " + key);
+        if (!was.matches("null|-?\\d+")) return was;
+        if (on) {
+            if (!prefs().contains("clockOld")) prefs().edit().putString("clockOld", was).apply();
+            Shell.run("settings put system " + key + " " + Digits.LOCK_STYLE);
+            return Shell.run("settings get system " + key).equals("" + Digits.LOCK_STYLE) ? t("Lock screen clock: set", "Годинник блокування: поставлено") : t("The system did not take it", "Система не прийняла");
+        }
+        String old = prefs().getString("clockOld", null);
+        if (old == null) return t("Nothing was changed here", "Тут ще нічого не змінювали");
+        Shell.run(old.equals("null") ? "settings delete system " + key : "settings put system " + key + " " + old);
+        prefs().edit().remove("clockOld").apply();
+        return t("The previous one is back", "Попередній повернуто");
+    }
+
+    // what a theme file cannot carry and is set by itself
+    List<String> rest() {
+        List<String> l = new ArrayList<>();
+        if (!cur.font.isEmpty()) l.add(t("font", "шрифт"));
+        if (!cur.clock.isEmpty()) l.add(t("lock screen clock", "годинник блокування"));
+        if (!cur.aod.isEmpty()) l.add("AOD");
+        return l;
+    }
+
+    void setRest() {
+        new AlertDialog.Builder(this).setTitle(t("Set the rest of the theme", "Поставити решту з теми"))
+                .setMessage(t("Now: ", "Зараз поставлю: ") + android.text.TextUtils.join(", ", rest()) + t(".\n\nThe theme itself must already be applied. Each of these can be put back on its own page.", ".\n\nСама тема вже має бути застосована. Кожну частину можна повернути на її сторінці."))
+                .setPositiveButton(t("Set", "Поставити"), (a, w) -> {
+                    Runnable all = () -> work(() -> {
+                        if (!cur.font.isEmpty()) setFont(false);
+                        if (Shell.ready()) {
+                            if (!cur.clock.isEmpty()) { String m = setClock(true); ui(() -> toast(m)); }
+                            if (!cur.aod.isEmpty()) setAod();
+                        }
+                    });
+                    if (cur.clock.isEmpty() && cur.aod.isEmpty()) all.run(); else shizuku(all);
+                }).setNegativeButton(t("Cancel", "Скасувати"), null).show();
+    }
+
+    // the digits as they will be, kept until the choice changes
+    Bitmap[] digits() {
+        String k = cur.key + cur.clock + cur.clockTint + cur.font + (cur.clockTint ? cur.accent : 0) + file(cur, "font").lastModified();
+        if (!k.equals(digitsOf)) { digitsOf = k; digits = Digits.load(cur.clock, partsDir(cur), file(cur, "font"), false, cur.clockTint ? cur.accent : 0); }
+        return digits;
+    }
+
+    void clockViews() {
+        clocks.removeAllViews();
+        for (String k : new String[]{"", Digits.THEME, Digits.FONT}) {
+            if (k.equals(Digits.THEME) && !Digits.has(partsDir(cur)) || k.equals(Digits.FONT) && cur.font.isEmpty()) continue;
+            TextView c = chip(clockName(k), x -> { cur.clock = k; if (k.isEmpty() && cur.aod.equals("digits")) cur.aod = ""; refresh(false); });
+            c.setBackground(box(CARD, k.equals(cur.clock) ? cur.accent : LINE));
+            clocks.addView(c);
+        }
+        TextView c = chip((cur.clockTint ? "✓ " : "") + t("In the accent", "У колір акценту"), x -> { cur.clockTint = !cur.clockTint; refresh(false); });
+        c.setBackground(box(CARD, cur.clockTint ? cur.accent : LINE));
+        if (!cur.clock.isEmpty()) clocks.addView(c);
+        clockBar.setProgress(cur.clockSize - 60);
+        clockText.setText(cur.clock.isEmpty() && !Digits.has(partsDir(cur)) && cur.font.isEmpty() ? t("This theme has no digits of its own. Choose a font on its page, and the clock can be written in it.", "У цій темі немає своїх цифр. Вибери шрифт на його сторінці, і годинник можна буде зробити ним.")
+                : t("Size: ", "Розмір: ") + cur.clockSize + " %");
+    }
+
     void aodPage() {
         head(t("PICTURE", "МАЛЮНОК"));
         aods = row();
@@ -778,7 +869,7 @@ public class MainActivity extends Activity {
             barOf = cur.key;
             bar = Pictures.hasStatus(partsDir(cur)) ? Pictures.sample(partsDir(cur)) : new Bitmap[0];
         }
-        for (Preview p : previews) { p.bar = bar; p.accent = cur.accent; p.tiles = tiles(); p.look = cur.panel; p.opacity = cur.opacity; p.dim = cur.dim; p.knobs = cur.knobs; p.note = cur.note; p.noteOpacity = cur.noteOpacity; p.noteTheme = cur.noteTheme; p.shape = cur.shape; p.wallpaper = wall; p.status = cur.status; p.switches = cur.switches; p.icons = sample; p.invalidate(); }
+        for (Preview p : previews) { p.bar = bar; p.accent = cur.accent; p.tiles = tiles(); p.look = cur.panel; p.opacity = cur.opacity; p.dim = cur.dim; p.knobs = cur.knobs; p.note = cur.note; p.noteOpacity = cur.noteOpacity; p.noteTheme = cur.noteTheme; p.clockSize = cur.clockSize; p.digits = p.page == 4 ? digits() : null; p.shape = cur.shape; p.wallpaper = wall; p.status = cur.status; p.switches = cur.switches; p.icons = sample; p.invalidate(); }
         if (shapes != null) shapes.removeAllViews();
         if (shapes != null) for (String k : Shapes.KEYS) {
             View v = new View(this) {
@@ -857,6 +948,7 @@ public class MainActivity extends Activity {
         if (sets != null) statusViews();
         if (toggles != null) switchViews();
         if (aods != null) aodViews();
+        if (clocks != null) clockViews();
     }
 
     void appViews() {
@@ -957,6 +1049,7 @@ public class MainActivity extends Activity {
             String k = Art.AOD[i];
             option(aods, i, dp(58), k.equals(cur.aod), (c, w, h) -> Art.aod(c, k, w, h, cur.accent, Preview.mix(cur.accent, 0xffffffff, .55f)), x -> { cur.aod = k.equals(cur.aod) ? "" : k; refresh(false); });
         }
+        if (digits() != null) option(aods, 0, dp(58), cur.aod.equals("digits"), (c, w, h) -> { if (digits != null) Digits.draw(c, digits, w / 2f, h * .36f, Math.min(h * .3f, w * .17f * digits[0].getHeight() / Digits.widest(digits)), false); }, x -> { cur.aod = cur.aod.equals("digits") ? "" : "digits"; refresh(false); });
         TextView pic = text(t("Own…", "Своє…"), 13, TEXT, false);
         pic.setGravity(Gravity.CENTER);
         pic.setBackground(box(CARD, cur.aod.startsWith("own") ? cur.accent : LINE));
@@ -966,6 +1059,7 @@ public class MainActivity extends Activity {
         aods.addView(pic, pl);
         aodText.setText(cur.aod.isEmpty() ? t("Not chosen: the display stays as it is. Set separately from the theme, through Shizuku.", "Не вибрано: екран лишиться як є. Ставиться окремо від теми, через Shizuku.")
                 : cur.aod.equals("owngif") ? t("Own GIF.", "Своя GIF-анімація.")
+                : cur.aod.equals("digits") ? t("The clock of the lock screen. Its digits come with the theme: apply it first.", "Годинник, як на блокуванні. Його цифри входять у тему: спершу застосуй її.")
                 : cur.aod.equals("own") ? t("Own picture.", "Своя картинка.")
                 : t("Drawn in the accent.", "Малюнок у кольорі акценту."));
         aodClock.setText(cur.aodClock ? t("✓ Clock", "✓ Годинник") : t("No clock", "Без годинника"));
@@ -999,10 +1093,10 @@ public class MainActivity extends Activity {
         String msg;
         try {
             if (d.aod.isEmpty()) { ui(() -> toast(t("Choose a picture first", "Спершу вибери малюнок"))); return; }
-            boolean gif = d.aod.equals("owngif");
+            boolean gif = d.aod.equals("owngif"), clock = d.aod.equals("digits");
             File tmp = new File(getExternalFilesDir(null), gif ? "aod.gif" : "aod.png");
             if (gif) copy(file(d, "aodgif"), tmp);
-            else {
+            else if (!clock) {
                 float px = getResources().getDisplayMetrics().density;
                 int w = getResources().getDisplayMetrics().widthPixels, h = Math.round(266 * px); // SystemUI gives it 270 dp
                 Bitmap b = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888);
@@ -1022,7 +1116,8 @@ public class MainActivity extends Activity {
             if (!was.contains("NubiaThemes") && !prefs().contains("aodOld")) prefs().edit().putString("aodOld", was).apply();
             String json = "{\"type\":8,\"index\":" + (gif ? 3 : 2) + ",\"nubiaOnlineOrCustomPath\":\"" + dst + "\",\"showDateTime\":" + d.aodClock
                     + ",\"showDateTimeUp\":true,\"showBattery\":true,\"showNotificaition\":true,\"version\":4}";
-            String r = Shell.run("mkdir -p " + AOD_DIR + " && rm -f " + AOD_DIR + "/aod_* && cp '" + tmp.getPath() + "' '" + dst + "' && settings put system AOD_CLOCK_STYLE '" + json + "' && settings get system AOD_CLOCK_STYLE");
+            if (clock) { dst = "NubiaThemes"; json = "{\"type\":" + Digits.AOD_TYPE + ",\"index\":" + Digits.AOD_INDEX + ",\"text\":\"" + dst + "\",\"showDateTime\":true,\"showBattery\":true,\"showNotificaition\":true,\"version\":4}"; }
+            String r = Shell.run(clock ? "settings put system AOD_CLOCK_STYLE '" + json + "' && settings get system AOD_CLOCK_STYLE" : "mkdir -p " + AOD_DIR + " && rm -f " + AOD_DIR + "/aod_* && cp '" + tmp.getPath() + "' '" + dst + "' && settings put system AOD_CLOCK_STYLE '" + json + "' && settings get system AOD_CLOCK_STYLE");
             tmp.delete();
             // on this ROM the always-on display is off until it is switched on; a random style would hide ours
             String ctl = Shell.run("settings get secure mfv_close_display_ctl");
@@ -1366,7 +1461,7 @@ public class MainActivity extends Activity {
                 to.put("film", file(d, "film"));
                 im = new Importer(dir, pts, to, Importer.names(all));
                 try (InputStream in = new java.io.BufferedInputStream(getContentResolver().openInputStream(u))) { im.read(in); }
-                if (im.icons == 0 && !im.home && !im.lock && im.accent == 0 && im.font.isEmpty()) err = t("Nothing usable found: no icons, wallpapers or colours. The file may be encrypted or of another kind.", "Нічого придатного не знайдено: ні значків, ні шпалер, ні кольорів. Можливо, файл зашифрований або іншого типу.");
+                if (im.icons == 0 && !im.home && !im.lock && im.accent == 0 && im.font.isEmpty() && !im.clock) err = t("Nothing usable found: no icons, wallpapers or colours. The file may be encrypted or of another kind.", "Нічого придатного не знайдено: ні значків, ні шпалер, ні кольорів. Можливо, файл зашифрований або іншого типу.");
             } catch (Throwable e) { err = e.getClass().getSimpleName() + ": " + e.getMessage(); }
             if (err == null) {
                 d.name = !im.title.isEmpty() ? im.title : fallback.isEmpty() ? t("Imported", "Імпортована") : fallback;
@@ -1382,7 +1477,8 @@ public class MainActivity extends Activity {
                 d.font = im.font;
                 d.inApps = true;
                 if (Pictures.hasStatus(pts)) d.status = "import";
-                if (im.aod) d.aod = im.aodGif ? "owngif" : "own";
+                if (im.clock) d.clock = Digits.THEME;
+                if (im.aod) d.aod = im.aodGif ? "owngif" : "own"; else if (im.clock) d.aod = "digits";
             } else remove(d);
             String error = err;
             Importer r = im;
@@ -1395,7 +1491,7 @@ public class MainActivity extends Activity {
                         + t("\nHome wallpaper: ", "\nШпалери: ") + (r.home ? yes : no) + t("\nLock screen wallpaper: ", "\nШпалери блокування: ") + (r.lock ? yes : no)
                         + t("\nAccent: ", "\nАкцент: ") + (r.accent != 0 ? t("from the theme", "з теми") : r.home ? t("from the wallpaper", "зі шпалер") : no) + "\nAOD: " + (r.aod ? r.aodGif ? t("animation", "анімація") : yes : no)
                         + t("\nFont: ", "\nШрифт: ") + (r.font.isEmpty() ? no : r.font)
-                        + t("\nStatus bar: ", "\nРядок стану: ") + (Pictures.hasStatus(partsDir(d)) ? yes : no) + t("\nPanel icons: ", "\nЗначки шторки: ") + (Pictures.hasPanel(partsDir(d)) ? yes : no) + t("\nNotifications: ", "\nСповіщення: ") + (r.note != null ? yes : no) + t("\nSettings icons: ", "\nЗначки Налаштувань: ") + (r.settings > 0 ? String.valueOf(r.settings) : no)
+                        + t("\nStatus bar: ", "\nРядок стану: ") + (Pictures.hasStatus(partsDir(d)) ? yes : no) + t("\nPanel icons: ", "\nЗначки шторки: ") + (Pictures.hasPanel(partsDir(d)) ? yes : no) + t("\nClock digits: ", "\nЦифри годинника: ") + (r.clock ? yes : no) + t("\nNotifications: ", "\nСповіщення: ") + (r.note != null ? yes : no) + t("\nSettings icons: ", "\nЗначки Налаштувань: ") + (r.settings > 0 ? String.valueOf(r.settings) : no)
                         ).setCancelable(false)
                         .setPositiveButton(t("New theme", "Нова тема"), (x, w) -> { designs.add(d); open(d); })
                         .setNegativeButton(t("Add to the open one", "Додати до відкритої"), (x, w) -> mix(d, r))
@@ -1416,6 +1512,7 @@ public class MainActivity extends Activity {
         if (im.accent != 0 || im.home) { names.add(t("Accent colour", "Колір акценту")); keys.add("accent"); }
         if (Pictures.hasStatus(p)) { names.add(t("Status bar icons", "Значки рядка стану")); keys.add("stat_"); }
         if (Pictures.hasPanel(p) || new File(p, "tile.png").exists()) { names.add(t("Panel icons", "Значки шторки")); keys.add("qs_"); }
+        if (im.clock) { names.add(t("Clock digits", "Цифри годинника")); keys.add("digit_"); }
         if (from.noteTheme != null) { names.add(t("Plate of notifications", "Підкладка сповіщень")); keys.add("note"); }
         if (!from.panel.isEmpty()) { names.add(t("White panel tiles", "Білі плитки шторки")); keys.add("panel"); }
         if (Pictures.hasSettings(p)) { names.add(t("Settings icons", "Значки Налаштувань")); keys.add("set_"); }
@@ -1441,7 +1538,7 @@ public class MainActivity extends Activity {
                             File[] old = partsDir(to).listFiles(), l = p.listFiles();
                             if (old != null) for (File f : old) if (part(f, k)) f.delete();
                             if (l != null) for (File f : l) if (part(f, k)) f.renameTo(new File(partsDir(to), f.getName()));
-                            if (k.equals("stat_")) to.status = "import"; else to.parts = true;
+                            if (k.equals("stat_")) to.status = "import"; else if (k.equals("digit_")) { to.clock = Digits.THEME; digitsOf = ""; } else to.parts = true;
                         }
                     }
                     remove(from);
@@ -1705,6 +1802,11 @@ public class MainActivity extends Activity {
             if (tile != null) ui.put("mfv_qs_tile_bg_circle", tile);
             ui.putAll(Pictures.panel(partsDir(c)));
             d.pictures.put("com.android.settings", Pictures.settings(partsDir(c)));
+        }
+        if (!c.clock.isEmpty()) {
+            int tint = c.clockTint ? c.accent : 0;
+            Bitmap[] light = Digits.load(c.clock, partsDir(c), file(c, "font"), false, tint), dark = Digits.load(c.clock, partsDir(c), file(c, "font"), true, tint);
+            if (light != null && dark != null) Digits.add(light, dark, c.clockSize, ui, d.dimens);
         }
         d.pictures.put("com.android.systemui", ui);
         boolean rows = c.parts && Pictures.hasSettings(partsDir(c));

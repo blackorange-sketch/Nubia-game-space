@@ -17,6 +17,8 @@ final class Preview extends View {
     String shape = "squircle";
     int from, span; // the part shown, in hundredths of the width; span 0: all of it
     java.util.Map<String, Integer> knobs = java.util.Collections.emptyMap();
+    Bitmap[] digits;  // of the lock screen clock, null: the phone's own
+    int clockSize = 100;
     String note = ""; // plate of notifications
     int noteOpacity;
     int[] noteTheme;
@@ -52,7 +54,7 @@ final class Preview extends View {
         c.drawColor(0xff000000);
         float u = w / 100;
         float round = Knobs.get(knobs, "round") / 100f, label = Knobs.get(knobs, "label") / 100f;
-        if (page < 2 || page == 3) {
+        if (page < 2 || page >= 3) {
             if (wallpaper != null) {
                 float k = Math.max(w / wallpaper.getWidth(), h / wallpaper.getHeight());
                 int sw = Math.round(w / k), sh = Math.round(h / k), sx = (wallpaper.getWidth() - sw) / 2, sy = (wallpaper.getHeight() - sh) / 2;
@@ -109,6 +111,22 @@ final class Preview extends View {
                 p.setColor(0x90ffffff);
                 c.drawRoundRect(new RectF(x - 5 * u * label, y + 11 * u, x + 5 * u * label, y + (11 + 1.8f * label) * u), u, u, p);
             }
+        } else if (page == 4) {
+            c.drawColor(0x30000000);
+            float y = 16 * u, tall = 0;
+            if (digits != null) {
+                tall = Digits.tall(digits, clockSize) / 3.6f * u; // a screen is about 360 dp wide
+                Digits.draw(c, digits, 50 * u, y, tall, true);
+                y += tall * 2.13f;
+            } else {
+                p.setColor(0xffffffff);
+                p.setTextSize(18 * u);
+                p.setTextAlign(Paint.Align.CENTER);
+                c.drawText("10:28", 50 * u, y + 16 * u, p);
+                y += 20 * u;
+            }
+            p.setColor(0xd0ffffff);
+            c.drawRoundRect(new RectF(38 * u, y + 4 * u, 62 * u, y + 6 * u), u, u, p);
         } else if (page == 3) {
             c.drawColor(0x90000000);
             float k = 7.8f * u * Knobs.get(knobs, "notes") / 100f;

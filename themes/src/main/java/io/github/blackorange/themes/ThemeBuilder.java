@@ -71,6 +71,7 @@ final class ThemeBuilder {
         final Map<String, byte[]> extra = new LinkedHashMap<>(); // previews, wallpaper
         int opacity = 0, dim = -1; // of the panel tiles and of the screen behind them, percent; 0 and -1: as usual
         final Map<String, Integer> sizes = new LinkedHashMap<>(); // see Knobs
+        final Map<String, Float> dimens = new LinkedHashMap<>(); // of SystemUI, dp
         String note = "";         // plate of notifications, see NoteLook
         int noteOpacity = 0;
         int[] noteTheme;          // colours of an imported one
@@ -261,6 +262,7 @@ final class ThemeBuilder {
         if (pkg.equals("com.android.systemui")) StatusIcons.add(d.status, t, b, files);
         if (pkg.equals("com.android.systemui")) PanelLook.add(d.panel, d.tiles != 0 ? d.tiles : d.accent, d.opacity, d.dim, Knobs.get(d.sizes, "round"), d.sun, d.labelFont, t, b, files);
         if (pkg.equals("com.android.systemui")) Knobs.add(d.sizes, b);
+        if (pkg.equals("com.android.systemui")) for (Map.Entry<String, Float> e : d.dimens.entrySet()) { b.remove("dimen", e.getKey()); b.add("dimen", e.getKey(), Arsc.config(false, 0), 5, Arsc.dp(e.getValue())); }
         if (pkg.equals("com.android.systemui")) NoteLook.add(d.note, d.noteOpacity, d.accent, d.noteTheme, t, b, files);
         if (d.pictures.containsKey(pkg)) pictures(d.pictures.get(pkg), t, b, files, links);
         // the plates of the icons in the list of Settings: 34 dp, round unless told otherwise

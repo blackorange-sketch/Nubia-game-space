@@ -44,6 +44,8 @@ final class Importer {
     private final File parts;   // pictures for the status bar and Settings
     private final Map<String, java.util.TreeMap<Integer, byte[]>> films = new HashMap<>(); // numbered pictures of the always-on display
     private final Map<String, java.util.TreeMap<Integer, byte[]>> locks = new HashMap<>(); // the same of the lock screen
+    private final Map<String, Map<String, byte[]>> digits = new java.util.TreeMap<>(); // of its lock screen clock, by folder
+    boolean clock;              // digits found
     private long lockBytes;
     int film;                   // frames for the wallpaper that moves from the lock screen to the home screen
     boolean home, lock, aod, aodGif;
@@ -98,6 +100,7 @@ final class Importer {
         walk(p, "", 0);
         aliases();
         film();
+        clock();
         accent = strongest();
         if (whiteTiles) tileSign = sign;
     }
@@ -209,6 +212,12 @@ final class Importer {
             }
             return;
         }
+        if ((low.contains("lockstyle/") || low.contains("lockscreen/")) && low.contains("advance/") && lb.matches("time_([0-9]|dot)")) {
+            Map<String, byte[]> t = digits.get(at(low));
+            if (t == null) digits.put(at(low), t = new HashMap<>());
+            t.put(lb.substring(5), b);
+            return;
+        }
         if ((low.contains("lockstyle/") || low.contains("lockscreen/")) && low.contains("advance/")) {
             Matcher f = FILM.matcher(lb);
             if (!f.matches() || low.endsWith(".gif") || lockBytes + b.length > 80 << 20) return;
@@ -309,6 +318,27 @@ final class Importer {
             g.end();
         }
         aod = aodGif = true;
+    }
+
+    // a theme may have several sets; the one for dark wallpapers and, if it is there, the one for light ones
+    private void clock() throws IOException {
+        Map<String, byte[]> light = null, dark = null;
+        int best = -1;
+        for (Map.Entry<String, Map<String, byte[]>> e : digits.entrySet()) {
+            Map<String, byte[]> m = e.getValue();
+            boolean all = true;
+            for (int i = 0; i < 10; i++) all &= m.containsKey(String.valueOf(i));
+            if (!all) continue;
+            boolean d = e.getKey().endsWith("/dark/");
+            if (d && dark == null) dark = m;
+            int rank = e.getKey().endsWith("/light/") ? 2 : d ? 0 : 1;
+            if (rank > best) { best = rank; light = m; }
+        }
+        digits.clear();
+        if (light == null) return;
+        for (Map.Entry<String, byte[]> e : light.entrySet()) keep(e.getValue(), new File(parts, "digit_" + e.getKey() + ".png"), 1024);
+        if (dark != null && dark != light) for (Map.Entry<String, byte[]> e : dark.entrySet()) keep(e.getValue(), new File(parts, "digit_d" + e.getKey() + ".png"), 1024);
+        clock = true;
     }
 
     // ZTE writes com_android_settings-com_android_settings_Settings
