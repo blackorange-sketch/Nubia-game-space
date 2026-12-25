@@ -2059,7 +2059,7 @@ public class MainActivity extends Activity {
 
     static final String ADAPTER = "com.zte.beautifyadapter";
     // The adapter this was read from (13.0.010.001). Its transaction numbers come from the switch table of onTransact:
-    // 15 = applyThemeFromExport(String contentUri, String themeId). The other numbers do real things (8 turns the streamer
+    // 15 = applyThemeFromExport(String themeId, String contentUri). The other numbers do real things (8 turns the streamer
     // mode on, 6/7 start and stop trials, 16/17 wallpapers), so never try numbers on a version that was not read
     static final int ADAPTER_VERSION = 13001, APPLY_FROM_EXPORT = 15;
 
@@ -2099,7 +2099,7 @@ public class MainActivity extends Activity {
             android.os.Parcel a = android.os.Parcel.obtain(), b = android.os.Parcel.obtain();
             try {
                 a.writeInterfaceToken("com.zte.beautifyadapter.IThemeApplyService");
-                a.writeString(uri.toString()); a.writeString(id);
+                a.writeString(id); a.writeString(uri.toString()); // the id first: seen in the phone's log
                 boolean known = svc[0].transact(APPLY_FROM_EXPORT, a, b, 0);
                 b.readException();
                 log.append("applyThemeFromExport known=").append(known).append(" rc=").append(known ? b.readInt() : -1).append('\n');
