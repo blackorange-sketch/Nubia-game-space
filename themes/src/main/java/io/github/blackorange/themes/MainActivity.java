@@ -2094,15 +2094,18 @@ public class MainActivity extends Activity {
                 if (!asked) log.append("bind refused (permission or service missing)\n");
                 else if (!bound.await(6, java.util.concurrent.TimeUnit.SECONDS) || svc[0] == null) log.append("service did not connect\n");
                 else {
+                    int rc = 0;
                     android.os.Parcel a = android.os.Parcel.obtain(), b = android.os.Parcel.obtain();
                     try {
                         a.writeInterfaceToken("com.zte.beautifyadapter.IThemeApplyService");
                         a.writeString(path); a.writeString(id);
                         svc[0].transact(2, a, b, 0); b.readException();
-                        log.append("adapter applyThemeFromExport -> ").append(b.readInt()).append('\n');
+                        rc = b.readInt();
+                        log.append("adapter applyThemeFromExport -> ").append(rc).append('\n');
                     } catch (Throwable e) { log.append("transact: ").append(e.getClass().getSimpleName()).append(' ').append(e.getMessage()).append('\n'); }
                     finally { a.recycle(); b.recycle(); }
-                    if (done.await(25, java.util.concurrent.TimeUnit.SECONDS) && res[0] == 1) return "";
+                    // the adapter returns 1 on success (it has read the file and handed the theme to the system), 2 on failure
+                    if (rc == 1) { done.await(6, java.util.concurrent.TimeUnit.SECONDS); return ""; }
                 }
             }
             // second try: the broadcast the stock app uses; only a rooted Shizuku holds the signature permission to send it
