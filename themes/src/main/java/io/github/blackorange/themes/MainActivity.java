@@ -2072,9 +2072,9 @@ public class MainActivity extends Activity {
     String applyDirect(String id) {
         StringBuilder log = new StringBuilder();
         int[] res = {-1};
-        java.util.concurrent.CountDownLatch done = new java.util.concurrent.CountDownLatch(1);
+        final java.util.concurrent.CountDownLatch[] done = { new java.util.concurrent.CountDownLatch(1) };
         android.content.BroadcastReceiver br = new android.content.BroadcastReceiver() {
-            @Override public void onReceive(android.content.Context c, Intent i) { res[0] = i.getBooleanExtra("change_result", false) ? 1 : 0; done.countDown(); }
+            @Override public void onReceive(android.content.Context c, Intent i) { res[0] = i.getBooleanExtra("change_result", false) ? 1 : 0; done[0].countDown(); }
         };
         android.content.IntentFilter rf = new android.content.IntentFilter("com.mifavor.intent.action.THEME_CHANGED");
         if (Build.VERSION.SDK_INT >= 33) getApplicationContext().registerReceiver(br, rf, android.content.Context.RECEIVER_EXPORTED); else getApplicationContext().registerReceiver(br, rf);
@@ -2097,31 +2097,40 @@ public class MainActivity extends Activity {
                 if (!asked) log.append("bind refused\n");
                 else if (!bound.await(6, java.util.concurrent.TimeUnit.SECONDS) || svc[0] == null) log.append("service did not connect\n");
                 else {
+                    // The adapter's apply method has a different transaction number in each firmware build, so find it on this
+                    // phone: call each transaction with our content URI and read which one the service logs as applyThemeFromExport
+                    // (the method that reads a content:// and copies it for export). Remember it so later applies are one call.
                     int saved = prefs().getInt("exportCode", 0);
-                    int[] order = saved > 0 ? new int[]{saved} : new int[0];
-                    if (order.length == 0) { order = new int[18]; for (int i = 0; i < 18; i++) order[i] = i + 1; }
+                    if (!Shell.ready() && saved == 0) log.append("no Shizuku: cannot read the log to find the apply method\n");
+                    int[] order = saved > 0 ? new int[]{saved} : new int[18];
+                    if (saved == 0) for (int i = 0; i < 18; i++) order[i] = i + 1;
                     for (int code : order) {
                         try { getApplicationContext().grantUriPermission(ADAPTER, android.net.Uri.parse(uri), Intent.FLAG_GRANT_READ_URI_PERMISSION); } catch (Throwable ignore) {}
                         if (Shell.ready()) Shell.run("logcat -c");
-                        res[0] = -1;
+                        res[0] = -1; done[0] = new java.util.concurrent.CountDownLatch(1);
                         android.os.Parcel a = android.os.Parcel.obtain(), b = android.os.Parcel.obtain();
                         try { a.writeInterfaceToken("com.zte.beautifyadapter.IThemeApplyService"); a.writeString(uri); a.writeString(id); svc[0].transact(code, a, b, 0); b.readException(); }
                         catch (Throwable e) { }
                         finally { a.recycle(); b.recycle(); }
-                        String entry = Shell.ready() ? Shell.run("logcat -d 2>/dev/null | grep -a 'ThemeApplyService' | grep -a 'in,' | tail -2") : "";
-                        boolean isExport = entry.contains("applyThemeFromExport in") || (saved > 0);
+                        try { Thread.sleep(450); } catch (InterruptedException ignore) {}
+                        String line = Shell.ready() ? Shell.run("logcat -d 2>/dev/null | grep -aiE 'ThemeApplyService|copyFileForExport|ThemeManagerUtils' | grep -aiE 'in|Export|applyTheme|copyFile|path=' | tail -1 | sed 's/.*ThemeApplyService[^:]*: //' | cut -c1-120").trim() : "";
+                        if (saved == 0) log.append('c').append(code).append(": ").append(line.isEmpty() ? "-" : line).append('\n');
+                        boolean isExport = saved > 0 || line.toLowerCase().contains("fromexport") || line.toLowerCase().contains("copyfileforexport");
                         if (isExport) {
-                            if (done.await(saved > 0 ? 25 : 18, java.util.concurrent.TimeUnit.SECONDS) && res[0] == 1) { prefs().edit().putInt("exportCode", code).apply(); return ""; }
-                            if (saved > 0) { log.append("saved code ").append(code).append(": no system answer\n"); break; }
+                            boolean ok = done[0].await(saved > 0 ? 25 : 14, java.util.concurrent.TimeUnit.SECONDS) && res[0] == 1;
+                            String detail = Shell.ready() ? Shell.run("logcat -d 2>/dev/null | grep -aiE 'ThemeApplyService|copyFileForExport|ThemeManagerUtils|multheme|Constant' | tail -8 | sed 's/.*: //' | cut -c1-160").trim() : "";
+                            if (ok) { prefs().edit().putInt("exportCode", code).apply(); return ""; }
+                            log.append("  code ").append(code).append(" is applyThemeFromExport, result=").append(res[0]).append('\n').append(detail).append('\n');
+                            if (saved > 0) { prefs().edit().remove("exportCode").apply(); break; }
                         }
                     }
-                    log.append("adapter log: ").append(Shell.run("logcat -d 2>/dev/null | grep -aiE 'ThemeApplyService|copyFileForExport|applyTheme|multheme' | tail -20 | cut -c1-200"));
                 }
             }
             // second try for rooted Shizuku: the broadcast the stock app uses
+            res[0] = -1; done[0] = new java.util.concurrent.CountDownLatch(1);
             String out = Shell.run("am broadcast -a com.zte.theme.THEME_CHANGE --es THEME_ID '" + id + "' --eu THEME_URI '" + uri + "' -f 1");
-            log.append("\nbroadcast: ").append(out.replaceAll("\\s+", " "));
-            if (done.await(15, java.util.concurrent.TimeUnit.SECONDS) && res[0] == 1) return "";
+            log.append("broadcast: ").append(out.replaceAll("\\s+", " "));
+            if (done[0].await(15, java.util.concurrent.TimeUnit.SECONDS) && res[0] == 1) return "";
             return log.toString();
         } catch (Throwable e) { return log.append("error: ").append(e.getClass().getSimpleName()).append(' ').append(e.getMessage()).toString(); }
         finally {
