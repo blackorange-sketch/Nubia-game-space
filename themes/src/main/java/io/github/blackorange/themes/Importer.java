@@ -430,13 +430,14 @@ final class Importer {
         Paint p = new Paint(Paint.FILTER_BITMAP_FLAG | Paint.ANTI_ALIAS_FLAG);
         Rect all = new Rect(0, 0, s, s);
         Bitmap bg = plate.exists() ? BitmapFactory.decodeFile(plate.getPath()) : null;
+        if (bg != null && Pictures.blank(bg)) bg = null; // some themes hide the plate this way
         if (bg != null) c.drawBitmap(bg, null, all, p);
+        Bitmap cut = mask.exists() ? BitmapFactory.decodeFile(mask.getPath()) : null;
         // transform_config.xml tells where the icon goes on a field of 90; the mask cuts the icon, not the plate
-        float fit = bg != null ? 13 : 0;
+        float fit = bg != null ? 13 : cut != null ? edge(cut) * 90 : 0; // without a plate the icon fills the mask
         try { fit = Float.parseFloat(new String(MainActivity.bytes(new File(dir, "-fit")), "UTF-8")); } catch (Exception ignored) {}
         int m = Math.round(s * Math.max(-8, Math.min(30, fit)) / 90);
         t.drawBitmap(icon, null, new Rect(m, m, s - m, s - m), p);
-        Bitmap cut = mask.exists() ? BitmapFactory.decodeFile(mask.getPath()) : null;
         if (cut != null) {
             p.setXfermode(new PorterDuffXfermode(PorterDuff.Mode.DST_IN));
             t.drawBitmap(cut, null, all, p);
@@ -446,6 +447,13 @@ final class Importer {
         Bitmap rim = border.exists() ? BitmapFactory.decodeFile(border.getPath()) : null;
         if (rim != null) c.drawBitmap(rim, null, all, p);
         return b;
+    }
+
+    // the empty edge of a picture, as a share of its side
+    private static float edge(Bitmap b) {
+        int w = b.getWidth(), h = b.getHeight(), e = w / 4;
+        for (int y = 0; y < h; y += 2) for (int x = 0; x < e; x++) if (b.getPixel(x, y) >>> 24 > 128) e = x;
+        return e / (float) w;
     }
 
     // a theme without a plate that shrinks other icons into a small spot expects Xiaomi to draw the rest
