@@ -23,8 +23,6 @@ import java.util.Map;
 import java.util.Set;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
-import java.util.zip.ZipEntry;
-import java.util.zip.ZipInputStream;
 
 // Takes what can live on this phone out of a theme made for another one: app icons, wallpapers, the accent, a picture for the
 // always-on display. Xiaomi .mtz, Huawei/Honor .hwt, Oppo/Realme .theme and ZTE/Nubia themes are all zips with zips inside, so
@@ -98,28 +96,26 @@ final class Importer {
     }
 
     private void walk(InputStream in, String at, int depth) throws IOException {
-        ZipInputStream z = new ZipInputStream(in);
-        for (ZipEntry e; (e = z.getNextEntry()) != null; ) {
-            if (e.isDirectory()) continue;
+        Zips.each(in, MAX_ALL, (e, z) -> {
             String name = at + e.getName(), low = name.toLowerCase(Locale.ROOT);
             boolean image = low.endsWith(".png") || low.endsWith(".jpg") || low.endsWith(".jpeg") || low.endsWith(".webp") || low.endsWith(".gif");
             boolean xml = low.endsWith(".xml");
-            if (low.endsWith(".ttf") || low.endsWith(".otf") || low.endsWith(".ttc")) { font(low, bytes(z)); continue; }
-            if (!image && !xml && low.lastIndexOf('.') > low.lastIndexOf('/') && !low.endsWith(".zip") && !inner(low)) continue;
-            if (!image && !xml) { // a zip inside is read on the go: icon packs of 100 MB do not fit into memory
+            if (low.endsWith(".ttf") || low.endsWith(".otf") || low.endsWith(".ttc")) { font(low, bytes(z)); return; }
+            if (!image && !xml && low.lastIndexOf('.') > low.lastIndexOf('/') && !low.endsWith(".zip") && !inner(low)) return;
+            if (!image && !xml) { // a zip inside goes through a file: icon packs of 100 MB do not fit into memory
                 byte[] h = new byte[2];
                 java.io.PushbackInputStream p = new java.io.PushbackInputStream(z, 2);
                 int n = p.read(h);
                 if (n == 1) n += Math.max(0, p.read(h, 1, 1));
                 if (n > 0) p.unread(h, 0, n);
                 if (depth < 3 && n == 2 && h[0] == 'P' && h[1] == 'K') walk(p, name + "/", depth + 1);
-                continue;
+                return;
             }
             byte[] b = bytes(z);
-            if (b == null) continue;
+            if (b == null) return;
             if (xml) text(name, low, b);
             else image(name, low, b);
-        }
+        });
     }
 
     // Xiaomi keeps the main font under the name of the one it replaces, Roboto-Regular.ttf

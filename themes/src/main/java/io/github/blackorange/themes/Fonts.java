@@ -9,8 +9,6 @@ import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
-import java.util.zip.ZipEntry;
-import java.util.zip.ZipInputStream;
 
 // Font files (ttf, otf, ttc). The phone takes one file for the whole system. From a single face it makes the bold one itself, but a
 // collection of four it reads as weights 300, 400, 500 and 700, so the files of one family are put together into such a collection
@@ -119,22 +117,21 @@ final class Fonts {
     }
 
     private static void walk(InputStream in, List<Face> to, int depth) throws IOException {
-        ZipInputStream z = new ZipInputStream(in);
-        for (ZipEntry e; (e = z.getNextEntry()) != null; ) {
+        Zips.each(in, 900L << 20, (e, z) -> {
             String n = e.getName().toLowerCase(Locale.ROOT);
-            if (e.isDirectory() || n.contains("__macosx")) continue;
+            if (n.contains("__macosx")) return;
             if (n.endsWith(".zip") || n.endsWith(".mtz") || n.endsWith("fonts")) {
                 PushbackInputStream p = new PushbackInputStream(z, 2);
                 if (depth < 3 && zip(p)) walk(p, to, depth + 1);
-                continue;
+                return;
             }
-            if (!n.endsWith(".ttf") && !n.endsWith(".otf") && !n.endsWith(".ttc")) continue;
+            if (!n.endsWith(".ttf") && !n.endsWith(".otf") && !n.endsWith(".ttc")) return;
             byte[] b = all(z);
             long total = b.length;
             for (Face f : to) total += f.data.length;
             if (total > 120 << 20) throw new IOException("too many fonts in the archive");
             try { to.add(face(b)); } catch (IOException ignored) {}
-        }
+        });
     }
 
     static byte[] all(InputStream in) throws IOException {
