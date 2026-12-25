@@ -75,6 +75,10 @@ final class ThemeBuilder {
         String note = "";         // plate of notifications, see NoteLook
         int noteOpacity = 0;
         int[] noteTheme;          // colours of an imported one
+        String volume = "";       // veil of the volume panel, see VolumeLook
+        int volumeOpacity = 0, slider = 0; // percent; colour of its slider, 0 = the accent
+        String clear = "";        // button that clears notifications
+        int[] clearTheme;
         int sun = 0;              // the signs on the brightness slider, 0 = as usual
         String panel = "", labelFont = "sans-serif-medium"; // look of the panel tiles, see PanelLook
         String status = "";       // set of status bar icons, "" = the phone's own
@@ -264,6 +268,10 @@ final class ThemeBuilder {
         if (pkg.equals("com.android.systemui")) Knobs.add(d.sizes, b);
         if (pkg.equals("com.android.systemui")) for (Map.Entry<String, Float> e : d.dimens.entrySet()) { b.remove("dimen", e.getKey()); b.add("dimen", e.getKey(), Arsc.config(false, 0), 5, Arsc.dp(e.getValue())); }
         if (pkg.equals("com.android.systemui")) NoteLook.add(d.note, d.noteOpacity, d.accent, d.noteTheme, t, b, files);
+        if (pkg.equals("com.android.systemui")) {
+            VolumeLook.add(d.volume, d.volumeOpacity, d.slider, t, b, files);
+            VolumeLook.button(d.clear, d.accent, d.clearTheme, t, b, files);
+        }
         if (d.pictures.containsKey(pkg)) pictures(d.pictures.get(pkg), t, b, files, links);
         // the plates of the icons in the list of Settings: 34 dp, round unless told otherwise
         if (pkg.equals("com.android.settings") && d.plate >= 0) for (String c : new String[]{"top_left", "top_right", "bottom_left", "bottom_right"})

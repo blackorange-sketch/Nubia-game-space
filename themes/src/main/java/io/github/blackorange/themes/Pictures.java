@@ -203,11 +203,7 @@ final class Pictures {
             if (b == null && r[0].equals("wifi_on") && new File(dir, "qs_wifi_on.png").exists()) { b = load(dir, "stat_sys_wifi_signal_4"); if (b != null && coloured(b)) b = null; }
             if (b == null) continue;
             ThemeBuilder.Picture p = glyph(b, box(b));
-            for (int i = 1; i < r.length; i++) {
-                // the volume dialog shows the bells untinted, dark on light in the day: white ones only for the night
-                if (r[i].startsWith("ic_volume_ringer")) { ThemeBuilder.Picture q = new ThemeBuilder.Picture(p.png, false); q.night = true; m.put(r[i], q); }
-                else m.put(r[i], p);
-            }
+            for (int i = 1; i < r.length; i++) m.put(r[i], p); // the volume panel, which shares the bells, tints them as well
         }
         // the strength of a connected network, from the status bar of the same theme
         Bitmap full = load(dir, "stat_sys_wifi_signal_4");

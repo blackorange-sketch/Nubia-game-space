@@ -35,6 +35,7 @@ final class Importer {
     int icons, accent, switchOn; // colours: 0 = the theme names none
     int tileSign;               // colour of the signs on its white panel tiles, 0: the tiles are not white
     int[] note;                 // plate of its notifications, see NoteLook
+    int[] clear;                // fill and edge of its button that clears notifications
     int noteCorner, sun;        // corners in tenths of a dp; colour of the signs on the brightness slider
     int tileOpacity;            // of those tiles, percent
     private boolean whiteTiles;
@@ -177,6 +178,13 @@ final class Importer {
         if (low.contains("nightmode/")) return;
         boolean ui = low.contains("systemui");
         if (ui && low.endsWith(".png") && lb.matches("stat_sys_signal_[0-5]|stat_sys_wifi_signal_[0-4]|stat_sys_battery")) { write(new File(parts, lb + ".png"), b); status++; return; }
+        String extra = ui && low.endsWith(".png") ? Extras.file(lb) : null;
+        if (extra != null) { // the same picture may come several times; the largest one stays
+            File f = new File(parts, extra + ".png");
+            if (!f.exists() || size(MainActivity.bytes(f))[0] < size(b)[0]) write(f, b);
+            return;
+        }
+        if (ui && low.endsWith(".png") && lb.equals("btn_clear_all")) { button(low, b); return; }
         if (ui && low.endsWith(".png") && lb.matches("ic_cc_qs_[a-z_]+_(on|off)")) {
             File f = new File(parts, "qs_" + lb.substring(9) + ".png");
             if (!f.exists() && size(b)[0] >= 24) { write(f, b); panel++; }
@@ -238,15 +246,26 @@ final class Importer {
         else if (!l && rank > homeRank) { homeRank = rank; home = jpeg(b, spots.get("home")); }
     }
 
-    private void plate(String low, byte[] b) throws IOException {
+    private static int[] card(String low, byte[] b) {
         Bitmap m = decode(b, 4000);
-        if (m == null) return;
+        if (m == null) return null;
         int w = m.getWidth(), h = m.getHeight();
         int[] p = new int[w * h];
         m.getPixels(p, 0, w, 0, 0, w, h);
         m.recycle();
         float scale = low.contains("xxxhdpi") ? 4 : low.contains("xxhdpi") ? 3 : low.contains("nxhdpi") || low.contains("440dpi") ? 2.75f : low.contains("xhdpi") ? 2 : 3;
-        int[] c = NoteLook.card(p, w, h, scale);
+        return NoteLook.card(p, w, h, scale);
+    }
+
+    // its text is white here, so the field stays dark or see-through
+    private void button(String low, byte[] b) {
+        int[] c = clear != null ? null : card(low, b);
+        if (c == null) return;
+        clear = new int[]{c[0] >>> 24 < 20 ? 0x1fffffff : NoteLook.usable(c[0], true), c[1]};
+    }
+
+    private void plate(String low, byte[] b) throws IOException {
+        int[] c = card(low, b);
         if (c == null) return;
         boolean night = low.contains("nightmode/");
         int fill = NoteLook.usable(c[0], night);

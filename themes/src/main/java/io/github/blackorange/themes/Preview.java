@@ -23,6 +23,11 @@ final class Preview extends View {
     int noteOpacity;
     int[] noteTheme;
     int opacity, dim = -1;
+    String volume = "", clear = ""; // see VolumeLook
+    int volumeOpacity, slider;
+    int[] clearTheme;
+    boolean volumeIcons, nav, small;
+    Bitmap[] extra = {}, extraRow = {}; // signs of an imported theme, see Extras
     String look = ""; // of the panel tiles
     String status = "", switches = "";
     Bitmap wallpaper;
@@ -127,6 +132,50 @@ final class Preview extends View {
             }
             p.setColor(0xd0ffffff);
             c.drawRoundRect(new RectF(38 * u, y + 4 * u, 62 * u, y + 6 * u), u, u, p);
+        } else if (page == 5) {
+            c.drawColor(0x66000000);
+            boolean light = volume.isEmpty();
+            // the panel of the volume with two sliders
+            p.setColor(VolumeLook.veil(volume, volumeOpacity));
+            c.drawRoundRect(new RectF(58 * u, 12 * u, 94 * u, 58 * u), 7 * u, 7 * u, p);
+            for (int i = 0; i < 2; i++) {
+                float x = (67.5f + 17 * i) * u;
+                p.setColor(light ? 0x2e7d7d7d : 0x40a0a0a0);
+                c.drawRoundRect(new RectF(x - 4 * u, 17 * u, x + 4 * u, 43 * u), 4 * u, 4 * u, p);
+                p.setColor(slider);
+                c.drawRoundRect(new RectF(x - 4 * u, (26 + 6 * i) * u, x + 4 * u, 43 * u), 4 * u, 4 * u, p);
+                int sign = i == 0 ? slider : light ? 0xff666666 : 0xccffffff;
+                if (volumeIcons && extra.length > 2 && extra[2 * i] != null) sign(c, extra[2 * i], x, 50 * u, 8.4f * u, sign);
+                else if (i == 0) Icons.draw(c, java.util.Collections.singletonList(new Arsc.Line("M12,3C8,3,6.5,6,6.5,9L6.5,14L4.5,17L19.5,17L17.5,14L17.5,9C17.5,6,16,3,12,3ZM9.8,18.6L14.2,18.6L12,21Z", 0, 1)), x - 4.2f * u, 45.8f * u, .35f * u, sign);
+                else Icons.draw(c, java.util.Arrays.asList(new Arsc.Line("M12,6L12,6.1C16,6.1,19,9,19,13C19,17,16,20,12,20C8,20,5,17,5,13C5,9,8,6.1,12,6.1Z", 2, 1), new Arsc.Line("M12,9.6L12,13L14.4,14.6", 2, 1), new Arsc.Line("M4.6,6.4L7,4.4", 2, 1), new Arsc.Line("M19.4,6.4L17,4.4", 2, 1)), x - 4.2f * u, 45.8f * u, .35f * u, sign);
+            }
+            // buttons of the panel, "Clear all", the navigation bar
+            for (int i = 0; i < 2; i++) {
+                Bitmap b = small && extra.length > 8 ? extra[7 + i] : null;
+                if (b != null) sign(c, b, (13 + 13 * i) * u, 19 * u, 15 * u, 0xffffffff);
+                else { p.setColor(0xffffffff); p.setStyle(Paint.Style.STROKE); p.setStrokeWidth(.8f * u); if (i == 0) c.drawRoundRect(new RectF(10 * u, 16 * u, 16 * u, 22 * u), 1.4f * u, 1.4f * u, p); else c.drawCircle(26 * u, 19 * u, 3 * u, p); p.setStyle(Paint.Style.FILL); }
+            }
+            RectF all = new RectF(8 * u, 28.5f * u, 40 * u, 38.5f * u);
+            p.setColor(clear.isEmpty() ? 0x26ffffff : VolumeLook.fill(clear, accent, clearTheme));
+            c.drawRoundRect(all, 5 * u, 5 * u, p);
+            if (VolumeLook.edge(clear, clearTheme) != 0) {
+                p.setColor(VolumeLook.edge(clear, clearTheme));
+                p.setStyle(Paint.Style.STROKE);
+                p.setStrokeWidth(.35f * u);
+                c.drawRoundRect(all, 5 * u, 5 * u, p);
+                p.setStyle(Paint.Style.FILL);
+            }
+            p.setColor(0xffffffff);
+            c.drawRoundRect(new RectF(15 * u, 32.5f * u, 33 * u, 34.6f * u), u, u, p);
+            for (int i = 0; i < 3; i++) {
+                float x = (12 + 12 * i) * u, y = 50 * u;
+                Bitmap b = nav && extra.length > 5 ? extra[3 + i] : null;
+                if (b != null) { sign(c, b, x, y, 6.6f * u, 0xffffffff); continue; }
+                Path q = new Path();
+                if (i == 0) { q.moveTo(x + 1.8f * u, y - 2.4f * u); q.lineTo(x - 2.2f * u, y); q.lineTo(x + 1.8f * u, y + 2.4f * u); q.close(); c.drawPath(q, p); }
+                else if (i == 1) c.drawCircle(x, y, 2.4f * u, p);
+                else c.drawRoundRect(new RectF(x - 2.2f * u, y - 2.2f * u, x + 2.2f * u, y + 2.2f * u), .6f * u, .6f * u, p);
+            }
         } else if (page == 3) {
             c.drawColor(0x90000000);
             float k = 7.8f * u * Knobs.get(knobs, "notes") / 100f;
@@ -187,6 +236,12 @@ final class Preview extends View {
         c.restore();
     }
 
+    private static void sign(Canvas c, Bitmap b, float x, float y, float size, int colour) {
+        Paint q = new Paint(Paint.FILTER_BITMAP_FLAG);
+        q.setColorFilter(new android.graphics.PorterDuffColorFilter(colour, android.graphics.PorterDuff.Mode.SRC_IN));
+        c.drawBitmap(b, null, new RectF(x - size / 2, y - size / 2, x + size / 2, y + size / 2), q);
+    }
+
     private static boolean lit(int i) { return i == 1 || i == 3 || i == 4 || i == 7 || i == 10; }
 
     // signal, Wi-Fi and battery of the chosen set in the top right corner; the phone's own look like "thin"
@@ -196,6 +251,7 @@ final class Preview extends View {
             float[] at = {62, 71.5f, 81};
             Paint p = new Paint(Paint.FILTER_BITMAP_FLAG);
             for (int i = 0; i < 3; i++) if (bar[i] != null) c.drawBitmap(bar[i], null, new RectF(at[i] * u, y, at[i] * u + bar[i].getWidth() / 4f * k, y + 14 * k), p);
+            if (page != 1) for (int i = 0; i < extraRow.length; i++) { float x = (54.5f - 8 * i) * u; c.drawBitmap(extraRow[i], null, new RectF(x, y, x + 14 * k, y + 14 * k), p); }
             return;
         }
         String set = status.isEmpty() || status.equals("import") ? "thin" : status;

@@ -49,6 +49,15 @@ final class MenuIcon extends View {
                 c.drawLine(8.5f, 12.4f, 13, 12.4f, p);
                 c.drawLine(8, 18.4f, 16, 18.4f, p);
                 break;
+            case "volume": {
+                Path d = new Path();
+                d.moveTo(6, 10.4f); d.lineTo(8.4f, 10.4f); d.lineTo(11.6f, 7.4f); d.lineTo(11.6f, 16.6f); d.lineTo(8.4f, 13.6f); d.lineTo(6, 13.6f); d.close();
+                c.drawPath(d, f);
+                c.drawPath(d, p);
+                c.drawArc(new RectF(10.6f, 9.2f, 16.2f, 14.8f), -50, 100, false, p);
+                c.drawArc(new RectF(9, 6.4f, 19, 17.6f), -48, 96, false, p);
+                break;
+            }
             case "status":
                 for (int i = 0; i < 3; i++) c.drawLine(6 + 2.4f * i, 15, 6 + 2.4f * i, 12.8f - 2 * i, p);
                 c.drawRoundRect(new RectF(13, 9, 18, 15), 1.4f, 1.4f, p);
