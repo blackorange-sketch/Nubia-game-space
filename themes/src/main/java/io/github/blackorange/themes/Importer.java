@@ -119,7 +119,12 @@ final class Importer {
             String name = at + e.getName(), low = name.toLowerCase(Locale.ROOT);
             boolean image = low.endsWith(".png") || low.endsWith(".jpg") || low.endsWith(".jpeg") || low.endsWith(".webp") || low.endsWith(".gif");
             boolean xml = low.endsWith(".xml");
-            if (low.endsWith(".ttf") || low.endsWith(".otf") || low.endsWith(".ttc")) { font(low, bytes(z)); return; }
+            if (low.endsWith(".ttf") || low.endsWith(".otf") || low.endsWith(".ttc")) {
+                byte[] b = bytes(z);
+                if (low.matches("(.*/)?(aod|lockscreen|lockstyle)/.*")) { if (b != null && faces.size() < 12) faces.put(low.substring(low.lastIndexOf('/') + 1), b); } // of a clock, not of the whole phone
+                else font(low, b);
+                return;
+            }
             java.util.regex.Matcher s = SOUND.matcher(low);
             if (s.matches()) { // for the page of sounds: 1, 2, 4 are the system's numbers of the three kinds
                 byte[] b = bytes(z);
@@ -421,6 +426,46 @@ final class Importer {
 
     // a theme may have several sets; the one for dark wallpapers and, if it is there, the one for light ones
     private void clock() throws IOException {
+        pictures();
+        if (!clock) written();
+        faces.clear();
+    }
+
+    // no pictures of digits, but the clock names its font: they are written with it
+    private void written() throws IOException {
+        byte[] b = null;
+        for (String n : clockFonts) if (b == null) b = faces.get(n);
+        if (b == null) return;
+        File f = new File(parts, "clock.font");
+        write(f, b);
+        try {
+            if (!Fonts.has(b, "0189")) return;
+            android.graphics.Typeface t = Digits.face(f);
+            for (int i = 0; i <= Digits.DOT; i++) {
+                ByteArrayOutputStream o = new ByteArrayOutputStream();
+                Digits.write(i == Digits.DOT ? ":" : String.valueOf(i), t, 0xffffffff).compress(Bitmap.CompressFormat.PNG, 100, o);
+                write(new File(parts, "digit_" + (i == Digits.DOT ? "dot" : i) + ".png"), o.toByteArray());
+            }
+            clock = true;
+        } catch (IOException ignored) {} // not a font after all
+        finally { f.delete(); }
+    }
+
+    private final Map<String, byte[]> faces = new HashMap<>();
+    private final java.util.LinkedHashSet<String> clockFonts = new java.util.LinkedHashSet<>();
+    boolean aodTurns; // its always-on display is a dial turned by a script: a still picture of it would be a stopped clock
+    private static final Pattern TIME = Pattern.compile("<DateTime\\b[^>]*>"), FONT = Pattern.compile("\\bfontPath=\"([^\"]+)\""), TURN = Pattern.compile("<Image\\b[^>]*\\brotation=\"[^\"]*#(minute|hour|second|time)");
+
+    private void script(String low, String s) {
+        if (TURN.matcher(s).find() && low.matches("(.*/)?aod/.*")) aodTurns = true;
+        for (Matcher m = TIME.matcher(s); m.find(); ) {
+            if (!m.group().matches("(?s).*\\bformat=\"[^\"]*[Hhkm].*")) continue;
+            Matcher f = FONT.matcher(m.group());
+            if (f.find()) clockFonts.add(f.group(1).substring(f.group(1).lastIndexOf('/') + 1).toLowerCase(Locale.ROOT));
+        }
+    }
+
+    private void pictures() throws IOException {
         Map<String, byte[]> light = null, dark = null;
         int best = -1;
         for (Map.Entry<String, Map<String, byte[]>> e : digits.entrySet()) {
@@ -520,6 +565,7 @@ final class Importer {
             Matcher m = TITLE.matcher(s), i = ITEM.matcher(s);
             if (i.find()) title = i.group(1).trim(); else if (m.find()) title = m.group(2).trim();
         }
+        if (low.matches("(.*/)?(aod|lockscreen|lockstyle)/.*manifest\\.xml")) script(low, s);
         if (low.endsWith("icons/transform_config.xml")) {
             Matcher m = FIT.matcher(s);
             if (m.find()) write(new File(dir, "-fit"), m.group(1).getBytes("UTF-8"));

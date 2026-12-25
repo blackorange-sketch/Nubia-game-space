@@ -1584,7 +1584,7 @@ public class MainActivity extends Activity {
                 to.put("film", file(d, "film"));
                 im = new Importer(dir, pts, to, Importer.names(all));
                 try (InputStream in = new java.io.BufferedInputStream(getContentResolver().openInputStream(u))) { im.read(in); }
-                if (im.icons == 0 && !im.home && !im.lock && im.accent == 0 && im.font.isEmpty() && !im.clock) err = t("Nothing usable found: no icons, wallpapers or colours. The file may be encrypted or of another kind.", "Нічого придатного не знайдено: ні значків, ні шпалер, ні кольорів. Можливо, файл зашифрований або іншого типу.");
+                if (im.icons == 0 && !im.home && !im.lock && im.accent == 0 && im.font.isEmpty() && !im.clock && !im.aod) err = t("Nothing usable found: no icons, wallpapers or colours. The file may be encrypted or of another kind.", "Нічого придатного не знайдено: ні значків, ні шпалер, ні кольорів. Можливо, файл зашифрований або іншого типу.");
             } catch (Throwable e) { err = e.getClass().getSimpleName() + ": " + e.getMessage(); }
             if (err == null) {
                 d.name = !im.title.isEmpty() ? im.title : fallback.isEmpty() ? t("Imported", "Імпортована") : fallback;
@@ -1611,7 +1611,7 @@ public class MainActivity extends Activity {
                 d.inApps = true;
                 if (Pictures.hasStatus(pts)) d.status = "import";
                 if (im.clock) d.clock = Digits.THEME;
-                if (im.aod) d.aod = im.aodGif ? "owngif" : "own"; else if (im.clock) d.aod = "digits";
+                if (im.aod && !(im.aodTurns && im.clock && !im.aodGif)) d.aod = im.aodGif ? "owngif" : "own"; else if (im.clock) d.aod = "digits";
             } else remove(d);
             String error = err;
             Importer r = im;
@@ -1671,6 +1671,7 @@ public class MainActivity extends Activity {
                             if (from.clearTheme != null) { to.clear = from.clear; to.clearTheme = from.clearTheme; }
                         }
                         else if (k.equals("panel")) { to.sun = from.sun; to.panel = from.panel; to.opacity = from.opacity; to.tiles = from.tiles; to.skin = from.skin; to.volume = from.volume; to.volumeOpacity = from.volumeOpacity; to.volumeClear = from.volumeClear; to.slider = from.slider; Integer q = from.knobs.get("round"); if (q != null) to.knobs.put("round", q); q = from.knobs.get("vwide"); if (q != null) to.knobs.put("vwide", q); }
+                        else if (k.equals("aod") && from.aod.equals("digits")) { if (Digits.has(partsDir(to)) || Digits.has(p)) { to.aod = "digits"; if (to.clock.isEmpty()) to.clock = Digits.THEME; } }
                         else if (k.equals("aod")) { String n = from.aod.equals("owngif") ? "aodgif" : "aod"; if (file(from, n).renameTo(file(to, n))) to.aod = from.aod; }
                         else {
                             move(p, partsDir(to), k);
@@ -2225,10 +2226,24 @@ public class MainActivity extends Activity {
         if (d.clock.isEmpty()) return;
         work(() -> {
             if (!Shell.ready()) { if (put) ui(() -> toast(t("Start Shizuku to put up the clock", "Щоб поставити годинник, запусти Shizuku"))); return; }
-            boolean stands = Shell.run("sleep 2; settings get system clock_style_index").equals("" + Digits.LOCK_STYLE);
-            if (!stands && !put) return;
-            String s = setClock(true);
-            ui(() -> toast(s));
+            // The broadcast comes before SystemUI has the new resources, and how much before nobody says: a clock put up too early keeps
+            // the old size. So it is put up three times. The phone must not fall asleep in between when the screen is locked at once
+            android.os.PowerManager.WakeLock awake = ((android.os.PowerManager) getSystemService(POWER_SERVICE)).newWakeLock(android.os.PowerManager.PARTIAL_WAKE_LOCK, "nubiathemes:clock");
+            awake.acquire(60000);
+            try {
+                StringBuilder l = new StringBuilder();
+                String s = "";
+                for (int i = 0; i < 3; i++) {
+                    android.os.SystemClock.sleep(i == 0 ? 2000 : 4000);
+                    if (i == 0 && !put && !Shell.run("settings get system clock_style_index").equals("" + Digits.LOCK_STYLE)) return;
+                    s = setClock(true);
+                    l.append(clockLog.replace('\n', ' ')).append(" | ");
+                }
+                l.append("want ").append(d.clockSize).append(" %, ").append(Shell.run("cmd overlay lookup com.android.systemui com.android.systemui:dimen/artword_clock_style_image_height; logcat -d -v time 2>/dev/null | grep -aE 'mClockStyleChangedObserver|KeyguardStatusViewAdapt' | tail -12 | cut -c1-200"));
+                prefs().edit().putString("clockLog", l.toString()).apply();
+                String r = s;
+                ui(() -> toast(r));
+            } finally { if (awake.isHeld()) awake.release(); }
         });
     }
 

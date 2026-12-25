@@ -56,7 +56,7 @@ final class Digits {
         return Typeface.DEFAULT;
     }
 
-    private static Bitmap write(String s, Typeface t, int colour) {
+    static Bitmap write(String s, Typeface t, int colour) {
         Bitmap b = Bitmap.createBitmap(320, 420, Bitmap.Config.ARGB_8888);
         Paint p = new Paint(Paint.ANTI_ALIAS_FLAG);
         p.setTypeface(t);
