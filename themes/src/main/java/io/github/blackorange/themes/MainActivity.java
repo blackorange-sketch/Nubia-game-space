@@ -2075,6 +2075,7 @@ public class MainActivity extends Activity {
         };
         android.content.IntentFilter rf = new android.content.IntentFilter("com.mifavor.intent.action.THEME_CHANGED");
         if (Build.VERSION.SDK_INT >= 33) getApplicationContext().registerReceiver(br, rf, android.content.Context.RECEIVER_EXPORTED); else getApplicationContext().registerReceiver(br, rf);
+        if (Shell.ready()) Shell.run("logcat -c");
         // the adapter's copyFileForExport does Uri.parse + openInputStream, so it needs a content:// uri, not a file path
         String uri = "content://" + ThemeProvider.AUTHORITY + "/" + id;
         try { getApplicationContext().grantUriPermission(ADAPTER, android.net.Uri.parse(uri), Intent.FLAG_GRANT_READ_URI_PERMISSION); } catch (Throwable ignore) {}
@@ -2106,8 +2107,9 @@ public class MainActivity extends Activity {
                         log.append("adapter applyThemeFromExport -> ").append(rc).append('\n');
                     } catch (Throwable e) { log.append("transact: ").append(e.getClass().getSimpleName()).append(' ').append(e.getMessage()).append('\n'); }
                     finally { a.recycle(); b.recycle(); }
-                    // the adapter returns 1 on success (it has read the file and handed the theme to the system), 2 on failure
-                    if (rc == 1) { done.await(6, java.util.concurrent.TimeUnit.SECONDS); return ""; }
+                    // the adapter returns 1 even when it applied an empty stream, so trust only the system's own result
+                    if (rc == 1 && done.await(30, java.util.concurrent.TimeUnit.SECONDS) && res[0] == 1) return "";
+                    log.append("adapter log: ").append(Shell.run("logcat -d 2>/dev/null | grep -iE 'ThemeApplyService|ThemeManagerUtils|copyFileForExport|applyTheme|multheme|Constant' | tail -25 | cut -c1-200"));
                 }
             }
             // second try: the broadcast the stock app uses; only a rooted Shizuku holds the signature permission to send it
