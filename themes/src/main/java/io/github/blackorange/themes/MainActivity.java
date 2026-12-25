@@ -225,6 +225,7 @@ public class MainActivity extends Activity {
     // ---- screen: a menu, and a page for each of its items
 
     String section = "";             // the page shown, "" = the menu
+    final Phone phone = new Phone(this);
     LinearLayout head, foot;         // above and below what scrolls
     ScrollView scroll;
     int menuAt;                      // where the menu was scrolled to
@@ -271,10 +272,13 @@ public class MainActivity extends Activity {
             case "lock": top(t("Lock screen", "Екран блокування")); show(.6f, 0, 100, 4); lockPage(); break;
             case "font": top(t("Font", "Шрифт")); fontPage(); break;
             case "saved": top(t("My themes", "Мої теми")); savedPage(); break;
+            case "phone": top(t("Themes of the phone", "Теми телефону")); phone.themes(); break;
+            case "sounds": top(t("Sounds", "Звуки")); phone.sounds(); break;
             case "tools": top(t("Tools", "Інструменти")); toolsPage(); break;
             default: section = ""; menu();
         }
         updating = false;
+        foot.setVisibility(section.equals("phone") || section.equals("sounds") ? View.GONE : View.VISIBLE); // nothing of the open theme there
         refresh(true);
     }
 
@@ -336,10 +340,11 @@ public class MainActivity extends Activity {
 
     void menu() {
         col.addView(text("Nubia Themes", 28, TEXT, true));
-        long v = zteVersion();
-        if (v < 140000) {
-            TextView w = text(t("ZTE Themes installed: " + v + ". Own themes need the Chinese version, Theme_14.5 (145000), installed over it.",
-                    "Встановлено програму тем ZTE: " + v + ". Для своїх тем потрібна китайська версія Theme_14.5 (145000), установлена поверх."), 14, 0xffffc107, false);
+        long v = 0;
+        try { v = getPackageManager().getPackageInfo(ADAPTER, 0).getLongVersionCode(); } catch (Exception ignored) {}
+        if (v != ADAPTER_VERSION) {
+            TextView w = text(t("This phone has another version of ZTE's theme service (" + v + "), so themes cannot be applied from here, only built.",
+                    "У цьому телефоні інша версія служби тем ZTE (" + v + "), тому застосувати тему звідси не вийде, лише зібрати файл."), 14, 0xffffc107, false);
             w.setPadding(0, dp(8), 0, 0);
             col.addView(w);
         }
@@ -384,10 +389,12 @@ public class MainActivity extends Activity {
         item("aod", 0xff515c6b, "Always-on display", cur.aod.isEmpty() ? t("Not chosen", "Не вибрано") : t("Chosen", "Вибрано"));
         item("motion", 0xffc75bd6, t("Transition from AOD", "Перехід з AOD"), t("Live and super wallpapers", "Живі та супершпалери"));
         item("font", 0xffd9a441, t("Font", "Шрифт"), cur.font.isEmpty() ? t("The phone's own", "Стоковий") : cur.font);
+        item("sounds", 0xffd0654f, t("Sounds", "Звуки"), t("Ringtone, notifications, alarm", "Дзвінок, сповіщення, будильник"));
         if (!rest().isEmpty()) tool(t("Set the rest of the theme", "Поставити решту з теми"), t("After applying it: ", "Після застосування: ") + android.text.TextUtils.join(", ", rest()), x -> setRest());
         head(t("MANAGE", "КЕРУВАННЯ"));
         item("saved", 0xff4c9be8, t("My themes", "Мої теми"), t("Saved: ", "Збережено: ") + designs.size());
-        item("tools", 0xff7a8450, t("Tools", "Інструменти"), t("Launcher, stock theme, report", "Лаунчер, заводська тема, звіт"));
+        item("phone", 0xff3f9d8a, t("Themes of the phone", "Теми телефону"), t("Stock, built in, ZTE files", "Заводська, вбудовані, файли ZTE"));
+        item("tools", 0xff7a8450, t("Tools", "Інструменти"), t("Launcher, file, report", "Лаунчер, файл, звіт"));
         note(t("Apply builds the theme and sets it at once. Without the button: Tools, Only build the file.",
                 "«Застосувати» збирає тему й одразу ставить її. Лише файл, без встановлення: Інструменти."));
     }
@@ -725,12 +732,28 @@ public class MainActivity extends Activity {
         clockBar = percent(clockText, 60, 130, q -> cur.clockSize = q);
         LinearLayout r = row();
         r.setPadding(0, dp(12), 0, 0);
-        r.addView(chip(t("Set now", "Поставити"), x -> { if (cur.clock.isEmpty()) toast(t("Choose the digits first", "Спершу вибери цифри")); else shizuku(() -> work(() -> { String m = setClock(true); ui(() -> toast(m)); })); }));
+        r.addView(chip(t("Set now", "Поставити"), x -> { if (cur.clock.isEmpty()) toast(t("Choose the digits first", "Спершу вибери цифри")); else shizuku(() -> { clockAfter = true; apply(); }); }));
         r.addView(chip(t("Previous", "Повернути"), x -> shizuku(() -> work(() -> { String m = setClock(false); ui(() -> toast(m)); }))));
         col.addView(r);
-        note(t("The digits are part of the theme: build and apply it first, then press Set now. Hours and minutes stand in two rows, as in ZTE's own clock made of pictures. The place, weather and widgets of Xiaomi's lock screen cannot be moved over.",
-                "Цифри входять у тему: спершу збери й застосуй її, потім натисни «Поставити». Години й хвилини стоять у два рядки, бо так влаштований картинковий годинник ZTE. Розташування, погоду й віджети з блокування Xiaomi перенести не можна."));
+        head(t("CLOCKS OF THE PHONE", "ГОДИННИКИ ТЕЛЕФОНУ"));
+        LinearLayout pc = row();
+        String[] names = {t("In a row", "У рядок"), t("Cut out", "Вирізаний"), null, t("Vertical", "Вертикальний"), t("Usual", "Звичайний"), t("Hands 1", "Стрілки 1"), t("Hands 2", "Стрілки 2"), t("Hands 3", "Стрілки 3"), t("Hands 4", "Стрілки 4"), t("Hands 5", "Стрілки 5")};
+        for (int i = 0; i < names.length; i++) {
+            int k = i;
+            if (names[i] != null) pc.addView(chip(names[i], x -> shizuku(() -> work(() -> {
+                Shell.run("settings put system clock_style_index " + k);
+                boolean ok = Shell.run("settings get system clock_style_index").equals("" + k);
+                if (ok) prefs().edit().remove("clockOld").apply(); // chosen by hand: there is nothing older to go back to
+                ui(() -> toast(ok ? t("Set", "Поставлено") : t("The system did not take it", "Система не прийняла")));
+            }))));
+        }
+        col.addView(strip(pc));
+        note(t("The digits are part of the theme. Set now applies the theme and puts up this clock; a new size is seen some seconds later. Hours and minutes stand in two rows, as in ZTE's own clock made of pictures. The place, weather and widgets of Xiaomi's lock screen cannot be moved over.",
+                "Цифри входять у тему. «Поставити» застосовує тему й ставить цей годинник; новий розмір видно за кілька секунд. Години й хвилини стоять у два рядки, бо так влаштований картинковий годинник ZTE. Розташування, погоду й віджети з блокування Xiaomi перенести не можна."));
     }
+
+    volatile boolean clockAfter; // the apply under way must also put up the clock
+    String clockLog = "";
 
     // the clock of pictures instead of the one chosen in the phone's settings, and back
     String setClock(boolean on) {
@@ -739,7 +762,11 @@ public class MainActivity extends Activity {
         if (on) {
             if (!prefs().contains("clockOld")) prefs().edit().putString("clockOld", was).apply();
             // SystemUI measures the clock when it puts it up, so one that stands already is taken down first: a new size shows at once
-            Shell.run((was.equals("" + Digits.LOCK_STYLE) ? "settings put system " + key + " 0; sleep 0.7; " : "") + "settings put system " + key + " " + Digits.LOCK_STYLE);
+            // After a theme it is busy for seconds and would see only the last value, so wait until it says it took the first one
+            clockLog = Shell.run(!was.equals("" + Digits.LOCK_STYLE) ? "settings put system " + key + " " + Digits.LOCK_STYLE + "; echo first time" :
+                    "T=$(date +'%m-%d %H:%M:%S.000'); settings put system " + key + " 0; for i in 1 2 3 4 5 6 7 8 9 10 11 12; do sleep 0.5; "
+                    + "if logcat -d -T \"$T\" 2>/dev/null | grep -q 'style_index = 0'; then echo seen $i; break; fi; done; settings put system " + key + " " + Digits.LOCK_STYLE + "; echo done");
+            prefs().edit().putString("clockLog", clockLog).apply();
             return Shell.run("settings get system " + key).equals("" + Digits.LOCK_STYLE) ? t("Lock screen clock: set", "Годинник блокування: поставлено") : t("The system did not take it", "Система не прийняла");
         }
         String old = prefs().getString("clockOld", null);
@@ -843,6 +870,18 @@ public class MainActivity extends Activity {
         wc.addView(chip(t("None", "Без шпалер"), x -> { wallFile().delete(); lockFile().delete(); wall = null; refresh(false); }));
         wc.addView(chip(t("Set now", "Поставити"), x -> { if (!wallFile().exists() && !lockFile().exists()) toast(t("Choose a picture first", "Спершу вибери картинку")); else { Design d = cur; work(() -> { setWallpapers(d); if (wallState(d).equals(prefs().getString("wallSet", ""))) ui(() -> toast(t("Set", "Поставлено"))); }); } }));
         col.addView(strip(wc));
+        head(t("OTHER WALLPAPERS", "ІНШІ ШПАЛЕРИ"));
+        LinearLayout wo = row();
+        wo.addView(chip(t("Live", "Живі"), x -> { try { startActivity(new Intent(android.app.WallpaperManager.ACTION_LIVE_WALLPAPER_CHOOSER)); } catch (Exception e) { toast(e.getClass().getSimpleName()); } }));
+        wo.addView(chip(t("Stock", "Заводські"), x -> new AlertDialog.Builder(this).setTitle(t("Stock wallpaper", "Заводські шпалери")).setMessage(t("Replace both wallpapers with the phone's own?", "Замінити обидві картинки на заводські?"))
+                .setPositiveButton(t("Replace", "Замінити"), (a, w) -> work(() -> {
+                    String r;
+                    try { android.app.WallpaperManager m = android.app.WallpaperManager.getInstance(this); m.clear(android.app.WallpaperManager.FLAG_LOCK); m.clear(android.app.WallpaperManager.FLAG_SYSTEM); r = t("Done", "Готово"); }
+                    catch (Throwable e) { r = e.getClass().getSimpleName() + " " + e.getMessage(); }
+                    String s = r;
+                    ui(() -> toast(s));
+                })).setNegativeButton(t("Cancel", "Скасувати"), null).show()));
+        col.addView(wo);
         note(t("Applying a theme sets its pictures once. If you put up another wallpaper later, applying the same theme again leaves it.", "Застосування ставить картинки теми один раз. Якщо потім поставиш інші шпалери, повторне застосування тієї ж теми їх не змінить."));
     }
 
@@ -880,7 +919,7 @@ public class MainActivity extends Activity {
         tool(t("Only build the file", "Лише зібрати файл"), t("To Theme on the phone, without applying: to share it or set it by hand", "У папку Theme, без застосування: щоб поділитися або поставити вручну"), x -> install());
         tool(t("Restart the launcher", "Перезапустити лаунчер"), t("If its colours did not change after applying (Shizuku)", "Якщо після застосування його кольори не змінилися (Shizuku)"),
                 x -> shizuku(() -> work(() -> { Shell.run("am force-stop " + LAUNCHER); ui(() -> toast(t("Done", "Готово"))); })));
-        tool(t("ZTE Themes", "Програма тем ZTE"), t("Go back to a stock theme here", "Тут можна повернути заводську тему"), x -> stock());
+        tool(t("ZTE Themes", "Програма тем ZTE"), t("The phone's own app, as a spare way", "Стокова програма, як запасний шлях"), x -> stock());
         tool(t("Copy a report", "Скопіювати звіт"), t("What the theme changes and what the system says about it", "Що змінює тема і що про неї каже система"), x -> work(this::report));
         tool(t("Save the launcher's APK", "Зберегти APK лаунчера"), t("To Download, to look into colours that stay blue", "У Download, щоб розібрати кольори, які лишаються синіми"), x -> files(() -> work(this::saveLauncher)));
     }
@@ -1488,6 +1527,7 @@ public class MainActivity extends Activity {
                 answered = done.await(12, java.util.concurrent.TimeUnit.SECONDS);
             } finally { a.recycle(); b.recycle(); getApplicationContext().unregisterReceiver(r); }
             String now = fontNow();
+            if (stock && answered && ok[0]) prefs().edit().remove("fontOld").apply();
             prefs().edit().putString("fontLog", (stock ? "stock" : cur.font) + ", answered " + answered + " " + ok[0] + ", was " + was + ", now " + now).apply();
             msg = answered && ok[0] || now != null && now.endsWith(name) ? stock ? t("The phone's font is back", "Стоковий шрифт повернуто") : t("Set. Open apps may need a restart", "Поставлено. Відкриті програми, можливо, треба перезапустити")
                     : t("The system did not change the font. Send me the report", "Система не змінила шрифт. Скопіюй звіт і надішли");
@@ -2181,24 +2221,31 @@ public class MainActivity extends Activity {
     String wallState(Design d) { return d.key + new File(getFilesDir(), "wall_" + d.key + ".jpg").lastModified() + "/" + new File(getFilesDir(), "lock_" + d.key + ".jpg").lastModified(); }
 
     // digits of another size or look: the clock on the lock screen reads them only when it is put up
-    void clockAgain(Design d) {
+    void clockAgain(Design d, boolean put) {
         if (d.clock.isEmpty()) return;
         work(() -> {
-            if (!Shell.ready() || !Shell.run("sleep 1.5; settings get system clock_style_index").equals("" + Digits.LOCK_STYLE)) return;
-            setClock(true);
+            if (!Shell.ready()) { if (put) ui(() -> toast(t("Start Shizuku to put up the clock", "Щоб поставити годинник, запусти Shizuku"))); return; }
+            boolean stands = Shell.run("sleep 2; settings get system clock_style_index").equals("" + Digits.LOCK_STYLE);
+            if (!stands && !put) return;
+            String s = setClock(true);
+            ui(() -> toast(s));
         });
     }
 
     void setWallpapers(Design d) {
-        File home = new File(getFilesDir(), "wall_" + d.key + ".jpg"), lock = new File(getFilesDir(), "lock_" + d.key + ".jpg");
+        prefs().edit().remove("wallSet").apply();
+        if (setPictures(new File(getFilesDir(), "wall_" + d.key + ".jpg"), new File(getFilesDir(), "lock_" + d.key + ".jpg")))
+            prefs().edit().putString("wallSet", wallState(d)).apply(); // the next apply leaves them, and what the user puts up instead
+    }
+
+    boolean setPictures(File home, File lock) {
         try {
             android.app.WallpaperManager m = android.app.WallpaperManager.getInstance(this);
             int system = android.app.WallpaperManager.FLAG_SYSTEM, locked = android.app.WallpaperManager.FLAG_LOCK;
-            prefs().edit().remove("wallSet").apply();
             if (home.exists()) m.setStream(jpeg(screen(home)), null, true, lock.exists() ? system : system | locked);
             if (lock.exists()) m.setStream(jpeg(screen(lock)), null, true, locked);
-            prefs().edit().putString("wallSet", wallState(d)).apply(); // the next apply leaves them, and what the user puts up instead
-        } catch (Throwable e) { ui(() -> toast(t("Wallpaper not set: ", "Шпалери не поставлено: ") + e.getClass().getSimpleName() + " " + e.getMessage())); }
+            return true;
+        } catch (Throwable e) { ui(() -> toast(t("Wallpaper not set: ", "Шпалери не поставлено: ") + e.getClass().getSimpleName() + " " + e.getMessage())); return false; }
     }
 
     // setBitmap would pack it as PNG, which takes seconds
@@ -2243,6 +2290,7 @@ public class MainActivity extends Activity {
                 long took = android.os.SystemClock.elapsedRealtime() - start;
                 times.append(", wallpaper ").append(took);
                 prefs().edit().putString("times", times.toString()).apply();
+                if (err != null || !out.isEmpty()) clockAfter = false;
                 ui(() -> {
                     busy = applying = false;
                     save();
@@ -2250,7 +2298,9 @@ public class MainActivity extends Activity {
                     if (error != null) { new AlertDialog.Builder(this).setTitle(t("Not built", "Не зібрано")).setMessage(error).setPositiveButton("OK", null).show(); return; }
                     if (log.isEmpty()) {
                         toast(String.format(Locale.getDefault(), t("Applied in %.1f s", "Застосовано за %.1f с"), took / 1000f));
-                        clockAgain(d);
+                        boolean put = clockAfter;
+                        clockAfter = false;
+                        clockAgain(d, put);
                         java.util.Set<String> asked = new java.util.HashSet<>(prefs().getStringSet("restAsked", new java.util.HashSet<>()));
                         if (d == cur && !rest().isEmpty() && asked.add(d.key)) { prefs().edit().putStringSet("restAsked", asked).apply(); setRest(); } // once for each theme
                         if (pictures && living) new AlertDialog.Builder(this).setTitle(t("Wallpaper of the theme", "Шпалери з теми"))
@@ -2282,6 +2332,7 @@ public class MainActivity extends Activity {
         d.accent = cur.accent;
         Map<String, Arsc.Table> m = apps();
         s.append("last apply, ms: ").append(prefs().getString("times", "-")).append('\n');
+        s.append("lock clock: ").append(prefs().getString("clockLog", "-")).append('\n');
         s.append("\n## colours the theme changes\n");
         for (Map.Entry<String, Arsc.Table> a : m.entrySet()) {
             Arsc.Builder b = ThemeBuilder.colors(a.getValue(), a.getKey(), d);
@@ -2358,6 +2409,7 @@ public class MainActivity extends Activity {
 
     @Override protected void onActivityResult(int req, int res, Intent data) {
         super.onActivityResult(req, res, data);
+        if (phone.result(req, res == RESULT_OK, data)) return;
         if (req == PICK_ICON && res == RESULT_OK && data != null && data.getData() != null && pickFor != null) { ownIcon(data.getData(), pickFor); return; }
         if (req == SET_LIVE) { freeLock(); return; }
         if (req == PICK_FONT) { if (res == RESULT_OK && data != null) ownFont(data); return; }

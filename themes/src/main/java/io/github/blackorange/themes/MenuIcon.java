@@ -100,6 +100,18 @@ final class MenuIcon extends View {
                 c.drawPath(d, p);
                 break;
             }
+            case "sounds":
+                c.drawCircle(8.4f, 16.2f, 2.1f, f);
+                c.drawCircle(15.6f, 14.6f, 2.1f, f);
+                c.drawLine(10.4f, 16.2f, 10.4f, 7.6f, p);
+                c.drawLine(17.6f, 14.6f, 17.6f, 6, p);
+                c.drawLine(10.4f, 7.6f, 17.6f, 6, p);
+                break;
+            case "phone":
+                c.drawRoundRect(new RectF(7.2f, 4.8f, 16.8f, 19.2f), 2.2f, 2.2f, p);
+                c.drawRoundRect(new RectF(9.4f, 7.4f, 14.6f, 12.6f), 1.2f, 1.2f, f);
+                c.drawLine(10.8f, 16.4f, 13.2f, 16.4f, p);
+                break;
             case "saved":
                 c.drawRoundRect(new RectF(8, 5.5f, 18.5f, 15), 2.2f, 2.2f, p);
                 c.drawLine(5.5f, 9, 5.5f, 16.4f, p);

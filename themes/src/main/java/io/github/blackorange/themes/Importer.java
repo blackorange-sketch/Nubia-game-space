@@ -120,6 +120,12 @@ final class Importer {
             boolean image = low.endsWith(".png") || low.endsWith(".jpg") || low.endsWith(".jpeg") || low.endsWith(".webp") || low.endsWith(".gif");
             boolean xml = low.endsWith(".xml");
             if (low.endsWith(".ttf") || low.endsWith(".otf") || low.endsWith(".ttc")) { font(low, bytes(z)); return; }
+            java.util.regex.Matcher s = SOUND.matcher(low);
+            if (s.matches()) { // for the page of sounds: 1, 2, 4 are the system's numbers of the three kinds
+                byte[] b = bytes(z);
+                if (b != null) write(new File(parts, "sound_" + (s.group(2).equals("ringtone") ? 1 : s.group(2).equals("notification") ? 2 : 4) + "." + s.group(3)), b);
+                return;
+            }
             if (!image && !xml && low.lastIndexOf('.') > low.lastIndexOf('/') && !low.endsWith(".zip") && !inner(low)) return;
             if (!image && !xml) { // a zip inside goes through a file: icon packs of 100 MB do not fit into memory
                 byte[] h = new byte[2];
@@ -166,6 +172,7 @@ final class Importer {
 
     // ---- pictures
 
+    private static final Pattern SOUND = Pattern.compile("(.*/)?ringtones?/(ringtone|notification|alarm)\\.(mp3|ogg|wav|m4a|aac|flac)");
     private static final Pattern PKG = Pattern.compile("[A-Za-z][A-Za-z0-9_]*(\\.[A-Za-z0-9_]+)+");
 
     private void image(String name, String low, byte[] b) throws IOException {

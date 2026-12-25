@@ -12,6 +12,8 @@
 
     <!-- sets the live wallpapers and frees the lock screen for them -->
     <uses-permission android:name="android.permission.SET_WALLPAPER" />
+    <!-- ringtone, notification and alarm sounds; the user allows it in the system's settings -->
+    <uses-permission android:name="android.permission.WRITE_SETTINGS" tools:ignore="ProtectedPermissions" />
     <uses-feature android:name="android.software.live_wallpaper" android:required="false" />
 
     <application
