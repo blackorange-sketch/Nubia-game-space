@@ -888,7 +888,7 @@ public class MainActivity extends Activity {
         TextView apply = text(t("Apply", "Застосувати"), 15, TEXT, true);
         apply.setBackground(box(CARD, LINE));
         install.setOnClickListener(x -> install());
-        apply.setOnClickListener(x -> { if (needZte()) page(1); });
+        apply.setOnClickListener(x -> { if (needZte()) { if (Shell.ready()) applyNow(); else page(1); } });
         for (TextView v : new TextView[]{install, apply}) {
             v.setGravity(Gravity.CENTER);
             LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(0, dp(50), 1);
@@ -1842,7 +1842,10 @@ public class MainActivity extends Activity {
                     build();
                     AlertDialog.Builder b = new AlertDialog.Builder(this);
                     if (error != null) { b.setTitle(t("Not built", "Не зібрано")).setMessage(error).setPositiveButton("OK", null).show(); return; }
-                    b.setTitle(file).setMessage(t("Tap this name on the page that opens. Then come back and press Apply.",
+                    if (Shell.ready()) b.setTitle(file).setMessage(t("Apply it now, without opening the themes app?", "Застосувати зараз, без відкривання програми тем?"))
+                            .setPositiveButton(t("Apply now", "Застосувати зараз"), (a, x) -> applyNow())
+                            .setNeutralButton(t("Open the page", "Відкрити сторінку"), (a, x) -> page(96)).show();
+                    else b.setTitle(file).setMessage(t("Tap this name on the page that opens. Then come back and press Apply.",
                                     "Натисни цю назву на сторінці, що відкриється. Потім повернися й натисни «Застосувати»."))
                             .setPositiveButton(t("Open the page", "Відкрити сторінку"), (a, x) -> page(96)).show();
                 });
@@ -1942,6 +1945,7 @@ public class MainActivity extends Activity {
                     + (old.isEmpty() || old.equals(d.id) ? "" : "; rm -f '" + dir + "/" + old + ".zip'"));
             if (!r.contains("copied")) throw new java.io.IOException(r);
         }
+        try { copy(tmp, ThemeProvider.file(this)); } catch (Exception ignore) {} // served to the theme service for a direct apply
         tmp.delete();
         if (Shell.ready()) Shell.run("appops set " + ZTE + " MANAGE_EXTERNAL_STORAGE allow");
         c.id = d.id;
@@ -2055,6 +2059,65 @@ public class MainActivity extends Activity {
     }
 
     void ask() { try { Shizuku.requestPermission(7); } catch (Throwable e) { toast(e.getClass().getSimpleName()); } }
+
+    // Applies the built theme straight from the app, no opening of ZTE Themes. Returns "" on success, else a log of what was tried.
+    // Two ways, since which one a Shizuku phone allows differs: the broadcast the stock app sends, and a direct call to the
+    // theme service like the font. The service itself checks no caller permission; the broadcast's sender needs a signature one
+    // that the platform-signed shell holds
+    String applyDirect(String id) {
+        StringBuilder log = new StringBuilder();
+        int[] res = {-1};
+        java.util.concurrent.CountDownLatch[] done = {new java.util.concurrent.CountDownLatch(1)};
+        android.content.BroadcastReceiver r = new android.content.BroadcastReceiver() {
+            @Override public void onReceive(android.content.Context c, Intent i) { res[0] = i.getBooleanExtra("change_result", false) ? 1 : 0; done[0].countDown(); }
+        };
+        android.content.IntentFilter f = new android.content.IntentFilter("com.mifavor.intent.action.THEME_CHANGED");
+        if (Build.VERSION.SDK_INT >= 33) getApplicationContext().registerReceiver(r, f, android.content.Context.RECEIVER_EXPORTED); else getApplicationContext().registerReceiver(r, f);
+        try {
+            String uri = "content://" + ThemeProvider.AUTHORITY + "/" + id;
+            String out = Shell.run("am broadcast -a com.zte.theme.THEME_CHANGE --es THEME_ID '" + id + "' --eu THEME_URI '" + uri + "' -f 1");
+            log.append("broadcast: ").append(out.replaceAll("\\s+", " ")).append('\n');
+            boolean ok = done[0].await(14, java.util.concurrent.TimeUnit.SECONDS) && res[0] == 1;
+            if (!ok) { // fall back to a direct service call with a file the system can read
+                res[0] = -1; done[0] = new java.util.concurrent.CountDownLatch(1);
+                String cp = Shell.run("cp '/sdcard/Theme/" + id + ".zip' /data/local/tmp/nt.zip && chmod 644 /data/local/tmp/nt.zip && echo ok");
+                log.append("copy: ").append(cp.replaceAll("\\s+", " ")).append('\n');
+                android.os.IBinder s = (android.os.IBinder) Class.forName("android.os.ServiceManager").getMethod("getService", String.class).invoke(null, "themes");
+                if (s == null) log.append("themes service: null\n");
+                else {
+                    android.os.Parcel a = android.os.Parcel.obtain(), b = android.os.Parcel.obtain();
+                    try { a.writeInterfaceToken("android.mifavor.IThemeService"); a.writeString("/data/local/tmp/nt.zip"); s.transact(1, a, b, 0); b.readException(); log.append("transact 1: sent\n"); }
+                    catch (Throwable e) { log.append("transact 1: ").append(e.getClass().getSimpleName()).append(' ').append(e.getMessage()).append('\n'); }
+                    finally { a.recycle(); b.recycle(); }
+                    ok = done[0].await(14, java.util.concurrent.TimeUnit.SECONDS) && res[0] == 1;
+                }
+            }
+            log.append("result: ").append(res[0] == 1 ? "applied" : res[0] == 0 ? "the system refused it" : "no answer");
+            return ok ? "" : log.toString();
+        } catch (Throwable e) { return log.append("error: ").append(e.getClass().getSimpleName()).append(' ').append(e.getMessage()).toString(); }
+        finally { try { getApplicationContext().unregisterReceiver(r); } catch (Throwable ignore) {} }
+    }
+
+    void applyNow() {
+        if (cur.id == null || cur.id.isEmpty()) { toast(t("Build the theme first", "Спершу збери тему")); return; }
+        if (busy) return;
+        busy = true; refresh(false);
+        String id = cur.id;
+        toast(t("Applying…", "Застосовую…"));
+        work(() -> {
+            String log = applyDirect(id);
+            prefs().edit().putString("applyLog", log.isEmpty() ? "applied " + id : log).apply();
+            ui(() -> {
+                busy = false; refresh(false);
+                if (log.isEmpty()) toast(t("Applied", "Застосовано"));
+                else new AlertDialog.Builder(this).setTitle(t("Direct apply did not work", "Пряме застосування не вийшло"))
+                        .setMessage(t("Open the theme page and apply it by hand. Copy the log and send it to me.\n\n", "Відкрий сторінку теми й застосуй вручну. Скопіюй лог і надішли мені.\n\n") + log)
+                        .setPositiveButton(t("Open the page", "Відкрити сторінку"), (a, w) -> page(1))
+                        .setNeutralButton(t("Copy the log", "Скопіювати лог"), (a, w) -> { ((ClipboardManager) getSystemService(CLIPBOARD_SERVICE)).setPrimaryClip(ClipData.newPlainText("log", log)); toast(t("Copied", "Скопійовано")); })
+                        .setNegativeButton(t("Cancel", "Скасувати"), null).show();
+            });
+        });
+    }
 
     // ---- report
 
