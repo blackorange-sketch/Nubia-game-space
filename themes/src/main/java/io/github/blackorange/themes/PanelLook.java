@@ -12,7 +12,7 @@ final class PanelLook {
 
     static final int DIM = 35; // percent of black ZTE lays over the blurred screen behind the panel
 
-    static int solid(String look) { return look.isEmpty() ? 100 : look.equals(WHITE) ? 90 : 45; } // usual opacity, percent
+    static int solid(String look) { return look.isEmpty() ? 100 : look.equals(WHITE) ? 75 : 45; } // usual opacity, percent
     // opacity: 0 = the usual one
     static int plate(String look, int tiles, int opacity) {
         return Math.round(2.55f * (opacity > 0 ? opacity : solid(look))) << 24 | (look.isEmpty() ? tiles : 0xffffff) & 0xffffff;
@@ -35,7 +35,7 @@ final class PanelLook {
         if (look.equals(WHITE)) {
             int family = b.string(font);
             b.bag("style", "TextAppearance.QS.TileLabel", plain, 0, new int[][]{ // everything the original sets, and the shadow; by attribute id
-                    {0x01010095, 5, Arsc.sp(14)}, {0x01010161, Arsc.ARGB8, 0xff000000}, {0x01010162, 4, 0}, {0x01010163, 4, 0}, {0x01010164, 4, Float.floatToIntBits(4)},
+                    {0x01010095, 5, Arsc.sp(14)}, {0x01010161, Arsc.ARGB8, 0xfe000000}, {0x01010162, 4, 0}, {0x01010163, 4, Float.floatToIntBits(2)}, {0x01010164, 4, Float.floatToIntBits(2)},
                     {0x010103ac, Arsc.STRING, family}, {0x010104b6, 4, Float.floatToIntBits(.01f)}, {0x0101057f, 5, Arsc.sp(20)}});
         }
     }

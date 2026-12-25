@@ -114,21 +114,64 @@ final class Extras {
     // A picture that ends an animation stands for the state it leads to. The torch and the like are not here, see Pictures
     static void volume(File dir, Map<String, ThemeBuilder.Picture> m) {
         Bitmap bell = load(dir, "vol_bell", "qs_mute_off"), mute = load(dir, "vol_bell_off", "qs_mute_on"), shake = load(dir, "qs_vibrate_on"), alarm = load(dir, "vol_alarm", "stat_x_alarm"), quiet = load(dir, "vol_alarm_off"),
-                media = load(dir, "vol_media"), still = load(dir, "vol_media_off"), wired = load(dir, "vol_wired");
+                media = load(dir, "vol_media"), still = load(dir, "vol_media_off"), wired = load(dir, "vol_wired", "stat_x_phones");
+        if (bell == null && alarm == null) return;
         if (bell != null) {
             put(m, big(bell), "ic_volume_ringer_mfv", "ringer_mute_on", "ringer_vibration_on", "notificationsoff_on");
             put(m, mute != null ? big(mute) : struck(big(bell)), "ic_volume_ringer_mute_mfv", "ringer_on_mute", "ringer_vibration_mute", "vibration_notificationsoff");
         }
-        if (shake != null) put(m, big(shake), "ic_volume_ringer_vibrate_mfv", "ringer_on_vibration", "ringer_mute_vibration", "notifications_vibration");
+        put(m, shake != null ? big(shake) : own(SHAKE), "ic_volume_ringer_vibrate_mfv", "ringer_on_vibration", "ringer_mute_vibration", "notifications_vibration");
         if (alarm != null) {
             put(m, big(alarm), "alarm_on_off");
             put(m, quiet != null ? big(quiet) : struck(big(alarm)), "alarm_off_on");
         }
-        if (media != null) {
-            put(m, big(media), "audiotrack_on_off");
-            put(m, still != null ? big(still) : struck(big(media)), "audiotrack_off_on");
-        }
+        // Xiaomi draws the note in code and has no slider for notifications: ours are solid like its other signs
+        put(m, media != null ? big(media) : own(NOTE), "audiotrack_on_off");
+        put(m, still != null ? big(still) : struck(media != null ? big(media) : own(NOTE)), "audiotrack_off_on");
+        put(m, own(TALK), "sms_on_off");
+        put(m, struck(own(TALK)), "sms_off_on");
         if (wired != null) put(m, big(wired), "volume_wired");
+    }
+
+    private static final int NOTE = 0, TALK = 1, SHAKE = 2;
+
+    private static Bitmap own(int what) {
+        Bitmap b = Bitmap.createBitmap(96, 96, Bitmap.Config.ARGB_8888);
+        Canvas c = new Canvas(b);
+        Paint p = new Paint(Paint.ANTI_ALIAS_FLAG), l = new Paint(Paint.ANTI_ALIAS_FLAG);
+        p.setColor(0xffffffff);
+        l.setColor(0xffffffff);
+        l.setStyle(Paint.Style.STROKE);
+        l.setStrokeWidth(6);
+        l.setStrokeCap(Paint.Cap.ROUND);
+        l.setStrokeJoin(Paint.Join.ROUND);
+        android.graphics.Path a = new android.graphics.Path();
+        if (what == NOTE) {
+            c.drawCircle(25, 73, 13, p);
+            c.drawCircle(69, 65, 13, p);
+            a.moveTo(31, 24); a.lineTo(82, 14); a.lineTo(82, 28); a.lineTo(31, 38); a.close();
+            c.drawPath(a, p);
+            c.drawRoundRect(new RectF(31, 24, 38, 74), 2, 2, p);
+            c.drawRoundRect(new RectF(75, 14, 82, 66), 2, 2, p);
+        } else if (what == TALK) {
+            c.drawRoundRect(new RectF(10, 13, 86, 73), 27, 27, p);
+            a.moveTo(24, 62); a.lineTo(24, 86); a.lineTo(48, 70); a.close();
+            c.drawPath(a, p);
+            int[] q = new int[96 * 96];
+            b.getPixels(q, 0, 96, 0, 0, 96, 96);
+            for (int i = 0; i < q.length; i++) for (int x = 30; x <= 66; x += 18) { // three dots cut out
+                float d = (float) Math.hypot(i % 96 + .5f - x, i / 96 + .5f - 43);
+                if (d < 6) q[i] = Math.round((q[i] >>> 24) * Math.max(0, d - 5)) << 24 | 0xffffff;
+            }
+            b.setPixels(q, 0, 96, 0, 0, 96, 96);
+        } else {
+            c.drawRoundRect(new RectF(31, 14, 65, 82), 9, 9, p);
+            for (int s = -1; s <= 1; s += 2) {
+                a.moveTo(48 + s * 28, 32); a.lineTo(48 + s * 36, 40); a.lineTo(48 + s * 28, 48); a.lineTo(48 + s * 36, 56); a.lineTo(48 + s * 28, 64);
+            }
+            c.drawPath(a, l);
+        }
+        return b;
     }
 
     private static Bitmap big(Bitmap b) { return fit(b, 96, 96, 9, 9, 87, 87); }

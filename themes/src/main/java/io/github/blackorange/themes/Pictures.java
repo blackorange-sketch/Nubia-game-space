@@ -199,8 +199,8 @@ final class Pictures {
         for (String[] r : PANEL) {
             Bitmap b = load(dir, "qs_" + r[0]);
             if (b == null) b = load(dir, "qs_" + (r[0].endsWith("_on") ? r[0].replaceAll("_on$", "_off") : r[0].replaceAll("_off$", "_on")));
-            // an invisible Wi-Fi sign: the one of the status bar goes with the theme
-            if (b == null && r[0].equals("wifi_on") && new File(dir, "qs_wifi_on.png").exists()) { b = load(dir, "stat_sys_wifi_signal_4"); if (b != null && coloured(b)) b = null; }
+            // no Wi-Fi sign or an invisible one: that of the status bar goes with the theme
+            if (b == null && r[0].equals("wifi_on") && hasPanel(dir)) { b = load(dir, "stat_sys_wifi_signal_4"); if (b != null && coloured(b)) b = null; }
             if (b == null) continue;
             ThemeBuilder.Picture p = glyph(b, box(b));
             for (int i = 1; i < r.length; i++) m.put(r[i], p); // the volume panel, which shares the bells, tints them as well

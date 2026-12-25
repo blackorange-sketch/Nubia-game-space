@@ -370,7 +370,7 @@ public class MainActivity extends Activity {
         item("icons", 0xff5b8def, t("App icons", "Значки програм"), styleName(cur.icons) + (cur.size != 100 ? ", " + cur.size + " %" : ""));
         item("panel", 0xff36b37e, t("Panel", "Шторка"), lookName(cur.panel) + t(" tiles, size, blur", " плитки, розміри, розмиття"));
         item("notes", 0xffff8a4c, t("Notifications", "Сповіщення"), noteName(cur.note) + t(" plate, corners ", " підкладка, кути ") + Knobs.get(cur.knobs, "notes") + " %");
-        item("volume", 0xffe0607a, t("Volume and buttons", "Гучність і кнопки"), t("Volume panel, navigation, Clear all", "Панель гучності, навігація, «Очистити все»"));
+        item("volume", 0xffe0607a, t("Volume and buttons", "Гучність і кнопки"), t("Volume panel, navigation, clearing", "Гучність, навігація, очищення сповіщень"));
         item("status", 0xff8f7cf7, t("Status bar", "Рядок стану"), t("Icons, sizes, hiding, seconds", "Значки, розміри, приховати зайве, секунди"));
         item("settings", 0xff8792a2, t("Settings and switches", "Налаштування й перемикачі"), t("Inside system apps", "У системних додатках"));
         head(t("SCREENS AND FONT", "ЕКРАНИ Й ШРИФТ"));
@@ -600,7 +600,7 @@ public class MainActivity extends Activity {
         pt.setPadding(0, dp(14), 0, dp(10));
         col.addView(pt);
         picker(col);
-        head(t("CLEAR ALL", "«ОЧИСТИТИ ВСЕ»"));
+        head(t("CLEAR NOTIFICATIONS", "ОЧИЩЕННЯ СПОВІЩЕНЬ"));
         clears = row();
         col.addView(strip(clears));
         head(t("NAVIGATION BUTTONS", "КНОПКИ НАВІГАЦІЇ"));
@@ -1548,7 +1548,7 @@ public class MainActivity extends Activity {
                 if (im.note != null) { d.note = NoteLook.THEME; d.noteTheme = im.note; d.knobs.put("notes", Math.max(20, Math.min(115, Math.round(im.noteCorner * 10 / 28f)))); }
                 d.sun = im.sun;
                 if (im.clear != null) { d.clear = VolumeLook.THEME; d.clearTheme = im.clear; }
-                if (im.tileSign != 0) { d.panel = PanelLook.WHITE; d.tiles = im.tileSign; d.opacity = im.tileOpacity; }
+                if (im.tileSign != 0) { d.panel = PanelLook.WHITE; d.tiles = im.tileSign; d.opacity = Math.min(78, im.tileOpacity); }
                 d.font = im.font;
                 d.inApps = true;
                 if (Pictures.hasStatus(pts)) d.status = "import";

@@ -49,7 +49,7 @@ final class VolumeLook {
         for (Arsc.Variant v : l) b.add("color", n, v.config, Arsc.ARGB8, c);
     }
 
-    // ---- "Clear all": its text is white whatever the theme says
+    // ---- the button under the notifications that clears them; its cross is white
 
     // theme: fill, edge
     static int fill(String look, int accent, int[] theme) {
@@ -57,20 +57,30 @@ final class VolumeLook {
     }
     static int edge(String look, int[] theme) { return look.equals(THEME) && theme != null ? theme[1] : look.equals(GLASS) ? 0x59ffffff : 0; }
 
+    // A round button of 42 dp: a plate and over it a cross in a ring, which turns when pressed. SystemUI casts the cross to an
+    // animation, so only the picture that turns is replaced; the animation finds it by the name of its group
     static void button(String look, int accent, int[] theme, Arsc.Table t, Arsc.Builder b, Map<String, byte[]> files) {
-        String n = "notif_footer_btn_background";
+        String plate = "zte_dismiss_circle_background", cross = "$x_anim__0";
         int found = 0;
-        for (Arsc.FileRes f : t.files) if (f.type.equals("drawable") && f.name.equals(n)) found++;
-        if (look.isEmpty() || found != 1) return;
-        Arsc.Node s = new Arsc.Node("shape").set("shape", 0x0101019a, 0x10, 0)
-                .add(new Arsc.Node("corners").set("radius", 0x010101a8, 5, Arsc.dp(20)))
-                .add(new Arsc.Node("padding").set("left", 0x010101ad, 5, Arsc.dp(20)).set("right", 0x010101af, 5, Arsc.dp(20)))
-                .add(new Arsc.Node("solid").set("color", 0x010101a5, Arsc.ARGB8, fill(look, accent, theme)));
-        if (edge(look, theme) != 0) s.add(new Arsc.Node("stroke").set("width", 0x01010159, 5, Arsc.dp(1)).set("color", 0x010101a5, Arsc.ARGB8, edge(look, theme)));
-        String f = "res/drawable/" + n + ".xml";
-        files.put(f, Arsc.xml(new Arsc.Node("ripple").set("color", 0x010101a5, Arsc.ARGB8, 0x40ffffff)
-                .add(new Arsc.Node("item").add(new Arsc.Node("inset").set("insetTop", 0x010101b9, 5, Arsc.dp(4)).set("insetBottom", 0x010101ba, 5, Arsc.dp(4)).add(s)))));
-        b.remove("drawable", n);
-        b.add("drawable", n, Arsc.config(false, 0), f);
+        for (Arsc.FileRes f : t.files) if (f.type.equals("drawable") && (f.name.equals(plate) || f.name.equals(cross))) found++;
+        if (look.isEmpty() || found != 2) return;
+        file(b, files, plate, "clear_plate", new Arsc.Node("shape").set("shape", 0x0101019a, 0x10, 1).add(new Arsc.Node("solid").set("color", 0x010101a5, Arsc.ARGB8, fill(look, accent, theme))));
+        int half = Float.floatToIntBits(21), field = Float.floatToIntBits(42);
+        Arsc.Node g = new Arsc.Node("group").set("name", 0x01010003, "group").set("pivotX", 0x010101b5, 4, half).set("pivotY", 0x010101b6, 4, half);
+        if (edge(look, theme) != 0) g.add(line("M21,.6C32.27,.6,41.4,9.73,41.4,21C41.4,32.27,32.27,41.4,21,41.4C9.73,41.4,.6,32.27,.6,21C.6,9.73,9.73,.6,21,.6Z", edge(look, theme), 1.2f));
+        g.add(line("M14.8,14.8L27.2,27.2M27.2,14.8L14.8,27.2", -1, 2.5f));
+        file(b, files, cross, "clear_cross", new Arsc.Node("vector").set("height", 0x01010155, 5, Arsc.dp(42)).set("width", 0x01010159, 5, Arsc.dp(42))
+                .set("viewportWidth", 0x01010402, 4, field).set("viewportHeight", 0x01010403, 4, field).add(g));
+    }
+
+    private static Arsc.Node line(String d, int c, float w) {
+        return new Arsc.Node("path").set("pathData", 0x01010405, d).set("strokeColor", 0x01010406, Arsc.ARGB8, c).set("strokeWidth", 0x01010407, 4, Float.floatToIntBits(w)).set("strokeLineCap", 0x0101040b, 0x10, 1);
+    }
+
+    private static void file(Arsc.Builder b, Map<String, byte[]> files, String name, String file, Arsc.Node n) {
+        String f = "res/drawable/" + file + ".xml";
+        files.put(f, Arsc.xml(n));
+        b.remove("drawable", name);
+        b.add("drawable", name, Arsc.config(false, 0), f);
     }
 }

@@ -332,14 +332,20 @@ final class Arsc {
         final List<Node> in = new ArrayList<>();
         Node(String name) { this.name = name; }
         Node set(String n, int id, int type, int data) { attrs.put(id, new int[]{type, data}); names.put(id, n); return this; }
+        final Map<Integer, String> texts = new TreeMap<>();
+        Node set(String n, int id, String text) { attrs.put(id, new int[]{STRING, 0}); names.put(id, n); texts.put(id, text); return this; }
         Node add(Node n) { in.add(n); return this; }
+        private void texts(List<String> l) { for (String t : texts.values()) if (!l.contains(t)) l.add(t); for (Node n : in) n.texts(l); }
         private void collect(Map<Integer, String> a, List<String> tags) { a.putAll(names); if (!tags.contains(name)) tags.add(name); for (Node n : in) n.collect(a, tags); }
-        private void write(Out x, List<Integer> ids, List<String> tags) {
+        private void write(Out x, List<Integer> ids, List<String> tags, List<String> texts) {
             int[][] l = new int[attrs.size()][];
             int i = 0, tag = ids.size() + 2 + tags.indexOf(name);
-            for (Map.Entry<Integer, int[]> e : attrs.entrySet()) l[i++] = new int[]{ids.size() + 1, ids.indexOf(e.getKey()), -1, e.getValue()[0], e.getValue()[1]};
+            for (Map.Entry<Integer, int[]> e : attrs.entrySet()) if (this.texts.containsKey(e.getKey())) {
+                int t = ids.size() + 2 + tags.size() + texts.indexOf(this.texts.get(e.getKey()));
+                l[i++] = new int[]{ids.size() + 1, ids.indexOf(e.getKey()), t, STRING, t};
+            } else l[i++] = new int[]{ids.size() + 1, ids.indexOf(e.getKey()), -1, e.getValue()[0], e.getValue()[1]};
             start(x, tag, l);
-            for (Node n : in) n.write(x, ids, tags);
+            for (Node n : in) n.write(x, ids, tags, texts);
             end(x, tag);
         }
     }
@@ -353,11 +359,14 @@ final class Arsc {
         s.add("android");
         s.add("http://schemas.android.com/apk/res/android");
         s.addAll(tags);
+        List<String> texts = new ArrayList<>();
+        root.texts(texts);
+        s.addAll(texts);
         byte[] pool = pool(s);
         Out x = new Out().u16(0x180).u16(8).i32(8 + 4 * ids.size());
         for (int i : ids) x.i32(i);
         ns(x, 0x100, ids.size());
-        root.write(x, ids, tags);
+        root.write(x, ids, tags, texts);
         ns(x, 0x101, ids.size());
         return new Out().u16(3).u16(8).i32(8 + pool.length + x.size()).raw(pool).raw(x.bytes()).bytes();
     }

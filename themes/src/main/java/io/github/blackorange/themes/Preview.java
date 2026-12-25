@@ -149,24 +149,24 @@ final class Preview extends View {
                 else if (i == 0) Icons.draw(c, java.util.Collections.singletonList(new Arsc.Line("M12,3C8,3,6.5,6,6.5,9L6.5,14L4.5,17L19.5,17L17.5,14L17.5,9C17.5,6,16,3,12,3ZM9.8,18.6L14.2,18.6L12,21Z", 0, 1)), x - 4.2f * u, 45.8f * u, .35f * u, sign);
                 else Icons.draw(c, java.util.Arrays.asList(new Arsc.Line("M12,6L12,6.1C16,6.1,19,9,19,13C19,17,16,20,12,20C8,20,5,17,5,13C5,9,8,6.1,12,6.1Z", 2, 1), new Arsc.Line("M12,9.6L12,13L14.4,14.6", 2, 1), new Arsc.Line("M4.6,6.4L7,4.4", 2, 1), new Arsc.Line("M19.4,6.4L17,4.4", 2, 1)), x - 4.2f * u, 45.8f * u, .35f * u, sign);
             }
-            // buttons of the panel, "Clear all", the navigation bar
+            // buttons of the panel, the one that clears notifications, the navigation bar
             for (int i = 0; i < 2; i++) {
                 Bitmap b = small && extra.length > 8 ? extra[7 + i] : null;
                 if (b != null) sign(c, b, (13 + 13 * i) * u, 19 * u, 15 * u, 0xffffffff);
                 else { p.setColor(0xffffffff); p.setStyle(Paint.Style.STROKE); p.setStrokeWidth(.8f * u); if (i == 0) c.drawRoundRect(new RectF(10 * u, 16 * u, 16 * u, 22 * u), 1.4f * u, 1.4f * u, p); else c.drawCircle(26 * u, 19 * u, 3 * u, p); p.setStyle(Paint.Style.FILL); }
             }
-            RectF all = new RectF(8 * u, 28.5f * u, 40 * u, 38.5f * u);
-            p.setColor(clear.isEmpty() ? 0x26ffffff : VolumeLook.fill(clear, accent, clearTheme));
-            c.drawRoundRect(all, 5 * u, 5 * u, p);
-            if (VolumeLook.edge(clear, clearTheme) != 0) {
-                p.setColor(VolumeLook.edge(clear, clearTheme));
-                p.setStyle(Paint.Style.STROKE);
-                p.setStrokeWidth(.35f * u);
-                c.drawRoundRect(all, 5 * u, 5 * u, p);
-                p.setStyle(Paint.Style.FILL);
-            }
+            p.setColor(clear.isEmpty() ? 0x26000000 : VolumeLook.fill(clear, accent, clearTheme));
+            c.drawCircle(24 * u, 34.5f * u, 6.2f * u, p);
+            int ring = clear.isEmpty() ? 0xffffffff : VolumeLook.edge(clear, clearTheme);
+            p.setStyle(Paint.Style.STROKE);
+            p.setStrokeWidth(.4f * u);
+            p.setColor(ring);
+            if (ring != 0) c.drawCircle(24 * u, 34.5f * u, 6 * u, p);
             p.setColor(0xffffffff);
-            c.drawRoundRect(new RectF(15 * u, 32.5f * u, 33 * u, 34.6f * u), u, u, p);
+            p.setStrokeWidth(.8f * u);
+            c.drawLine(22.2f * u, 32.7f * u, 25.8f * u, 36.3f * u, p);
+            c.drawLine(25.8f * u, 32.7f * u, 22.2f * u, 36.3f * u, p);
+            p.setStyle(Paint.Style.FILL);
             for (int i = 0; i < 3; i++) {
                 float x = (12 + 12 * i) * u, y = 50 * u;
                 Bitmap b = nav && extra.length > 5 ? extra[3 + i] : null;
