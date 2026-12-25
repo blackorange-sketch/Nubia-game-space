@@ -2098,11 +2098,14 @@ public class MainActivity extends Activity {
                 else if (!bound.await(6, java.util.concurrent.TimeUnit.SECONDS) || svc[0] == null) log.append("service did not connect\n");
                 else {
                     // The adapter's apply method has a different transaction number in each firmware build, so find it on this
-                    // phone: call each transaction with our content URI and read which one the service logs as the export copy
-                    // (applyThemeFromExport → copyFileForExport → CopyFileTask). Then remember it so later applies are one call.
+                    // phone: call each transaction with our content URI and read which one the service logs as applyThemeFromExport
+                    // (it logs "applyThemeFromExportInternal"/"copyFileForExport" and forwards the theme to the system). Other
+                    // copy methods (CopyFileTask = live wallpaper only) are NOT it. Remember the right code so next time is one call.
+                    try { Thread.sleep(1600); } catch (InterruptedException ignore) {} // let the adapter bind to com.zte.beautify first
                     int saved = prefs().getInt("exportCode", 0);
                     int found = saved;
                     if (found == 0 && !Shell.ready()) log.append("no Shizuku: cannot read the log to find the apply method\n");
+                    String grep = "logcat -d 2>/dev/null | grep -aiE 'applyThemeFromExportInternal|copyFileForExport|applyResopurceInternal|CopyFileTask|applyTheme in|applyFont|applyWallpaper|applyRingtone|Trial|AndroidRuntime|JavaBinder|Exception|Caused by' | grep -aivE 'Finsky|storage stats'";
                     for (int code = 1; found == 0 && Shell.ready() && code <= 18; code++) {
                         try { getApplicationContext().grantUriPermission(ADAPTER, android.net.Uri.parse(uri), Intent.FLAG_GRANT_READ_URI_PERMISSION); } catch (Throwable ignore) {}
                         Shell.run("logcat -c");
@@ -2110,11 +2113,12 @@ public class MainActivity extends Activity {
                         try { a.writeInterfaceToken("com.zte.beautifyadapter.IThemeApplyService"); a.writeString(uri); a.writeString(id); svc[0].transact(code, a, b, 0); b.readException(); }
                         catch (Throwable e) { }
                         finally { a.recycle(); b.recycle(); }
-                        try { Thread.sleep(450); } catch (InterruptedException ignore) {}
-                        String line = Shell.run("logcat -d 2>/dev/null | grep -aiE 'ThemeApplyService|copyFileForExport|CopyFileTask|ThemeManagerUtils' | tail -1 | sed 's/.*ThemeApplyService[^:]*: //;s/.*): //' | cut -c1-120").trim();
-                        log.append('c').append(code).append(": ").append(line.isEmpty() ? "-" : line).append('\n');
-                        String lc = line.toLowerCase();
-                        if (lc.contains("fromexport") || lc.contains("copyfileforexport") || lc.contains("copyfiletask")) found = code;
+                        try { Thread.sleep(600); } catch (InterruptedException ignore) {}
+                        String block = Shell.run(grep + " | tail -4 | sed 's/.*: //' | cut -c1-120").trim();
+                        String first = Shell.run(grep + " | head -1 | sed 's/.*: //' | cut -c1-90").trim();
+                        log.append('c').append(code).append(": ").append(first.isEmpty() ? "-" : first).append('\n');
+                        String lc = (block + first).toLowerCase();
+                        if (lc.contains("applythemefromexportinternal") || lc.contains("copyfileforexport")) found = code;
                     }
                     if (found > 0) {
                         // clean apply through the found transaction, nothing else running
@@ -2126,10 +2130,11 @@ public class MainActivity extends Activity {
                         catch (Throwable e) { log.append("transact ").append(found).append(": ").append(e.getClass().getSimpleName()).append('\n'); }
                         finally { a.recycle(); b.recycle(); }
                         boolean changed = done[0].await(25, java.util.concurrent.TimeUnit.SECONDS) && res[0] == 1;
-                        String detail = Shell.ready() ? Shell.run("logcat -d 2>/dev/null | grep -aiE 'ThemeApplyService|copyFileForExport|CopyFileTask|ThemeManagerUtils|multheme|FAIL' | tail -10 | sed 's/.*ThemeApplyService[^:]*: //;s/.*): //' | cut -c1-160").trim() : "";
+                        String detail = Shell.ready() ? Shell.run(grep + " | tail -12 | sed 's/.*ThemeApplyService[^:]*: //;s/.*): //' | cut -c1-160").trim() : "";
                         String dl = detail.toLowerCase();
-                        boolean finished = dl.contains("broadcast finish") && !dl.contains("fail") && !dl.contains("error") && !dl.contains("not exist");
-                        if (changed || finished) { prefs().edit().putInt("exportCode", found).apply(); return ""; }
+                        boolean failed = dl.contains("exception") || dl.contains("can not apply") || dl.contains("null or empty") || dl.contains("fail");
+                        boolean applied = dl.contains("copyfileforexport, finish") && !failed;
+                        if (changed || applied) { prefs().edit().putInt("exportCode", found).apply(); return ""; }
                         prefs().edit().remove("exportCode").apply();
                         log.append("apply via code ").append(found).append(", THEME_CHANGED=").append(res[0]).append('\n').append(detail).append('\n');
                     }
