@@ -39,7 +39,9 @@ final class Importer {
     int noteCorner, sun;        // corners in tenths of a dp; colour of the signs on the brightness slider
     int tileOpacity;            // of those tiles, percent
     private boolean whiteTiles;
-    boolean darkTiles;          // its tiles are drawn black: pictures win over the colours
+    int[] skin;                 // how its panel is painted, null: it does not say
+    private final int[] drawn = new int[Skin.PARTS], from = new int[Skin.PARTS]; // from: which source each part came from, the higher the better
+    private int trackColour, levelColour, veilColour, volumeAccent, anySign, plain;
     boolean mono;               // a black-and-white theme: its accent is grey on purpose
     private boolean named, grey, clearNight;
     private int sign;
@@ -108,7 +110,8 @@ final class Importer {
         mono = grey && !named;
         accent = mono ? ThemeBuilder.MONO : strongest(); // stray reds of warnings are not its accent
         if (mono) switchOn = 0;
-        if (whiteTiles && !darkTiles) tileSign = sign;
+        skin();
+        if (whiteTiles) tileSign = sign;
     }
 
     private void walk(InputStream in, String at, int depth) throws IOException {
@@ -181,6 +184,7 @@ final class Importer {
         }
         if (low.contains("com.android.systemui/") && lb.equals("notification_item_bg.9")) { plate(low, b); return; }
         if (low.contains("systemui") && low.endsWith(".png") && lb.equals("btn_clear_all") && low.contains("nightmode/")) { button(low, b); return; }
+        if (low.contains("systemui") && low.endsWith(".png")) panel(low, lb.replace(".9", ""), b);
         if (low.contains("nightmode/")) return;
         boolean ui = low.contains("systemui");
         if (ui && low.endsWith(".png") && lb.matches("stat_sys_signal_[0-5]|stat_sys_wifi_signal_[0-4]|stat_sys_battery")) { write(new File(parts, lb + ".png"), b); status++; return; }
@@ -197,8 +201,6 @@ final class Importer {
             return;
         }
         if (ui && low.endsWith(".png") && !low.endsWith(".9.png") && lb.equals("qs_background_enabled")) {
-            int[] c = card(low, b);
-            darkTiles = c != null && c[0] >>> 24 > 0x80 && Tone.light(c[0]) < .2f && Tone.vivid(c[0]) < .1f; // of several the last: the plugin draws the panel
             write(new File(parts, "tile.png"), b); return; }
         if (low.contains("com.android.settings/") && low.endsWith(".png")) {
             for (int i = 0; i < SETTINGS.length; i++) for (int k = 1; k < SETTINGS[i].length; k++) {
@@ -266,6 +268,53 @@ final class Importer {
         return odd < all * .02f;
     }
 
+    // HyperOS draws the panel from the plugin, and the panel is always dark: such pictures win
+    private void panel(String low, String n, byte[] b) {
+        int part = n.equals("qs_background_enabled") ? Skin.LEFT : n.equals("toggle_slider_background") ? Skin.TRACK : n.equals("toggle_slider_progress_background") ? Skin.LEVEL_A
+                : n.equals("media_player_background") ? Skin.PLAYER : n.matches("miui_volume_expand_background(_cc)?") ? Skin.VEIL : -1;
+        if (part < 0) return;
+        int rank = 1 + (low.contains("systemui.plugin/") ? 2 : 0) + (low.contains("nightmode/") ? 1 : 0);
+        if (rank < from[part]) return;
+        int[] c = null;
+        Bitmap m = decode(b, 4000);
+        if (m != null) {
+            int w = m.getWidth(), h = m.getHeight();
+            int[] p = new int[w * h];
+            m.getPixels(p, 0, w, 0, 0, w, h);
+            m.recycle();
+            c = Skin.paint(p, w, h, scale(low));
+        }
+        if (c == null) return;
+        from[part] = rank;
+        boolean ring = c[Skin.RING] != 0;
+        if (part == Skin.LEFT) {
+            float k = ring ? .55f : 1; // a ring cannot be drawn there: its colours fill the tile, lighter
+            drawn[Skin.LEFT] = Skin.fade(c[0], k); drawn[Skin.RIGHT] = Skin.fade(c[1], k); drawn[Skin.ROUND] = c[5];
+        } else if (part == Skin.TRACK) { drawn[Skin.TRACK] = ring ? 0x01000000 : c[0]; drawn[Skin.TRACK_EDGE] = c[2]; drawn[Skin.TRACK_WIDTH] = c[3]; }
+        else if (part == Skin.LEVEL_A) {
+            drawn[Skin.LEVEL_A] = ring ? 0 : c[0]; drawn[Skin.LEVEL_B] = ring ? 0 : c[1];
+            drawn[Skin.LEVEL_EDGE] = ring ? c[0] : c[2]; drawn[Skin.LEVEL_WIDTH] = ring ? 40 : c[3];
+        } else drawn[part] = ring ? 0 : c[0];
+    }
+
+    private void skin() {
+        if (drawn[Skin.TRACK] == 0) drawn[Skin.TRACK] = trackColour;
+        if (drawn[Skin.LEVEL_A] == 0 && drawn[Skin.LEVEL_EDGE] == 0) drawn[Skin.LEVEL_A] = levelColour;
+        if (drawn[Skin.LEFT] == 0 && plain >>> 24 > 0x20) drawn[Skin.LEFT] = drawn[Skin.RIGHT] = plain;
+        if (drawn[Skin.VEIL] == 0) drawn[Skin.VEIL] = veilColour;
+        drawn[Skin.SLIDER] = volumeAccent;
+        int l = drawn[Skin.LEFT];
+        if (l != 0) {
+            drawn[Skin.SIGN] = Skin.seen(anySign, drawn[Skin.RIGHT]) ? Skin.readable(anySign, l) : Skin.readable(0, l);
+            whiteTiles = l >>> 24 > 0x70 && Tone.light(l) > .85f && Tone.light(drawn[Skin.RIGHT]) > .85f; // pictures win over the names of colours
+            if (whiteTiles && sign == 0) sign = accent != 0 ? accent : 0xff303136;
+            if (whiteTiles) tileOpacity = Math.round((l >>> 24) / 2.55f);
+        }
+        for (int x : drawn) if (x != 0) skin = drawn;
+    }
+
+    private static float scale(String low) { return low.contains("xxxhdpi") ? 4 : low.contains("xxhdpi") ? 3 : low.contains("nxhdpi") || low.contains("440dpi") ? 2.75f : low.contains("xhdpi") ? 2 : 3; }
+
     private static int[] card(String low, byte[] b) {
         Bitmap m = decode(b, 4000);
         if (m == null) return null;
@@ -273,8 +322,7 @@ final class Importer {
         int[] p = new int[w * h];
         m.getPixels(p, 0, w, 0, 0, w, h);
         m.recycle();
-        float scale = low.contains("xxxhdpi") ? 4 : low.contains("xxhdpi") ? 3 : low.contains("nxhdpi") || low.contains("440dpi") ? 2.75f : low.contains("xhdpi") ? 2 : 3;
-        return NoteLook.card(p, w, h, scale);
+        return NoteLook.card(p, w, h, scale(low));
     }
 
     // its text is white here, so the field stays dark or see-through
@@ -474,6 +522,14 @@ final class Importer {
             int c = (int) Long.parseLong(h, 16);
             if (h.length() == 6) c |= 0xff000000;
             if (n.equals("toggle_slider_icon_color") && sun == 0 && !low.contains("nightmode/")) sun = c | 0xff000000;
+            if (low.contains("systemui")) switch (n) { // the plugin and the night mode come last and win
+                case "toggle_slider_progress_background_color": trackColour = c; break;
+                case "toggle_slider_progress_color": levelColour = c; break;
+                case "miui_volume_bg_color": veilColour = c; break;
+                case "miui_volume_color_accent": volumeAccent = c | 0xff000000; break;
+                case "qs_icon_enabled_color": anySign = c | 0xff000000; break;
+                case "qs_enabled_color": plain = c; break;
+            }
             if (n.equals("qs_enabled_color") && tileOpacity == 0) tileOpacity = Math.round((c >>> 24) / 2.55f);
             if (n.equals("qs_enabled_color") || n.equals("qs_card_enabled_color")) whiteTiles |= c >>> 24 > 0xa0 && Tone.light(c) > .85f;
             if (n.equals("qs_icon_enabled_color") && sign == 0 && Tone.light(c) < .75f) sign = c | 0xff000000;

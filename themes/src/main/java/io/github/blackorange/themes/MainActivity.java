@@ -71,6 +71,7 @@ public class MainActivity extends Activity {
         String note = ""; // plate of notifications, see NoteLook
         int noteOpacity = 0;
         int[] noteTheme; // colours of the imported one
+        int[] skin;      // how its panel is painted, see Skin
         String volume = "", clear = ""; // volume panel and the button that clears notifications, see VolumeLook
         int volumeOpacity = 0, slider = 0;
         int[] clearTheme;
@@ -172,6 +173,8 @@ public class MainActivity extends Activity {
                 d.volume = o.optString("volume"); d.volumeOpacity = o.optInt("volumeOpacity"); d.slider = o.optInt("slider"); d.clear = o.optString("clear"); d.volumeIcons = o.optBoolean("volumeIcons", true); d.bar = o.optBoolean("bar", true);
                 JSONArray ct = o.optJSONArray("clearTheme");
                 if (ct != null && ct.length() == 2) d.clearTheme = new int[]{ct.optInt(0), ct.optInt(1)};
+                JSONArray sk = o.optJSONArray("skin");
+                if (sk != null && sk.length() == Skin.PARTS) { d.skin = new int[Skin.PARTS]; for (int j = 0; j < Skin.PARTS; j++) d.skin[j] = sk.optInt(j); }
                 JSONArray nt = o.optJSONArray("noteTheme");
                 if (nt != null && nt.length() == NoteLook.PARTS) { d.noteTheme = new int[NoteLook.PARTS]; for (int j = 0; j < NoteLook.PARTS; j++) d.noteTheme[j] = nt.optInt(j); } d.opacity = o.optInt("opacity"); d.dim = o.optInt("dim", -1); d.glyphs = o.optInt("glyphs"); d.tone = o.optString("tone"); d.n = o.optInt("n");
                 d.icons = o.optString("icons"); d.pack = o.optString("pack"); d.status = o.optString("status"); d.inApps = o.optBoolean("inApps", true);
@@ -191,7 +194,7 @@ public class MainActivity extends Activity {
         JSONArray a = new JSONArray();
         try {
             for (Design d : designs) a.put(new JSONObject().put("key", d.key).put("name", d.name).put("shape", d.shape).put("id", d.id)
-                    .put("accent", d.accent).put("tiles", d.tiles).put("size", d.size).put("knobs", new JSONObject(d.knobs)).put("panel", d.panel).put("note", d.note).put("clock", d.clock).put("clockTint", d.clockTint).put("clockSize", d.clockSize).put("noteOpacity", d.noteOpacity).put("sun", d.sun).put("noteTheme", d.noteTheme == null ? JSONObject.NULL : new JSONArray(d.noteTheme)).put("opacity", d.opacity).put("dim", d.dim).put("glyphs", d.glyphs).put("tone", d.tone).put("n", d.n)
+                    .put("accent", d.accent).put("tiles", d.tiles).put("size", d.size).put("knobs", new JSONObject(d.knobs)).put("panel", d.panel).put("note", d.note).put("clock", d.clock).put("clockTint", d.clockTint).put("clockSize", d.clockSize).put("noteOpacity", d.noteOpacity).put("sun", d.sun).put("skin", d.skin == null ? JSONObject.NULL : new JSONArray(d.skin)).put("noteTheme", d.noteTheme == null ? JSONObject.NULL : new JSONArray(d.noteTheme)).put("opacity", d.opacity).put("dim", d.dim).put("glyphs", d.glyphs).put("tone", d.tone).put("n", d.n)
                     .put("volume", d.volume).put("volumeOpacity", d.volumeOpacity).put("slider", d.slider).put("clear", d.clear).put("volumeIcons", d.volumeIcons).put("bar", d.bar).put("clearTheme", d.clearTheme == null ? JSONObject.NULL : new JSONArray(d.clearTheme))
                     .put("icons", d.icons).put("pack", d.pack).put("status", d.status).put("inApps", d.inApps).put("switches", d.switches).put("rest", d.rest).put("aod", d.aod).put("aodClock", d.aodClock).put("parts", d.parts).put("switchOn", d.switchOn).put("font", d.font).put("keep", new JSONArray(d.keep)));
         } catch (Exception ignored) {}
@@ -881,7 +884,7 @@ public class MainActivity extends Activity {
 
     String noteName(String k) { return k.equals(NoteLook.THEME) ? t("From the theme", "З теми") : k.isEmpty() ? t("Phone's own", "Стокова") : k.equals(NoteLook.GLASS) ? t("Glass", "Скляна") : t("Accent", "У колір акценту"); }
 
-    String lookName(String k) { return k.isEmpty() ? t("Coloured", "Кольорові") : k.equals(PanelLook.WHITE) ? t("White", "Білі") : k.equals(PanelLook.DARK) ? t("Black", "Чорні") : t("Glass", "Скляні"); }
+    String lookName(String k) { return k.isEmpty() ? t("Coloured", "Кольорові") : k.equals(PanelLook.WHITE) ? t("White", "Білі") : k.equals(PanelLook.DARK) ? t("Black", "Чорні") : k.equals(PanelLook.THEME) ? t("From the theme:", "З теми:") : t("Glass", "Скляні"); }
 
     // one button, always at the bottom: builds the theme and applies it
     void footer() {
@@ -937,7 +940,7 @@ public class MainActivity extends Activity {
             extraRow = Extras.row(partsDir(cur));
             bar = Pictures.hasStatus(partsDir(cur)) ? Pictures.sample(partsDir(cur)) : new Bitmap[0];
         }
-        for (Preview p : previews) { p.bar = bar; p.accent = cur.accent; p.tiles = tiles(); p.look = cur.panel; p.opacity = cur.opacity; p.dim = cur.dim; p.knobs = cur.knobs; p.note = cur.note; p.noteOpacity = cur.noteOpacity; p.noteTheme = cur.noteTheme; p.volume = cur.volume; p.volumeOpacity = cur.volumeOpacity; p.slider = cur.slider != 0 ? cur.slider : cur.accent; p.clear = cur.clear; p.clearTheme = cur.clearTheme; p.volumeIcons = cur.volumeIcons; p.nav = cur.bar; p.small = cur.parts; p.extra = extra; p.extraRow = extraRow; p.clockSize = cur.clockSize; p.digits = p.page == 4 ? digits() : null; p.shape = cur.shape; p.wallpaper = wall; p.status = cur.status; p.switches = cur.switches; p.icons = sample; p.invalidate(); }
+        for (Preview p : previews) { p.bar = bar; p.accent = cur.accent; p.tiles = tiles(); p.look = cur.panel; p.skin = cur.skin; p.opacity = cur.opacity; p.dim = cur.dim; p.knobs = cur.knobs; p.note = cur.note; p.noteOpacity = cur.noteOpacity; p.noteTheme = cur.noteTheme; p.volume = cur.volume; p.volumeOpacity = cur.volumeOpacity; p.slider = cur.slider != 0 ? cur.slider : cur.accent; p.clear = cur.clear; p.clearTheme = cur.clearTheme; p.volumeIcons = cur.volumeIcons; p.nav = cur.bar; p.small = cur.parts; p.extra = extra; p.extraRow = extraRow; p.clockSize = cur.clockSize; p.digits = p.page == 4 ? digits() : null; p.shape = cur.shape; p.wallpaper = wall; p.status = cur.status; p.switches = cur.switches; p.icons = sample; p.invalidate(); }
         if (shapes != null) shapes.removeAllViews();
         if (shapes != null) for (String k : Shapes.KEYS) {
             View v = new View(this) {
@@ -952,8 +955,9 @@ public class MainActivity extends Activity {
             shapes.addView(v, new LinearLayout.LayoutParams(0, dp(52), 1));
         }
         if (looks != null) looks.removeAllViews();
-        if (looks != null) for (String k : new String[]{"", PanelLook.WHITE, PanelLook.DARK, PanelLook.GLASS}) {
-            TextView c = chip(k.isEmpty() ? t("Coloured", "Кольорові") : k.equals(PanelLook.WHITE) ? t("White, as in MIUI", "Білі як у MIUI") : k.equals(PanelLook.DARK) ? t("Black", "Чорні") : t("Glass", "Скляні"), x -> { cur.panel = k; cur.opacity = 0; refresh(false); });
+        if (looks != null) for (String k : new String[]{"", PanelLook.THEME, PanelLook.WHITE, PanelLook.DARK, PanelLook.GLASS}) {
+            if (k.equals(PanelLook.THEME) && !Skin.has(cur.skin, Skin.LEFT)) continue;
+            TextView c = chip(k.isEmpty() ? t("Coloured", "Кольорові") : k.equals(PanelLook.WHITE) ? t("White, as in MIUI", "Білі як у MIUI") : k.equals(PanelLook.DARK) ? t("Black", "Чорні") : k.equals(PanelLook.THEME) ? t("From the theme", "З теми") : t("Glass", "Скляні"), x -> { cur.panel = k; cur.opacity = 0; refresh(false); });
             c.setBackground(box(CARD, k.equals(cur.panel) ? cur.accent : LINE));
             looks.addView(c);
         }
@@ -1543,7 +1547,14 @@ public class MainActivity extends Activity {
                 if (im.note != null) { d.note = NoteLook.THEME; d.noteTheme = im.note; d.knobs.put("notes", Math.max(20, Math.min(115, Math.round(im.noteCorner * 10 / 28f)))); }
                 d.sun = im.sun;
                 if (im.clear != null) { d.clear = VolumeLook.THEME; d.clearTheme = im.clear; }
-                if (im.darkTiles) { d.panel = PanelLook.DARK; d.volume = VolumeLook.DARK; d.slider = 0xffffffff; }
+                d.skin = im.skin;
+                if (Skin.has(im.skin, Skin.VEIL)) { // its volume panel: glass in most themes, and white signs need it darkened
+                    int v = im.skin[Skin.VEIL];
+                    boolean glass = v >>> 24 < 0x80;
+                    if (glass || Tone.light(v) < .4f) { d.volume = VolumeLook.DARK; d.volumeOpacity = glass ? 50 : 85; if (Skin.has(im.skin, Skin.SLIDER)) d.slider = im.skin[Skin.SLIDER]; }
+                }
+                if (Skin.has(im.skin, Skin.ROUND) && im.skin[Skin.ROUND] < 92) d.knobs.put("round", Math.max(20, im.skin[Skin.ROUND]));
+                if (im.tileSign == 0 && Skin.has(im.skin, Skin.LEFT)) d.panel = PanelLook.THEME;
                 else if (im.tileSign != 0) { d.panel = PanelLook.WHITE; d.tiles = im.tileSign; d.opacity = Math.min(78, im.tileOpacity); }
                 d.font = im.font;
                 d.inApps = true;
@@ -1586,7 +1597,7 @@ public class MainActivity extends Activity {
         if (Extras.hasVolume(p) || Extras.has(p, "nav_") || Extras.has(p, "btn_") || from.clearTheme != null) { names.add(t("Volume, navigation and buttons", "Гучність, навігація, кнопки")); keys.add("extra"); }
         if (im.clock) { names.add(t("Clock digits", "Цифри годинника")); keys.add("digit_"); }
         if (from.noteTheme != null) { names.add(t("Plate of notifications", "Підкладка сповіщень")); keys.add("note"); }
-        if (!from.panel.isEmpty()) { names.add(from.panel.equals(PanelLook.DARK) ? t("Black panel tiles", "Чорні плитки шторки") : t("White panel tiles", "Білі плитки шторки")); keys.add("panel"); }
+        if (!from.panel.isEmpty()) { names.add(t("Look of the panel and volume", "Вигляд шторки й гучності")); keys.add("panel"); }
         if (Pictures.hasSettings(p)) { names.add(t("Settings icons", "Значки Налаштувань")); keys.add("set_"); }
         if (im.aod) { names.add("AOD"); keys.add("aod"); }
         if (im.film > 0) { names.add(t("Animation for the transition", "Анімація для переходу")); keys.add("film"); }
@@ -1608,7 +1619,7 @@ public class MainActivity extends Activity {
                             to.volumeIcons = to.bar = true;
                             if (from.clearTheme != null) { to.clear = from.clear; to.clearTheme = from.clearTheme; }
                         }
-                        else if (k.equals("panel")) { to.sun = from.sun; to.panel = from.panel; to.opacity = from.opacity; to.tiles = from.tiles; if (from.panel.equals(PanelLook.DARK)) { to.volume = from.volume; to.slider = from.slider; } }
+                        else if (k.equals("panel")) { to.sun = from.sun; to.panel = from.panel; to.opacity = from.opacity; to.tiles = from.tiles; to.skin = from.skin; to.volume = from.volume; to.volumeOpacity = from.volumeOpacity; to.slider = from.slider; Integer q = from.knobs.get("round"); if (q != null) to.knobs.put("round", q); }
                         else if (k.equals("aod")) { String n = from.aod.equals("owngif") ? "aodgif" : "aod"; if (file(from, n).renameTo(file(to, n))) to.aod = from.aod; }
                         else {
                             move(p, partsDir(to), k);
@@ -1862,6 +1873,7 @@ public class MainActivity extends Activity {
         d.note = c.note;
         d.noteOpacity = c.noteOpacity;
         d.noteTheme = c.noteTheme;
+        d.skin = c.skin;
         d.volume = c.volume;
         d.volumeOpacity = c.volumeOpacity;
         d.slider = c.slider;
@@ -1913,7 +1925,7 @@ public class MainActivity extends Activity {
         p.bar = c.status.equals("import") ? Pictures.sample(partsDir(c)) : new Bitmap[0];
         p.switches = c.switches;
         p.icons = sample;
-        p.accent = c.accent; p.tiles = c.tiles != 0 ? c.tiles : c.accent; p.look = c.panel; p.opacity = c.opacity; p.dim = c.dim; p.knobs = c.knobs; p.shape = c.shape; p.wallpaper = wall;
+        p.accent = c.accent; p.tiles = c.tiles != 0 ? c.tiles : c.accent; p.look = c.panel; p.skin = c.skin; p.opacity = c.opacity; p.dim = c.dim; p.knobs = c.knobs; p.shape = c.shape; p.wallpaper = wall;
         int[] order = {1, 0, 2}; // preview02 is the cover
         for (int i = 0; i < 3; i++) d.extra.put("preview/preview0" + (i + 1) + ".jpg", p.jpeg(order[i]));
         File w = new File(getFilesDir(), "wall_" + c.key + ".jpg");

@@ -80,6 +80,7 @@ final class ThemeBuilder {
         String note = "";         // plate of notifications, see NoteLook
         int noteOpacity = 0;
         int[] noteTheme;          // colours of an imported one
+        int[] skin;               // how the panel of an imported theme is painted, see Skin
         String volume = "";       // veil of the volume panel, see VolumeLook
         int volumeOpacity = 0, slider = 0; // percent; colour of its slider, 0 = the accent
         String clear = "";        // button that clears notifications
@@ -270,10 +271,17 @@ final class ThemeBuilder {
         Map<String, String> links = new LinkedHashMap<>(); // file -> layers:name of the picture it shows
         drawables(t, b, files, d);
         if (pkg.equals("com.android.systemui")) StatusIcons.add(d.status, t, b, files);
-        if (pkg.equals("com.android.systemui")) PanelLook.add(d.panel, d.tiles != 0 ? d.tiles : d.accent, d.opacity, d.dim, Knobs.get(d.sizes, "round"), d.sun, d.labelFont, t, b, files);
+        if (pkg.equals("com.android.systemui")) PanelLook.add(d.panel, d.tiles != 0 ? d.tiles : d.accent, d.opacity, d.dim, Knobs.get(d.sizes, "round"), d.sun, d.skin, d.labelFont, t, b, files);
         if (pkg.equals("com.android.systemui")) Knobs.add(d.sizes, b);
         if (pkg.equals("com.android.systemui")) for (Map.Entry<String, Float> e : d.dimens.entrySet()) { b.remove("dimen", e.getKey()); b.add("dimen", e.getKey(), Arsc.config(false, 0), 5, Arsc.dp(e.getValue())); }
-        if (pkg.equals("com.android.systemui")) NoteLook.add(d.note, d.noteOpacity, d.accent, d.noteTheme, t, b, files);
+        if (pkg.equals("com.android.systemui")) {
+            NoteLook.add(d.note, d.noteOpacity, d.accent, d.noteTheme, t, b, files);
+            List<Arsc.Variant> player = t.colors.get("media_notification_bg_color_zte"); // by day its text is dark, and themes draw it for the dark panel
+            if (d.note.equals(NoteLook.THEME) && Skin.has(d.skin, Skin.PLAYER) && player != null) {
+                b.remove("color", "media_notification_bg_color_zte");
+                for (Arsc.Variant v : player) b.add("color", "media_notification_bg_color_zte", v.config, Arsc.ARGB8, v.night() ? NoteLook.usable(d.skin[Skin.PLAYER], true) : NoteLook.fill(d.note, d.noteOpacity, d.accent, false, d.noteTheme));
+            }
+        }
         if (pkg.equals("com.android.systemui")) {
             VolumeLook.add(d.volume, d.volumeOpacity, d.slider, t, b, files);
             VolumeLook.button(d.clear, d.accent, d.clearTheme, t, b, files);

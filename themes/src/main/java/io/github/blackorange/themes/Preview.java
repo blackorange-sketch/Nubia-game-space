@@ -21,7 +21,7 @@ final class Preview extends View {
     int clockSize = 100;
     String note = ""; // plate of notifications
     int noteOpacity;
-    int[] noteTheme;
+    int[] noteTheme, skin;
     int opacity, dim = -1;
     String volume = "", clear = ""; // see VolumeLook
     int volumeOpacity, slider;
@@ -87,7 +87,10 @@ final class Preview extends View {
                 c.drawCircle(x + 8.25f * u, y + 8.25f * u, 3.4f * u, p);
             }
         } else if (page == 1) {
-            int on = PanelLook.plate(look, tiles, opacity), sign = look.isEmpty() ? 0xffffffff : PanelLook.sign(look, tiles);
+            int on = PanelLook.plate(look, tiles, opacity, skin, false), sign = look.isEmpty() ? 0xffffffff : PanelLook.sign(look, tiles, skin);
+            boolean themed = PanelLook.themed(look, skin);
+            int end = PanelLook.plate(look, tiles, opacity, skin, true);
+            if (end != on) on = on & 0xff000000 | Tone.mix(on, end, .5f) & 0xffffff; // a gradient: its middle
             c.drawColor(Math.round(255 * (.42f + .0077f * (dim < 0 ? PanelLook.DIM : dim))) << 24);
             p.setColor(0xffffffff);
             p.setTextSize(13 * u * Knobs.get(knobs, "clock") / 100f);
@@ -103,9 +106,9 @@ final class Preview extends View {
             }
             p.setColor(on);
             c.drawRoundRect(new RectF(6.2f * u, 79.2f * u, 17.8f * u, 90.8f * u), 5.8f * u * round, 5.8f * u * round, p);
-            p.setColor(0x60ffffff);
+            p.setColor(themed && skin[Skin.TRACK] != 0 ? skin[Skin.TRACK] : 0x60ffffff);
             c.drawRoundRect(new RectF(22 * u, 79.5f * u, 93 * u, 90.5f * u), 5.5f * u * round, 5.5f * u * round, p);
-            p.setColor(0xffe6e6e6);
+            p.setColor(themed && skin[Skin.LEVEL_A] != 0 ? skin[Skin.LEVEL_A] : 0xffe6e6e6);
             c.drawRoundRect(new RectF(22 * u, 79.5f * u, 50 * u, 90.5f * u), 5.5f * u * round, 5.5f * u * round, p);
             for (int i = 0; i < 12; i++) {
                 float x = (14.5f + 23.7f * (i % 4)) * u, y = (106 + 28 * (i / 4)) * u;
