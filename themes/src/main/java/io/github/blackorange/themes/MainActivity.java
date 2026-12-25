@@ -888,7 +888,7 @@ public class MainActivity extends Activity {
         TextView apply = text(t("Apply", "Застосувати"), 15, TEXT, true);
         apply.setBackground(box(CARD, LINE));
         install.setOnClickListener(x -> install());
-        apply.setOnClickListener(x -> { if (needZte()) { if (Shell.ready()) applyNow(); else page(1); } });
+        apply.setOnClickListener(x -> { if (needZte()) applyNow(); });
         for (TextView v : new TextView[]{install, apply}) {
             v.setGravity(Gravity.CENTER);
             LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(0, dp(50), 1);
@@ -1842,12 +1842,9 @@ public class MainActivity extends Activity {
                     build();
                     AlertDialog.Builder b = new AlertDialog.Builder(this);
                     if (error != null) { b.setTitle(t("Not built", "Не зібрано")).setMessage(error).setPositiveButton("OK", null).show(); return; }
-                    if (Shell.ready()) b.setTitle(file).setMessage(t("Apply it now, without opening the themes app?", "Застосувати зараз, без відкривання програми тем?"))
+                    b.setTitle(file).setMessage(t("Apply it now, without opening the themes app?", "Застосувати зараз, без відкривання програми тем?"))
                             .setPositiveButton(t("Apply now", "Застосувати зараз"), (a, x) -> applyNow())
                             .setNeutralButton(t("Open the page", "Відкрити сторінку"), (a, x) -> page(96)).show();
-                    else b.setTitle(file).setMessage(t("Tap this name on the page that opens. Then come back and press Apply.",
-                                    "Натисни цю назву на сторінці, що відкриється. Потім повернися й натисни «Застосувати»."))
-                            .setPositiveButton(t("Open the page", "Відкрити сторінку"), (a, x) -> page(96)).show();
                 });
             });
         });
@@ -2064,42 +2061,61 @@ public class MainActivity extends Activity {
     // Two ways, since which one a Shizuku phone allows differs: the broadcast the stock app sends, and a direct call to the
     // theme service like the font. The service itself checks no caller permission; the broadcast's sender needs a signature one
     // that the platform-signed shell holds
+    static final String ADAPTER = "com.zte.beautifyadapter";
+
+    // Applies the built theme straight from the app. The ZTE theme adapter has a service (ThemeApplyService) whose apply method
+    // is gated only by a normal permission we hold: it reads the theme file itself and forwards it with its own privileges, so no
+    // root is needed. Returns "" on success, else a short log. A broadcast is kept as a second try for rooted Shizuku
     String applyDirect(String id) {
         StringBuilder log = new StringBuilder();
         int[] res = {-1};
-        java.util.concurrent.CountDownLatch[] done = {new java.util.concurrent.CountDownLatch(1)};
-        android.content.BroadcastReceiver r = new android.content.BroadcastReceiver() {
-            @Override public void onReceive(android.content.Context c, Intent i) { res[0] = i.getBooleanExtra("change_result", false) ? 1 : 0; done[0].countDown(); }
+        java.util.concurrent.CountDownLatch done = new java.util.concurrent.CountDownLatch(1);
+        android.content.BroadcastReceiver br = new android.content.BroadcastReceiver() {
+            @Override public void onReceive(android.content.Context c, Intent i) { res[0] = i.getBooleanExtra("change_result", false) ? 1 : 0; done.countDown(); }
         };
-        android.content.IntentFilter f = new android.content.IntentFilter("com.mifavor.intent.action.THEME_CHANGED");
-        if (Build.VERSION.SDK_INT >= 33) getApplicationContext().registerReceiver(r, f, android.content.Context.RECEIVER_EXPORTED); else getApplicationContext().registerReceiver(r, f);
+        android.content.IntentFilter rf = new android.content.IntentFilter("com.mifavor.intent.action.THEME_CHANGED");
+        if (Build.VERSION.SDK_INT >= 33) getApplicationContext().registerReceiver(br, rf, android.content.Context.RECEIVER_EXPORTED); else getApplicationContext().registerReceiver(br, rf);
+        String path = "/sdcard/Theme/" + id + ".zip";
+        android.content.ServiceConnection[] conn = {null};
         try {
-            Shell.run("logcat -c");
-            // 1) the broadcast the stock app uses
-            String uri = "content://" + ThemeProvider.AUTHORITY + "/" + id;
-            String out = Shell.run("am broadcast -a com.zte.theme.THEME_CHANGE --es THEME_ID '" + id + "' --eu THEME_URI '" + uri + "' -f 1");
-            log.append("broadcast: ").append(out.replaceAll("\\s+", " ")).append('\n');
-            boolean ok = done[0].await(12, java.util.concurrent.TimeUnit.SECONDS) && res[0] == 1;
-            // 2) a direct service call, trying each path the system might be able to read
-            Shell.run("cp '/sdcard/Theme/" + id + ".zip' /data/local/tmp/nt.zip; chmod 644 /data/local/tmp/nt.zip; chmod 755 /data/local/tmp");
-            String[] paths = {"/sdcard/Theme/" + id + ".zip", "/data/media/0/Theme/" + id + ".zip", "/data/local/tmp/nt.zip"};
-            for (String p : paths) {
-                if (ok) break;
-                res[0] = -1; done[0] = new java.util.concurrent.CountDownLatch(1);
-                try {
-                    android.os.IBinder sv = (android.os.IBinder) Class.forName("android.os.ServiceManager").getMethod("getService", String.class).invoke(null, "themes");
-                    if (sv == null) { log.append("themes service: null\n"); break; }
+            boolean adapter = false;
+            try { getPackageManager().getPackageInfo(ADAPTER, 0); adapter = true; } catch (Exception e) { log.append("adapter not installed\n"); }
+            if (adapter) {
+                final android.os.IBinder[] svc = {null};
+                final java.util.concurrent.CountDownLatch bound = new java.util.concurrent.CountDownLatch(1);
+                conn[0] = new android.content.ServiceConnection() {
+                    @Override public void onServiceConnected(ComponentName n, android.os.IBinder b) { svc[0] = b; bound.countDown(); }
+                    @Override public void onServiceDisconnected(ComponentName n) {}
+                };
+                Intent si = new Intent("com.zte.beautifyadapter.intent.action.THEME_APPLY_SERVICE").setPackage(ADAPTER);
+                boolean asked = false;
+                try { asked = getApplicationContext().bindService(si, conn[0], android.content.Context.BIND_AUTO_CREATE); }
+                catch (Throwable e) { log.append("bind: ").append(e.getClass().getSimpleName()).append(' ').append(e.getMessage()).append('\n'); }
+                if (!asked) log.append("bind refused (permission or service missing)\n");
+                else if (!bound.await(6, java.util.concurrent.TimeUnit.SECONDS) || svc[0] == null) log.append("service did not connect\n");
+                else {
                     android.os.Parcel a = android.os.Parcel.obtain(), b = android.os.Parcel.obtain();
-                    try { a.writeInterfaceToken("android.mifavor.IThemeService"); a.writeString(p); sv.transact(1, a, b, 0); b.readException(); }
+                    try {
+                        a.writeInterfaceToken("com.zte.beautifyadapter.IThemeApplyService");
+                        a.writeString(path); a.writeString(id);
+                        svc[0].transact(2, a, b, 0); b.readException();
+                        log.append("adapter applyThemeFromExport -> ").append(b.readInt()).append('\n');
+                    } catch (Throwable e) { log.append("transact: ").append(e.getClass().getSimpleName()).append(' ').append(e.getMessage()).append('\n'); }
                     finally { a.recycle(); b.recycle(); }
-                } catch (Throwable e) { log.append("transact ").append(p).append(": ").append(e.getClass().getSimpleName()).append(' ').append(e.getMessage()).append('\n'); continue; }
-                ok = done[0].await(20, java.util.concurrent.TimeUnit.SECONDS) && res[0] == 1;
-                log.append("transact ").append(p).append(" -> ").append(res[0] == 1 ? "applied" : res[0] == 0 ? "refused" : "no answer").append('\n');
+                    if (done.await(25, java.util.concurrent.TimeUnit.SECONDS) && res[0] == 1) return "";
+                }
             }
-            log.append("--- system log ---\n").append(Shell.run("logcat -d 2>/dev/null | grep -iE 'ThemeService|multheme|Permission Denial|requires.*THEME|SELinux.*themes|avc.*themes' | tail -40 | cut -c1-200"));
-            return ok ? "" : log.toString();
+            // second try: the broadcast the stock app uses; only a rooted Shizuku holds the signature permission to send it
+            String out = Shell.run("am broadcast -a com.zte.theme.THEME_CHANGE --es THEME_ID '" + id + "' --eu THEME_URI 'content://" + ThemeProvider.AUTHORITY + "/" + id + "' -f 1");
+            log.append("broadcast: ").append(out.replaceAll("\\s+", " ")).append('\n');
+            if (done.await(20, java.util.concurrent.TimeUnit.SECONDS) && res[0] == 1) return "";
+            log.append("result: ").append(res[0] == 1 ? "applied" : res[0] == 0 ? "the system refused it" : "no answer");
+            return log.toString();
         } catch (Throwable e) { return log.append("error: ").append(e.getClass().getSimpleName()).append(' ').append(e.getMessage()).toString(); }
-        finally { try { getApplicationContext().unregisterReceiver(r); } catch (Throwable ignore) {} }
+        finally {
+            try { getApplicationContext().unregisterReceiver(br); } catch (Throwable ignore) {}
+            try { if (conn[0] != null) getApplicationContext().unbindService(conn[0]); } catch (Throwable ignore) {}
+        }
     }
 
     void applyNow() {

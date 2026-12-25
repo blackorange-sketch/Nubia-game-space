@@ -5,6 +5,8 @@
     <uses-permission android:name="android.permission.QUERY_ALL_PACKAGES" tools:ignore="QueryAllPackagesPermission" />
     <!-- the theme file has to be in /sdcard/Theme, where ZTE Themes looks for it -->
     <uses-permission android:name="android.permission.MANAGE_EXTERNAL_STORAGE" tools:ignore="ScopedStorage" />
+    <!-- normal permission of the ZTE theme adapter: lets us ask its service to apply a built theme directly -->
+    <uses-permission android:name="com.zte.beautifyadapter.applytheme" />
     <!-- normal permission of the Chinese ZTE Themes app: opens its hidden import page -->
     <uses-permission android:name="zte.permission.PUSH_MESSAGE_3e4f5a41" />
 
