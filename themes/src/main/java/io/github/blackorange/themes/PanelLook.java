@@ -10,19 +10,28 @@ final class PanelLook {
     static final String WHITE = "white", GLASS = "glass";
     static final int SUN = 0xffff9d00;
 
-    static int plate(String look) { return look.equals(WHITE) ? 0xe6ffffff : 0x73ffffff; }
+    static final int DIM = 35; // percent of black ZTE lays over the blurred screen behind the panel
+
+    static int solid(String look) { return look.isEmpty() ? 100 : look.equals(WHITE) ? 90 : 45; } // usual opacity, percent
+    // opacity: 0 = the usual one
+    static int plate(String look, int tiles, int opacity) {
+        return Math.round(2.55f * (opacity > 0 ? opacity : solid(look))) << 24 | (look.isEmpty() ? tiles : 0xffffff) & 0xffffff;
+    }
     static int sign(String look, int tiles) { return look.equals(WHITE) ? tiles : 0xffffffff; }
 
     // tiles: the colour chosen for the panel; font: family of the tile labels on this phone
-    static void add(String look, int tiles, String font, Arsc.Table t, Arsc.Builder b, Map<String, byte[]> files) {
+    static void add(String look, int tiles, int opacity, int dim, String font, Arsc.Table t, Arsc.Builder b, Map<String, byte[]> files) {
+        if (dim >= 0) colour(t, b, "mfv_gauss_mask_color", Math.round(2.55f * dim) << 24); // SystemUI reads it once, when it starts
+        if (look.isEmpty() && opacity == 0) return;
+        int plate = plate(look, tiles, opacity);
+        for (String n : new String[]{"mfv_qs_tile_bg_circle_on", "mfv_qs_tile_bg_circle_on_left", "mfv_qs_tile_bg_circle_on_right"}) colour(t, b, n, plate);
         if (look.isEmpty()) return;
-        for (String n : new String[]{"mfv_qs_tile_bg_circle_on", "mfv_qs_tile_bg_circle_on_left", "mfv_qs_tile_bg_circle_on_right"}) colour(t, b, n, plate(look));
         colour(t, b, "mfv_qs_icon_on", sign(look, tiles));
         colour(t, b, "mifavor_qs_progressbar_icon_color", look.equals(WHITE) ? SUN : 0xffffffff);
         // the slider: a thin frame, a thick one up to the level
         byte[] plain = Arsc.config(false, 0);
         if (one(t, "brightness_progress")) file(b, files, "brightness_progress", plain, slider());
-        if (one(t, "brightness_auto_checked")) file(b, files, "brightness_auto_checked", plain, auto(plate(look), sign(look, tiles)));
+        if (one(t, "brightness_auto_checked")) file(b, files, "brightness_auto_checked", plain, auto(plate, sign(look, tiles)));
         if (look.equals(WHITE)) {
             int family = b.string(font);
             b.bag("style", "TextAppearance.QS.TileLabel", plain, 0, new int[][]{ // everything the original sets, and the shadow; by attribute id

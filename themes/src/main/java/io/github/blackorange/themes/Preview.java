@@ -15,6 +15,7 @@ import java.io.ByteArrayOutputStream;
 final class Preview extends View {
     int accent, tiles, page;
     String shape = "squircle";
+    int opacity, dim = -1;
     String look = ""; // of the panel tiles
     String status = "", switches = "";
     Bitmap wallpaper;
@@ -71,8 +72,8 @@ final class Preview extends View {
                 c.drawCircle(x + 8.25f * u, y + 8.25f * u, 3.4f * u, p);
             }
         } else if (page == 1) {
-            int on = look.isEmpty() ? tiles : PanelLook.plate(look), sign = look.isEmpty() ? 0xffffffff : PanelLook.sign(look, tiles);
-            c.drawColor(0xb0000000);
+            int on = PanelLook.plate(look, tiles, opacity), sign = look.isEmpty() ? 0xffffffff : PanelLook.sign(look, tiles);
+            c.drawColor(Math.round(255 * (.42f + .0077f * (dim < 0 ? PanelLook.DIM : dim))) << 24);
             p.setColor(0xffffffff);
             p.setTextSize(13 * u);
             c.drawText("10:00", 7 * u, 26 * u, p);
