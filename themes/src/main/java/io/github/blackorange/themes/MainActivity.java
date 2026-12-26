@@ -868,7 +868,35 @@ public class MainActivity extends Activity {
         fr.addView(chip(t("Phone's own", "Стоковий"), x -> work(() -> setFont(true))));
         fr.addView(chip(t("Restart the apps", "Перезапустити програми"), x -> afterFont()));
         col.addView(strip(fr));
+        head(t("TEXT SIZE", "РОЗМІР ТЕКСТУ"));
+        TextView size = text("", 14, TEXT, false), try1 = text(t("How the text will look", "Так виглядатиме текст"), 16, TEXT, false);
+        int is = Math.round(getResources().getConfiguration().fontScale * 100);
+        int[] want = {is};
+        Runnable show = () -> {
+            size.setText(want[0] + " %" + (want[0] == 100 ? t(", usual", ", звичайний") : "") + (want[0] == is ? t(" · now", " · зараз") : ""));
+            try1.setTextSize(16f * want[0] / is);
+        };
+        SeekBar sb = percent(size, 80, 140, q -> { want[0] = q; show.run(); });
+        sb.setProgress(is - 80);
+        if (file(cur, "font").exists() && !cur.font.isEmpty()) try { try1.setTypeface(new android.graphics.Typeface.Builder(file(cur, "font")).setTtcIndex(1).build()); } catch (Exception ignored) {} // no second face: the usual one
+        try1.setPadding(0, dp(4), 0, dp(10));
+        col.addView(try1);
+        LinearLayout sr = row();
+        sr.addView(chip(t("Set the size", "Поставити розмір"), x -> textSize(want[0])));
+        sr.addView(chip(t("Usual, 100 %", "Звичайний, 100 %"), x -> textSize(100)));
+        col.addView(sr);
+        note(t("The size is for the whole phone and is not a part of the theme. The phone's own settings go up to 130 %: above that some lines may be cut.", "Розмір діє на весь телефон і в тему не входить. У стокових налаштуваннях найбільше 130 %: вище деякі рядки можуть обрізатися."));
+        show.run();
         showFont();
+    }
+
+    // the same setting as in the phone's own Settings; the system then draws the open apps anew, this one too
+    void textSize(int percent) {
+        phone.allowed(() -> {
+            boolean ok;
+            try { ok = Settings.System.putFloat(getContentResolver(), Settings.System.FONT_SCALE, percent / 100f); } catch (Exception e) { ok = false; }
+            toast(ok ? t("Text size: ", "Розмір тексту: ") + percent + " %" : t("The system did not take it", "Система не прийняла"));
+        });
     }
 
     void wallPage() {

@@ -365,13 +365,13 @@ final class Phone {
     }
 
     // the system lets an app change sounds after the user allows it once; Shizuku can do that for them
-    private void allowed(Runnable r) {
+    void allowed(Runnable r) {
         if (Settings.System.canWrite(m)) { r.run(); return; }
         m.work(() -> {
             if (Shell.ready()) Shell.run("appops set " + m.getPackageName() + " WRITE_SETTINGS allow");
             m.ui(() -> {
                 if (Settings.System.canWrite(m)) { r.run(); return; }
-                new AlertDialog.Builder(m).setTitle(t("Permission", "Дозвіл")).setMessage(t("Allow this app to change system settings, then choose the sound again.", "Дозволь додатку змінювати налаштування системи і вибери звук ще раз."))
+                new AlertDialog.Builder(m).setTitle(t("Permission", "Дозвіл")).setMessage(t("Allow this app to change system settings, then try again.", "Дозволь додатку змінювати налаштування системи і повтори."))
                         .setPositiveButton(t("Allow", "Дозволити"), (a, w) -> { try { m.startActivity(new Intent(Settings.ACTION_MANAGE_WRITE_SETTINGS, Uri.parse("package:" + m.getPackageName()))); } catch (Exception e) { m.toast(e.getClass().getSimpleName()); } })
                         .setNegativeButton(t("Cancel", "Скасувати"), null).show();
             });
