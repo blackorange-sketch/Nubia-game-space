@@ -866,7 +866,8 @@ public class MainActivity extends Activity {
         }));
         fr.addView(chip(t("Set now", "Поставити"), x -> { if (cur.font.isEmpty()) toast(t("Choose a font first", "Спершу вибери шрифт")); else work(() -> setFont(false)); }));
         fr.addView(chip(t("Phone's own", "Стоковий"), x -> work(() -> setFont(true))));
-        col.addView(fr);
+        fr.addView(chip(t("Restart the apps", "Перезапустити програми"), x -> afterFont()));
+        col.addView(strip(fr));
         showFont();
     }
 
@@ -1509,9 +1510,31 @@ public class MainActivity extends Activity {
         try { return (String) android.content.res.Configuration.class.getField("customFont").get(getApplicationContext().getResources().getConfiguration()); } catch (Throwable e) { return null; }
     }
 
+    // The system swaps the font inside running apps for plain text only: bold and named typefaces are objects an app makes once and keeps,
+    // the keyboard among them. A restarted app makes them anew
+    void afterFont() {
+        if (isFinishing()) return;
+        new AlertDialog.Builder(this).setTitle(t("Restart the apps?", "Перезапустити програми?"))
+                .setMessage(t("Bold text and the keyboard keep the old font until they are restarted. I will close the apps in the background and restart the keyboard; what is playing or working stays.\n\nApps that bring a font of their own will not change.",
+                        "Жирний текст і клавіатура тримають старий шрифт, доки їх не перезапустити. Закрию програми, що у фоні, і перезапущу клавіатуру; те, що грає чи працює, не чіпатиму.\n\nПрограми зі своїм вбудованим шрифтом не зміняться."))
+                .setPositiveButton(t("Restart", "Перезапустити"), (a, w) -> shizuku(() -> work(() -> { String m = restartApps(); ui(() -> toast(m)); })))
+                .setNegativeButton(t("Later", "Пізніше"), null).show();
+    }
+
+    String restartApps() {
+        Shell.run("am kill-all");
+        String ime = Shell.run("settings get secure default_input_method");
+        if (!ime.matches("[\\w.]+/[\\w.$]+")) return t("The apps are closed; the keyboard was not found", "Програми закрито; клавіатуру не знайдено");
+        // a stopped keyboard is no longer the chosen one, so it is chosen again; tried twice, the user must not be left without it
+        String now = Shell.run("am force-stop " + ime.substring(0, ime.indexOf('/')) + "; for i in 1 2; do sleep 1; ime enable '" + ime + "' >/dev/null; ime set '" + ime + "' >/dev/null; done; settings get secure default_input_method");
+        prefs().edit().putString("fontLog", prefs().getString("fontLog", "") + "\nkeyboard " + ime + " -> " + now).apply();
+        return now.equals(ime) ? t("Restarted. For the notifications restart the phone", "Перезапущено. Щоб оновились і старі сповіщення, перезавантаж телефон")
+                : t("The keyboard changed: choose yours in the system's settings", "Клавіатура змінилась: вибери свою в налаштуваннях системи");
+    }
+
     // the name of the font in use; "": the phone's own
     String phoneFont() {
-        String now = fontNow(), log = prefs().getString("fontLog", "");
+        String now = fontNow(), log = prefs().getString("fontLog", "").split("\n")[0];
         if (now == null || now.isEmpty() || now.contains("default")) return "";
         if (now.equals(prefs().getString("fontPath", ""))) return prefs().getString("fontName", "?");
         if (log.endsWith("now " + now) && log.contains(", answered")) return log.substring(0, log.indexOf(", answered")); // set by an older version of this app
@@ -1573,7 +1596,9 @@ public class MainActivity extends Activity {
             if (stock && answered && ok[0]) prefs().edit().remove("fontOld").remove("fontPath").remove("fontName").apply();
             else if (!stock && now != null) prefs().edit().putString("fontPath", now).putString("fontName", cur.font).apply();
             prefs().edit().putString("fontLog", (stock ? "stock" : cur.font) + ", answered " + answered + " " + ok[0] + ", was " + was + ", now " + now).apply();
-            msg = answered && ok[0] || now != null && now.endsWith(name) ? stock ? t("The phone's font is back", "Стоковий шрифт повернуто") : t("Set. Open apps may need a restart", "Поставлено. Відкриті програми, можливо, треба перезапустити")
+            boolean done1 = answered && ok[0] || now != null && now.endsWith(name);
+            if (done1) ui(this::afterFont);
+            msg = done1 ? stock ? t("The phone's font is back", "Стоковий шрифт повернуто") : t("The font is set", "Шрифт поставлено")
                     : t("The system did not change the font. Send me the report", "Система не змінила шрифт. Скопіюй звіт і надішли");
         } catch (Throwable e) {
             Throwable c = e.getCause() != null ? e.getCause() : e;
