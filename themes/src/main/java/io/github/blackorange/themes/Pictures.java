@@ -235,12 +235,44 @@ final class Pictures {
             all++;
             if (Tone.cover(pixels(b)) < .6f) bare++;
         }
-        return all > 0 && bare > all * .6f;
+        return all > 0 && (bare > all * .6f || !plated(dir));
+    }
+
+    // Whether the theme's Settings icons have plates or rims of their own. Decided for the whole set, so that a full square among bare
+    // signs gets the same size as its neighbours: a plate or a rim is met from every side, a sign is not
+    static boolean plated(File dir) {
+        String[] l = dir.list();
+        int whole = 0, all = 0;
+        if (l != null) for (String n : l) {
+            if (!n.startsWith("set_") || !n.endsWith(".png")) continue;
+            Bitmap b = load(dir, n.substring(0, n.length() - 4));
+            if (b == null) continue;
+            all++;
+            if (outline(pixels(b), b.getWidth(), b.getHeight()) > .95f) whole++;
+        }
+        return whole > all * .5f;
+    }
+
+    // the share of directions from the middle in which something stands at the edge
+    private static float outline(int[] p, int w, int h) {
+        int l = w, t = h, r = 0, b = 0;
+        for (int i = 0; i < p.length; i++) if (p[i] >>> 24 > 60) { int x = i % w, y = i / w; l = Math.min(l, x); r = Math.max(r, x + 1); t = Math.min(t, y); b = Math.max(b, y + 1); }
+        if (r <= l) return 0;
+        float cx = (l + r) / 2f, cy = (t + b) / 2f, half = Math.max(r - l, b - t) / 2f;
+        int met = 0;
+        for (int k = 0; k < 72; k++) {
+            double a = k * Math.PI / 36;
+            for (float q = 1.4f; q > .84f; q -= .015f) {
+                int x = (int) (cx + Math.cos(a) * half * q), y = (int) (cy + Math.sin(a) * half * q);
+                if (x >= 0 && y >= 0 && x < w && y < h && p[y * w + x] >>> 24 > 60) { met++; break; }
+            }
+        }
+        return met / 72f;
     }
 
     static Map<String, ThemeBuilder.Picture> settings(File dir) {
         Map<String, ThemeBuilder.Picture> m = new LinkedHashMap<>();
-        boolean plates = darkRows(dir);
+        boolean plates = darkRows(dir), signs = !plated(dir);
         String[] l = dir.list();
         if (l == null) return m;
         java.util.Arrays.sort(l);
@@ -266,8 +298,9 @@ final class Pictures {
                 ink = dark = 0;
                 for (int x : p) if (x >>> 24 > 200) ink++;
             }
-            float in = ink < p.length * .6f && !coloured(b) && dark < ink * .1f ? 28 : 0; // a bare white sign needs room on its plate
-            if (plates && in > 0) { // the row itself has the dark plate, and ZTE paints the sign white
+            boolean white = ink < p.length * .6f && !coloured(b) && dark < ink * .1f;
+            float in = white || signs ? 28 : 0; // a sign needs room on its plate, as the phone's own ones have
+            if (plates && white) { // the row itself has the dark plate, and ZTE paints the sign white
                 m.put(name, new ThemeBuilder.Picture(Icons.png(place(b, box(b), 136, 136, new RectF(in, in, 136 - in, 136 - in), false, 255)), false));
                 continue;
             }
