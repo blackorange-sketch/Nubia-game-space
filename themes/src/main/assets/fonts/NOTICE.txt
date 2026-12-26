@@ -1,0 +1,1 @@
+Samples of fonts from Google Fonts (fonts.google.com), cut down to the letters shown in the list. Licences: SIL Open Font License 1.1, Apache License 2.0 or Ubuntu Font Licence, see the page of each family there.

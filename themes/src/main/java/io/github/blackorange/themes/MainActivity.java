@@ -226,6 +226,7 @@ public class MainActivity extends Activity {
 
     String section = "";             // the page shown, "" = the menu
     final Phone phone = new Phone(this);
+    final FontShop shop = new FontShop(this);
     LinearLayout head, foot;         // above and below what scrolls
     ScrollView scroll;
     int menuAt;                      // where the menu was scrolled to
@@ -244,7 +245,7 @@ public class MainActivity extends Activity {
         scroll.post(() -> scroll.scrollTo(0, y));
     }
 
-    @Override public void onBackPressed() { if (section.isEmpty()) super.onBackPressed(); else go(""); }
+    @Override public void onBackPressed() { if (section.isEmpty()) super.onBackPressed(); else go(section.equals("fonts") ? "font" : ""); }
 
     @Override protected void onSaveInstanceState(Bundle b) { super.onSaveInstanceState(b); b.putString("section", section); }
 
@@ -271,6 +272,7 @@ public class MainActivity extends Activity {
             case "aod": top("Always-on display"); aodPage(); break;
             case "lock": top(t("Lock screen", "Екран блокування")); show(.6f, 0, 100, 4); lockPage(); break;
             case "font": top(t("Font", "Шрифт")); fontPage(); break;
+            case "fonts": top(t("Font catalogue", "Каталог шрифтів")); shop.page(); break;
             case "saved": top(t("My themes", "Мої теми")); savedPage(); break;
             case "phone": top(t("Themes of the phone", "Теми телефону")); phone.themes(); break;
             case "sounds": top(t("Sounds", "Звуки")); phone.sounds(); break;
@@ -278,7 +280,7 @@ public class MainActivity extends Activity {
             default: section = ""; menu();
         }
         updating = false;
-        foot.setVisibility(section.equals("phone") || section.equals("sounds") ? View.GONE : View.VISIBLE); // nothing of the open theme there
+        foot.setVisibility(section.equals("phone") || section.equals("sounds") || section.equals("fonts") ? View.GONE : View.VISIBLE); // nothing of the open theme there
         refresh(true);
     }
 
@@ -287,7 +289,7 @@ public class MainActivity extends Activity {
         TextView back = text("‹", 34, TEXT, false);
         back.setPadding(0, 0, dp(16), dp(6));
         back.setContentDescription(t("Back", "Назад"));
-        back.setOnClickListener(x -> go(""));
+        back.setOnClickListener(x -> onBackPressed());
         r.addView(back);
         r.addView(text(s, 21, TEXT, true), new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1));
         if (java.util.Arrays.asList("colour", "icons", "panel", "notes", "volume", "status", "settings", "lock").contains(section)) {
@@ -840,6 +842,15 @@ public class MainActivity extends Activity {
     }
 
     void fontPage() {
+        head(t("ON THE PHONE NOW", "ЗАРАЗ НА ТЕЛЕФОНІ"));
+        TextView now = text("…", 16, TEXT, false);
+        col.addView(now);
+        String own = cur.font;
+        work(() -> {
+            String f = phoneFont();
+            ui(() -> now.setText((f.isEmpty() ? t("The phone's own font", "Стоковий шрифт") : f) + (f.equals(own) ? "" : own.isEmpty() ? t("\nThis theme has no font: the one on the phone was set earlier.", "\nУ цій темі шрифту немає: той, що на телефоні, поставлено раніше.") : t("\nThe theme has another one: ", "\nУ темі інший: ") + own)));
+        });
+        tool(t("Font catalogue", "Каталог шрифтів"), t("More than 200 free ones with Ukrainian letters", "Понад 200 безкоштовних з українськими літерами"), x -> go("fonts"));
         head(t("SAMPLE", "ЗРАЗОК"));
         fontView = text("", 20, TEXT, false);
         fontView.setPadding(dp(14), dp(12), dp(14), dp(12));
@@ -1498,6 +1509,38 @@ public class MainActivity extends Activity {
         try { return (String) android.content.res.Configuration.class.getField("customFont").get(getApplicationContext().getResources().getConfiguration()); } catch (Throwable e) { return null; }
     }
 
+    // the name of the font in use; "": the phone's own
+    String phoneFont() {
+        String now = fontNow(), log = prefs().getString("fontLog", "");
+        if (now == null || now.isEmpty() || now.contains("default")) return "";
+        if (now.equals(prefs().getString("fontPath", ""))) return prefs().getString("fontName", "?");
+        if (log.endsWith("now " + now) && log.contains(", answered")) return log.substring(0, log.indexOf(", answered")); // set by an older version of this app
+        try { String n = Fonts.face(bytes(new File(now))).name; if (!n.isEmpty()) return n; } catch (Throwable ignored) {} // usually closed to apps
+        return t("set by another app", "поставлений іншою програмою");
+    }
+
+    // A theme has no say in the font: the one of the theme before stays, and the new theme does not look as it should. Asked, not done:
+    // the user may have chosen it for all of them
+    void checkFont(Design d) {
+        work(() -> {
+            String f = phoneFont(), pair = f + "|" + d.key + "|" + d.font;
+            if (f.equals(d.font) || prefs().getStringSet("fontKept", new java.util.HashSet<>()).contains(pair)) return;
+            ui(() -> {
+                if (d != cur || isFinishing()) return;
+                boolean stock = d.font.isEmpty();
+                new AlertDialog.Builder(this).setTitle(t("Font", "Шрифт"))
+                        .setMessage(stock ? t("The phone still has the font «" + f + "», set earlier. This theme has none of its own.", "На телефоні лишився шрифт «" + f + "», поставлений раніше. У цій темі свого шрифту немає.")
+                                : t("This theme has the font «" + d.font + "», and the phone has " + (f.isEmpty() ? "its own." : "«" + f + "»."), "У цій темі шрифт «" + d.font + "», а на телефоні " + (f.isEmpty() ? "стоковий." : "«" + f + "».")))
+                        .setPositiveButton(stock ? t("Back to stock", "Повернути стоковий") : t("Set the theme's", "Поставити з теми"), (a, w) -> work(() -> setFont(stock)))
+                        .setNegativeButton(t("Leave", "Залишити"), (a, w) -> {
+                            java.util.Set<String> k = new java.util.HashSet<>(prefs().getStringSet("fontKept", new java.util.HashSet<>()));
+                            k.add(pair);
+                            prefs().edit().putStringSet("fontKept", k).apply();
+                        }).show();
+            });
+        });
+    }
+
     void setFont(boolean stock) {
         String msg;
         try {
@@ -1527,7 +1570,8 @@ public class MainActivity extends Activity {
                 answered = done.await(12, java.util.concurrent.TimeUnit.SECONDS);
             } finally { a.recycle(); b.recycle(); getApplicationContext().unregisterReceiver(r); }
             String now = fontNow();
-            if (stock && answered && ok[0]) prefs().edit().remove("fontOld").apply();
+            if (stock && answered && ok[0]) prefs().edit().remove("fontOld").remove("fontPath").remove("fontName").apply();
+            else if (!stock && now != null) prefs().edit().putString("fontPath", now).putString("fontName", cur.font).apply();
             prefs().edit().putString("fontLog", (stock ? "stock" : cur.font) + ", answered " + answered + " " + ok[0] + ", was " + was + ", now " + now).apply();
             msg = answered && ok[0] || now != null && now.endsWith(name) ? stock ? t("The phone's font is back", "Стоковий шрифт повернуто") : t("Set. Open apps may need a restart", "Поставлено. Відкриті програми, можливо, треба перезапустити")
                     : t("The system did not change the font. Send me the report", "Система не змінила шрифт. Скопіюй звіт і надішли");
@@ -2294,7 +2338,9 @@ public class MainActivity extends Activity {
                 try {
                     String id = make(d);
                     ui(() -> { applying = true; refresh(false); });
+                    String font = fontNow();
                     out = applyDirect(id);
+                    times.append(", font ").append(font).append(" -> ").append(fontNow());
                     prefs().edit().putString("applyLog", out.isEmpty() ? "applied " + id : out).apply();
                 } catch (Throwable e) { err = e.getClass().getSimpleName() + ": " + e.getMessage(); }
                 String error = err, log = out;
@@ -2318,6 +2364,7 @@ public class MainActivity extends Activity {
                         clockAgain(d, put);
                         java.util.Set<String> asked = new java.util.HashSet<>(prefs().getStringSet("restAsked", new java.util.HashSet<>()));
                         if (d == cur && !rest().isEmpty() && asked.add(d.key)) { prefs().edit().putStringSet("restAsked", asked).apply(); setRest(); } // once for each theme
+                        else if (d == cur) checkFont(d);
                         if (pictures && living) new AlertDialog.Builder(this).setTitle(t("Wallpaper of the theme", "Шпалери з теми"))
                                 .setMessage(t("A live wallpaper is on now. Replace it with the pictures of the theme?", "Зараз увімкнено живі шпалери. Замінити їх картинками з теми?"))
                                 .setPositiveButton(t("Replace", "Замінити"), (a, w) -> work(() -> setWallpapers(d))).setNegativeButton(t("Keep", "Залишити"), null).show();

@@ -1,0 +1,224 @@
+advent-pro	Advent Pro	display	100,200,300,400,500,600,700,800,900
+akt	Akt	sans-serif	100,200,300,400,500,600,700,800,900
+alegreya	Alegreya	serif	400,500,600,700,800,900
+alegreya-sans	Alegreya Sans	sans-serif	100,300,400,500,700,800,900
+alegreya-sans-sc	Alegreya Sans SC	sans-serif	100,300,400,500,700,800,900
+alegreya-sc	Alegreya SC	serif	400,500,700,800,900
+alice	Alice	serif	400
+amatic-sc	Amatic SC	display	400,700
+andika	Andika	sans-serif	400,700
+anonymous-pro	Anonymous Pro	monospace	400,700
+arimo	Arimo	sans-serif	400,500,600,700
+arsenal	Arsenal	sans-serif	400,700
+arsenal-sc	Arsenal SC	sans-serif	400,700
+bad-script	Bad Script	handwriting	400
+balsamiq-sans	Balsamiq Sans	display	400,700
+bitter	Bitter	serif	100,200,300,400,500,600,700,800,900
+biz-udgothic	BIZ UDGothic	sans-serif	400,700
+biz-udpgothic	BIZ UDPGothic	sans-serif	400,700
+bona-nova	Bona Nova	serif	400,700
+bona-nova-sc	Bona Nova SC	serif	400,700
+brygada-1918	Brygada 1918	serif	400,500,600,700
+carlito	Carlito	sans-serif	400,700
+cascadia-code	Cascadia Code	sans-serif	200,300,400,500,600,700
+cascadia-mono	Cascadia Mono	sans-serif	200,300,400,500,600,700
+caveat	Caveat	handwriting	400,500,600,700
+charis-sil	Charis SIL	serif	400,700
+climate-crisis	Climate Crisis	display	400
+comfortaa	Comfortaa	display	300,400,500,600,700
+comforter	Comforter	display	400
+comforter-brush	Comforter Brush	display	400
+comic-relief	Comic Relief	display	400,700
+commissioner	Commissioner	sans-serif	100,200,300,400,500,600,700,800,900
+cormorant	Cormorant	serif	300,400,500,600,700
+cormorant-garamond	Cormorant Garamond	serif	300,400,500,600,700
+cormorant-infant	Cormorant Infant	serif	300,400,500,600,700
+cormorant-sc	Cormorant SC	serif	300,400,500,600,700
+cormorant-unicase	Cormorant Unicase	serif	300,400,500,600,700
+cousine	Cousine	monospace	400,700
+cuprum	Cuprum	sans-serif	400,500,600,700
+days-one	Days One	display	400
+dela-gothic-one	Dela Gothic One	display	400
+didact-gothic	Didact Gothic	sans-serif	400
+eb-garamond	EB Garamond	serif	400,500,600,700,800
+el-messiri	El Messiri	sans-serif	400,500,600,700
+exo-2	Exo 2	sans-serif	100,200,300,400,500,600,700,800,900
+finlandica	Finlandica	sans-serif	400,500,600,700
+finlandica-headline	Finlandica Headline	sans-serif	100,200,300,400,500,600,700,800,900
+finlandica-text	Finlandica Text	sans-serif	100,200,300,400,500,600,700,800,900
+fira-code	Fira Code	monospace	300,400,500,600,700
+fira-mono	Fira Mono	monospace	400,500,700
+fira-sans	Fira Sans	sans-serif	100,200,300,400,500,600,700,800,900
+fira-sans-condensed	Fira Sans Condensed	sans-serif	100,200,300,400,500,600,700,800,900
+fira-sans-extra-condensed	Fira Sans Extra Condensed	sans-serif	100,200,300,400,500,600,700,800,900
+flow-block	Flow Block	display	400
+flow-circular	Flow Circular	display	400
+flow-rounded	Flow Rounded	display	400
+forum	Forum	display	400
+gabriela	Gabriela	display	400
+geist	Geist	sans-serif	100,200,300,400,500,600,700,800,900
+geist-mono	Geist Mono	monospace	100,200,300,400,500,600,700,800,900
+gentium-book-plus	Gentium Book Plus	serif	400,700
+gentium-plus	Gentium Plus	serif	400,700
+geologica	Geologica	sans-serif	100,200,300,400,500,600,700,800,900
+golos-text	Golos Text	sans-serif	400,500,600,700,800,900
+google-sans	Google Sans	sans-serif	400,500,600,700
+gothic-a1	Gothic A1	sans-serif	100,200,300,400,500,600,700,800,900
+great-vibes	Great Vibes	display	400
+handjet	Handjet	display	100,200,300,400,500,600,700,800,900
+ibm-plex-mono	IBM Plex Mono	monospace	100,200,300,400,500,600,700
+ibm-plex-sans	IBM Plex Sans	sans-serif	100,200,300,400,500,600,700
+ibm-plex-serif	IBM Plex Serif	serif	100,200,300,400,500,600,700
+inter	Inter	sans-serif	100,200,300,400,500,600,700,800,900
+inter-tight	Inter Tight	display	100,200,300,400,500,600,700,800,900
+iosevka-charon	Iosevka Charon	monospace	300,400,500,700
+iosevka-charon-mono	Iosevka Charon Mono	monospace	300,400,500,700
+istok-web	Istok Web	display	400,700
+jetbrains-mono	JetBrains Mono	monospace	100,200,300,400,500,600,700,800
+jura	Jura	display	300,400,500,600,700
+kablammo	Kablammo	display	400
+kelly-slab	Kelly Slab	display	400
+kurale	Kurale	serif	400
+ledger	Ledger	serif	400
+libertinus-sans	Libertinus Sans	sans-serif	400,700
+libertinus-serif	Libertinus Serif	serif	400,600,700
+libertinus-serif-display	Libertinus Serif Display	display	400
+libre-franklin	Libre Franklin	sans-serif	100,200,300,400,500,600,700,800,900
+lilex	Lilex	monospace	100,200,300,400,500,600,700
+line-seed-jp	LINE Seed JP	sans-serif	100,400,700,800
+liter	Liter	sans-serif	400
+literata	Literata	serif	200,300,400,500,600,700,800,900
+lobster	Lobster	display	400
+lora	Lora	serif	400,500,600,700
+lunasima	Lunasima	sans-serif	400,700
+lxgw-marker-gothic	LXGW Marker Gothic	sans-serif	400
+m-plus-1p	M PLUS 1p	sans-serif	100,300,400,500,700,800,900
+m-plus-rounded-1c	M PLUS Rounded 1c	sans-serif	100,300,400,500,700,800,900
+manrope	Manrope	sans-serif	200,300,400,500,600,700,800
+marck-script	Marck Script	display	400
+marmelad	Marmelad	sans-serif	400
+martian-mono	Martian Mono	monospace	100,200,300,400,500,600,700,800
+merriweather	Merriweather	serif	300,400,500,600,700,800,900
+moderustic	Moderustic	sans-serif	300,400,500,600,700,800
+monomakh	Monomakh	display	400
+montserrat	Montserrat	sans-serif	100,200,300,400,500,600,700,800,900
+montserrat-alternates	Montserrat Alternates	sans-serif	100,200,300,400,500,600,700,800,900
+montserrat-underline	Montserrat Underline	sans-serif	100,200,300,400,500,600,700,800,900
+mulish	Mulish	sans-serif	200,300,400,500,600,700,800,900,1000
+murecho	Murecho	sans-serif	100,200,300,400,500,600,700,800,900
+nata-sans	Nata Sans	sans-serif	100,200,300,400,500,600,700,800,900
+neucha	Neucha	handwriting	400
+news-cycle	News Cycle	sans-serif	400,700
+noto-sans	Noto Sans	sans-serif	100,200,300,400,500,600,700,800,900
+noto-sans-display	Noto Sans Display	display	100,200,300,400,500,600,700,800,900
+noto-sans-mono	Noto Sans Mono	monospace	100,200,300,400,500,600,700,800,900
+noto-serif	Noto Serif	serif	100,200,300,400,500,600,700,800,900
+noto-serif-display	Noto Serif Display	display	100,200,300,400,500,600,700,800,900
+nunito	Nunito	sans-serif	200,300,400,500,600,700,800,900,1000
+nunito-sans	Nunito Sans	sans-serif	200,300,400,500,600,700,800,900,1000
+oi	Oi	display	400
+old-standard-tt	Old Standard TT	display	400,700
+onest	Onest	sans-serif	100,200,300,400,500,600,700,800,900
+open-sans	Open Sans	sans-serif	300,400,500,600,700,800
+oranienbaum	Oranienbaum	serif	400
+orelega-one	Orelega One	display	400
+oswald	Oswald	sans-serif	200,300,400,500,600,700
+overpass	Overpass	sans-serif	100,200,300,400,500,600,700,800,900
+overpass-mono	Overpass Mono	monospace	300,400,500,600,700
+pacifico	Pacifico	handwriting	400
+pangolin	Pangolin	handwriting	400
+pattaya	Pattaya	display	400
+philosopher	Philosopher	sans-serif	400,700
+piazzolla	Piazzolla	display	100,200,300,400,500,600,700,800,900
+play	Play	display	400,700
+playfair	Playfair	display	300,400,500,600,700,800,900
+playfair-display	Playfair Display	display	400,500,600,700,800,900
+playfair-display-sc	Playfair Display SC	serif	400,700,900
+playpen-sans	Playpen Sans	handwriting	100,200,300,400,500,600,700,800
+pliant	Pliant	sans-serif	100,200,300,400,500,600,700,800,900
+podkova	Podkova	display	400,500,600,700,800
+poiret-one	Poiret One	display	400
+ponomar	Ponomar	display	400
+prata	Prata	display	400
+press-start-2p	Press Start 2P	display	400
+prosto-one	Prosto One	display	400
+pt-mono	PT Mono	monospace	400
+pt-sans	PT Sans	sans-serif	400,700
+pt-sans-caption	PT Sans Caption	sans-serif	400,700
+pt-sans-narrow	PT Sans Narrow	sans-serif	400,700
+pt-serif	PT Serif	serif	400,700
+pt-serif-caption	PT Serif Caption	serif	400
+raleway	Raleway	sans-serif	100,200,300,400,500,600,700,800,900
+roboto	Roboto	sans-serif	100,200,300,400,500,600,700,800,900
+roboto-condensed	Roboto Condensed	sans-serif	100,200,300,400,500,600,700,800,900
+roboto-flex	Roboto Flex	sans-serif	100,200,300,400,500,600,700,800,900,1000
+roboto-mono	Roboto Mono	monospace	100,200,300,400,500,600,700
+roboto-serif	Roboto Serif	serif	100,200,300,400,500,600,700,800,900
+roboto-slab	Roboto Slab	serif	100,200,300,400,500,600,700,800,900
+rubik	Rubik	sans-serif	300,400,500,600,700,800,900
+rubik-beastly	Rubik Beastly	display	400
+rubik-broken-fax	Rubik Broken Fax	display	400
+rubik-bubbles	Rubik Bubbles	display	400
+rubik-burned	Rubik Burned	display	400
+rubik-gemstones	Rubik Gemstones	display	400
+rubik-glitch	Rubik Glitch	display	400
+rubik-iso	Rubik Iso	display	400
+rubik-lines	Rubik Lines	display	400
+rubik-marker-hatch	Rubik Marker Hatch	display	400
+rubik-maze	Rubik Maze	display	400
+rubik-mono-one	Rubik Mono One	monospace	400
+rubik-moonrocks	Rubik Moonrocks	display	400
+rubik-one	Rubik One	display	400
+rubik-puddles	Rubik Puddles	display	400
+rubik-scribble	Rubik Scribble	display	400
+rubik-vinyl	Rubik Vinyl	display	400
+rubik-wet-paint	Rubik Wet Paint	display	400
+ruda	Ruda	display	400,500,600,700,800,900
+ruslan-display	Ruslan Display	display	400
+russo-one	Russo One	display	400
+scada	Scada	sans-serif	400,700
+science-gothic	Science Gothic	sans-serif	100,200,300,400,500,600,700,800,900
+seymour-one	Seymour One	display	400
+shafarik	Shafarik	display	400
+shantell-sans	Shantell Sans	display	300,400,500,600,700,800
+sn-pro	SN Pro	sans-serif	200,300,400,500,600,700,800,900
+sofia-sans	Sofia Sans	sans-serif	1,100,200,300,400,500,600,700,800,900,1000
+sofia-sans-condensed	Sofia Sans Condensed	sans-serif	1,100,200,300,400,500,600,700,800,900,1000
+sofia-sans-extra-condensed	Sofia Sans Extra Condensed	sans-serif	1,100,200,300,400,500,600,700,800,900,1000
+sofia-sans-semi-condensed	Sofia Sans Semi Condensed	sans-serif	1,100,200,300,400,500,600,700,800,900,1000
+source-code-pro	Source Code Pro	monospace	200,300,400,500,600,700,800,900
+source-sans-3	Source Sans 3	sans-serif	200,300,400,500,600,700,800,900
+source-sans-pro	Source Sans Pro	sans-serif	200,300,400,600,700,900
+source-serif-4	Source Serif 4	serif	200,300,400,500,600,700,800,900
+source-serif-pro	Source Serif Pro	serif	200,300,400,600,700,900
+spectral	Spectral	serif	200,300,400,500,600,700,800
+spectral-sc	Spectral SC	serif	200,300,400,500,600,700,800
+stalinist-one	Stalinist One	display	400
+stix-two-text	STIX Two Text	serif	400,500,600,700
+tektur	Tektur	display	400,500,600,700,800,900
+tenor-sans	Tenor Sans	display	400
+tiktok-sans	TikTok Sans	sans-serif	300,400,500,600,700,800,900
+tinos	Tinos	serif	400,700
+tiny5	Tiny5	display	100,200,300,400,500,600,700,800,900
+tiny5-duo	Tiny5 Duo	display	100,200,300,400,500,600,700,800,900
+tuffy	Tuffy	display	400,700
+ubuntu	Ubuntu	sans-serif	300,400,500,700
+ubuntu-condensed	Ubuntu Condensed	sans-serif	400
+ubuntu-mono	Ubuntu Mono	monospace	400,700
+ubuntu-sans	Ubuntu Sans	sans-serif	100,200,300,400,500,600,700,800
+ubuntu-sans-mono	Ubuntu Sans Mono	monospace	400,500,600,700
+unbounded	Unbounded	sans-serif	200,300,400,500,600,700,800,900
+underdog	Underdog	display	400
+viaoda-libre	Viaoda Libre	display	400
+victor-mono	Victor Mono	monospace	100,200,300,400,500,600,700
+vollkorn	Vollkorn	serif	400,500,600,700,800,900
+vollkorn-sc	Vollkorn SC	serif	400,600,700,900
+wix-madefor-display	Wix Madefor Display	display	400,500,600,700,800
+wix-madefor-text	Wix Madefor Text	sans-serif	400,500,600,700,800
+xmind	Xmind	sans-serif	100,200,300,400,500,600,700,800,900
+yanone-kaffeesatz	Yanone Kaffeesatz	display	200,300,400,500,600,700
+yeseva-one	Yeseva One	display	400
+ysabeau	Ysabeau	sans-serif	1,100,200,300,400,500,600,700,800,900,1000
+ysabeau-infant	Ysabeau Infant	sans-serif	1,100,200,300,400,500,600,700,800,900,1000
+ysabeau-office	Ysabeau Office	sans-serif	1,100,200,300,400,500,600,700,800,900,1000
+ysabeau-sc	Ysabeau SC	sans-serif	1,100,200,300,400,500,600,700,800,900,1000
