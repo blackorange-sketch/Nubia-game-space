@@ -86,9 +86,27 @@ val accent = t?.accent?.takeIf { it != 0 }?.let { Color(it) } ?: AppTheme.colors
 | `cardDay`/`cardNight`, `…Edge` | картка й рамка, день/ніч: підходить для `glassBackground`, `glassBorder` |
 | `cardCorner`, `cardEdge` | кут і товщина рамки, dp |
 | `iconShape` | форма значків, SVG path на полі 100×100 |
-| `font()` | `Typeface` або null |
+| `font()`, `font(вага)` | `Typeface` або null; для Compose див. нижче |
 | `home()`, `lock()` | картинки шпалер (системні шпалери й так видно крізь лаунчер) |
 | `drawable(ctx, "folder")` | готовий `Drawable`, правильно тягнеться |
+
+Шрифт у Compose: `FontFamily(typeface)` ігнорує `fontWeight`, тож увесь текст стає однієї товщини. Потрібні окремі ваги:
+
+```kotlin
+private class ThemeFace(override val weight: FontWeight, val face: Typeface) :
+    AndroidFont(FontLoadingStrategy.Blocking, Loader, FontVariation.Settings()) {
+    override val style = FontStyle.Normal
+    private object Loader : TypefaceLoader {
+        override fun loadBlocking(context: Context, font: AndroidFont) = (font as ThemeFace).face
+        override suspend fun awaitLoad(context: Context, font: AndroidFont) = (font as ThemeFace).face
+    }
+}
+
+fun fontOf(t: ThemeClient.Theme): FontFamily? {
+    val l = listOf(300, 400, 500, 600, 700).mapNotNull { w -> t.font(w)?.let { ThemeFace(FontWeight(w), it) } }
+    return if (l.isEmpty()) null else FontFamily(l)
+}
+```
 
 Імена картинок: `folder`, `folder_open`, `dock`, `dot_on`, `dot_off`, `search`. У багатьох тем є лише частина з них.
 
