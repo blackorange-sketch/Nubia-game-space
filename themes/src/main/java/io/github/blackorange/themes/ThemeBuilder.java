@@ -97,6 +97,8 @@ final class ThemeBuilder {
         int switchOn = 0;         // colour of a switch that is on, 0 = accent
         final Map<String, Map<String, Picture>> pictures = new LinkedHashMap<>(); // app -> drawable -> its new picture
         boolean knobs;            // switch knobs take the accent (on) and grey (off)
+        boolean noDate;           // the date under the clock of the lock screen is invisible as well
+        java.io.File grounds;     // where the pictures lie that go under the screens of apps, see Grounds; null: none
         byte[] shortcut; // png behind the shortcut icons in the panel and Settings
     }
 
@@ -277,6 +279,7 @@ final class ThemeBuilder {
         if (pkg.equals("com.android.systemui")) Knobs.add(d.sizes, b);
         if (pkg.equals("com.android.systemui")) for (Map.Entry<String, Float> e : d.dimens.entrySet()) { b.remove("dimen", e.getKey()); b.add("dimen", e.getKey(), Arsc.config(false, 0), 5, Arsc.dp(e.getValue())); }
         if (pkg.equals("com.android.systemui")) {
+            if (d.noDate) for (String n : new String[]{"clock_white", "lockscreen_clock_shadow_color_new"}) { b.remove("color", n); for (boolean night : new boolean[]{false, true}) b.add("color", n, Arsc.config(night, 0), Arsc.ARGB8, 0x00ffffff); }
             NoteLook.add(d.note, d.noteOpacity, d.accent, d.noteTheme, t, b, files);
             List<Arsc.Variant> player = t.colors.get("media_notification_bg_color_zte"); // by day its text is dark, and themes draw it for the dark panel
             if (d.note.equals(NoteLook.THEME) && Skin.has(d.skin, Skin.PLAYER) && player != null) {
@@ -289,6 +292,7 @@ final class ThemeBuilder {
             if (d.volumeClear) VolumeLook.clear(t, b);
             VolumeLook.button(d.clear, d.accent, d.clearTheme, t, b, files);
         }
+        Grounds.add(d.grounds, pkg, t, b, files);
         if (d.pictures.containsKey(pkg)) pictures(d.pictures.get(pkg), t, b, files, links);
         if (pkg.equals("com.android.settings") && d.rowPlate != 0) for (Map.Entry<String, List<Arsc.Variant>> e : t.colors.entrySet()) {
             if (!e.getKey().startsWith("mfv_settings_mainlist_icon_bg")) continue;

@@ -2,4 +2,6 @@
     <string name="app_name">Nubia Themes</string>
     <string name="wall_motion">Nubia Themes: scenes</string>
     <string name="wall_video">Nubia Themes: video</string>
+    <string name="wall_script">Nubia Themes: theme</string>
+    <string name="widget_clock">Theme clock</string>
 </resources>

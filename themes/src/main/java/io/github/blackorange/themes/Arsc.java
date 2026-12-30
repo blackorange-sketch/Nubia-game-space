@@ -49,6 +49,7 @@ final class Arsc {
         String pkg = "", apk = "";
         final List<FileRes> files = new ArrayList<>();
         final Map<String, List<Variant>> colors = new TreeMap<>();
+        final java.util.Set<String> drawables = new java.util.HashSet<>(); // names of all of them, files or not
         final Map<Integer, String> idToName = new LinkedHashMap<>();
 
         // the colour a variant ends up as, following references inside the package; null when it is not a plain colour
@@ -128,6 +129,7 @@ final class Arsc {
                     int val = e + u16(b, e);
                     v = new Value(b.get(val + 3) & 0xff, b.getInt(val + 4));
                 }
+                if (type == drawable) t.drawables.add(key);
                 if (v.type == STRING) t.files.add(new FileRes(type == color ? "color" : "drawable", key, config, string(b, global, v.data)));
                 if (type != color) continue;
                 t.idToName.put(id << 24 | color << 16 | entry, key);

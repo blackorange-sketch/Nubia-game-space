@@ -17,6 +17,7 @@ final class Preview extends View {
     String shape = "squircle";
     int from, span; // the part shown, in hundredths of the width; span 0: all of it
     java.util.Map<String, Integer> knobs = java.util.Collections.emptyMap();
+    Bitmap shot;      // the whole lock screen as the theme's script draws it
     Bitmap[] digits;  // of the lock screen clock, null: the phone's own
     int clockSize = 100;
     String note = ""; // plate of notifications
@@ -119,6 +120,8 @@ final class Preview extends View {
                 p.setColor(0x90ffffff);
                 c.drawRoundRect(new RectF(x - 5 * u * label, y + 11 * u, x + 5 * u * label, y + (11 + 1.8f * label) * u), u, u, p);
             }
+        } else if (page == 4 && shot != null) {
+            c.drawBitmap(shot, null, new RectF(0, 0, w, w * shot.getHeight() / shot.getWidth()), p);
         } else if (page == 4) {
             c.drawColor(0x30000000);
             float y = 16 * u, tall = 0;

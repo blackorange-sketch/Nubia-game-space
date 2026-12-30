@@ -94,6 +94,8 @@ final class Importer {
             {"io.github.blackorange.gamespace"}
     };
 
+    private final Grounds.Finder grounds = new Grounds.Finder();
+
     // spots: "home", "lock", "aod", "aodgif" -> where to put the found picture
     Importer(File dir, File parts, Map<String, File> spots, Set<String> installed) { this.dir = dir; this.parts = parts; this.spots = spots; this.installed = installed; }
 
@@ -111,12 +113,50 @@ final class Importer {
         accent = mono ? ThemeBuilder.MONO : strongest(); // stray reds of warnings are not its accent
         if (mono) switchOn = 0;
         skin();
+        grounds.write(parts);
         if (whiteTiles) tileSign = sign;
+        borrowed();
+    }
+
+    // Many themes leave the blue Xiaomi's own system has in the lists of colours and paint only the pictures: then those tell the accent
+    private static final int[] XIAOMI = {0xff0d84ff, 0xff3482ff, 0xff277af7, 0xff3482fe, 0xff0099ff, 0xff2196f3};
+    private void borrowed() {
+        boolean stock = accent == 0;
+        for (int c : XIAOMI) stock |= Tone.dist(accent, c) < .07f;
+        if (!stock || mono) return;
+        for (int c : new int[]{drawn[Skin.LEFT], drawn[Skin.LEVEL_EDGE], drawn[Skin.LEVEL_A], volumeAccent}) {
+            if (c >>> 24 < 0x50 || Tone.vivid(c) < .4f || Tone.dist(c, 0xff0d84ff) < .3f) continue;
+            float[] v = new float[3];
+            Color.colorToHSV(c, v);
+            accent = Color.HSVToColor(new float[]{v[0], v[1], Math.max(.78f, v[2])});
+            if (Tone.dist(switchOn, 0xff0d84ff) < .07f) switchOn = 0;
+            return;
+        }
+    }
+
+    // The scripts that draw the lock screen, the moving wallpaper and the clock are kept whole, each file under a name of our own
+    private static final Pattern SCRIPT = Pattern.compile("(?:.*/)?(?:(lockscreen|lockstyle)/advance|(miwallpaper)|(clock_2x4))/(.+\\.(?:png|jpe?g|webp|xml|ttf|otf|ttc))");
+    private long scripts;
+
+    private byte[] script(String name, InputStream z) throws IOException {
+        Matcher m = SCRIPT.matcher(name);
+        String to = !m.matches() ? null : m.group(1) != null ? "scriptlock" : m.group(2) != null ? "scripthome" : "scriptclock";
+        if (to == null || !spots.containsKey(to) || name.matches("(?i).*[./]bak$|.*/(music|notice)/.*")) return null;
+        byte[] b = bytes(z);
+        if (b == null || (scripts += b.length) > 220L << 20) return b == null ? new byte[0] : b;
+        File d = spots.get(to);
+        d.mkdirs();
+        write(new File(d, Maml.name(m.group(4))), b);
+        return b;
     }
 
     private void walk(InputStream in, String at, int depth) throws IOException {
-        Zips.each(in, MAX_ALL, (e, z) -> {
+        Zips.each(in, MAX_ALL, (e, z0) -> {
             String name = at + e.getName(), low = name.toLowerCase(Locale.ROOT);
+            byte[] kept = script(name, z0);
+            if (kept != null && kept.length == 0) return;
+            if (kept != null) total -= kept.length; // it is read once more below
+            InputStream z = kept == null ? z0 : new java.io.ByteArrayInputStream(kept);
             boolean image = low.endsWith(".png") || low.endsWith(".jpg") || low.endsWith(".jpeg") || low.endsWith(".webp") || low.endsWith(".gif");
             boolean xml = low.endsWith(".xml");
             if (low.endsWith(".ttf") || low.endsWith(".otf") || low.endsWith(".ttc")) {
@@ -182,6 +222,7 @@ final class Importer {
 
     private void image(String name, String low, byte[] b) throws IOException {
         if (low.contains("preview") || low.contains("thumbnail")) return;
+        if (low.matches("(.*/)?(miwallpaper|clock_2x4)/.*")) return; // parts of a script
         String file = name.substring(name.lastIndexOf('/') + 1), base = file.substring(0, file.lastIndexOf('.')), lb = base.toLowerCase(Locale.ROOT);
         if (low.matches("(.*/)?icons?(_cur\\.zip)?/.*")) {
             if (low.contains("fancy_icons/") || low.contains("animating_icons/")) return; // pieces of moving icons
@@ -194,6 +235,7 @@ final class Importer {
             if (pkg != null) icon(pkg, b);
             return;
         }
+        if (low.endsWith(".png") && !low.contains("systemui")) grounds.picture(low, lb.replace(".9", ""), b);
         if (low.contains("com.android.systemui/") && lb.equals("notification_item_bg.9")) { plate(low, b); return; }
         if (low.contains("systemui") && low.endsWith(".png") && lb.equals("btn_clear_all") && low.contains("nightmode/")) { button(low, b); return; }
         if (low.contains("systemui") && low.endsWith(".png")) panel(low, lb.replace(".9", ""), b);
@@ -283,9 +325,15 @@ final class Importer {
     // HyperOS draws the panel from the plugin, and the panel is always dark: such pictures win
     private void panel(String low, String n, byte[] b) {
         int part = n.equals("qs_background_enabled") ? Skin.LEFT : n.equals("toggle_slider_background") ? Skin.TRACK : n.equals("toggle_slider_progress_background") ? Skin.LEVEL_A
-                : n.equals("media_player_background") ? Skin.PLAYER : n.matches("miui_volume_expand_background(_cc)?") ? Skin.VEIL : -1;
+                : n.equals("media_player_background") ? Skin.PLAYER : n.matches("miui_volume_expand_background(_cc)?") ? Skin.VEIL : -1, old = 0;
+        if (part < 0) { // the names of MIUI 11 and 12
+            old = 10;
+            part = n.matches("ic_cc_qs_bg_active(_normal)?|ic_qs_bg_enabled") ? Skin.LEFT : n.matches("(qs_control_)?brightness_toggle_bg") ? Skin.TRACK : n.matches("(qs_control_)?brightness_toggle_progress_bg") ? Skin.LEVEL_A
+                    : n.equals("miui_volume_dialog_background") ? Skin.VEIL : -1;
+        }
         if (part < 0) return;
-        int rank = 1 + (low.contains("systemui.plugin/") ? 2 : 0) + (low.contains("nightmode/") ? 1 : 0);
+        if (part == Skin.LEFT && old > 0 && !low.contains("nightmode/") && !new File(parts, "tile.png").exists()) try { write(new File(parts, "tile.png"), b); } catch (IOException ignored) {}
+        int rank = 11 - old + (low.contains("systemui.plugin/") ? 2 : 0) + (low.contains("nightmode/") ? 1 : 0);
         if (rank < from[part]) return;
         int[] c = null;
         Bitmap m = decode(b, 4000);
@@ -492,7 +540,10 @@ final class Importer {
         return null;
     }
 
+    private final Set<String> wanted = new HashSet<>();
     private void icon(String pkg, byte[] b) throws IOException {
+        if (wanted.isEmpty()) { wanted.addAll(installed); for (String[] g : SAME) wanted.addAll(java.util.Arrays.asList(g)); }
+        if (!wanted.contains(pkg)) return; // icon packs have thousands
         int[] s = size(b);
         if (s[0] < 40 || s[1] < 40) return;
         Integer had = size.get(pkg);
@@ -566,6 +617,7 @@ final class Importer {
             if (i.find()) title = i.group(1).trim(); else if (m.find()) title = m.group(2).trim();
         }
         if (low.matches("(.*/)?(aod|lockscreen|lockstyle)/.*manifest\\.xml")) script(low, s);
+        if (low.endsWith("theme_fallback.xml")) { grounds.lent(low, s); return; }
         if (low.endsWith("icons/transform_config.xml")) {
             Matcher m = FIT.matcher(s);
             if (m.find()) write(new File(dir, "-fit"), m.group(1).getBytes("UTF-8"));

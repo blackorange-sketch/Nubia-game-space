@@ -14,7 +14,7 @@ import java.util.Map;
 // Digits of the clock on the lock screen and the always-on display. One of ZTE's clocks on each of them is drawn with pictures,
 // so a theme can bring its own: those of a Xiaomi theme (time_0.png …) or ones written in the chosen font
 final class Digits {
-    static final String THEME = "theme", FONT = "font";
+    static final String THEME = "theme", FONT = "font", SCRIPT = "script"; // SCRIPT: the live wallpaper draws the clock, ZTE's own is made invisible
     static final int LOCK_STYLE = 2;                   // Settings.System clock_style_index: the clock made of pictures
     static final int AOD_TYPE = 5, AOD_INDEX = 5;      // the same of the always-on display
     static final int DOT = 10;
@@ -105,6 +105,15 @@ final class Digits {
         Bitmap dot = light[DOT];
         if (dot != null) ui.put("screen_off_clock_artword_8_colon", new ThemeBuilder.Picture(on(dot, 120, 248, Math.min(k, Math.min(110f / dot.getWidth(), 240f / dot.getHeight()))), false));
         ui.put("aod_clock_artword_horizen_background", new ThemeBuilder.Picture(Icons.png(Bitmap.createBitmap(8, 8, Bitmap.Config.ARGB_8888)), false)); // ZTE's drawing behind its own digits
+    }
+
+    // ZTE's clock without a trace, but as tall as the one in the wallpaper: notifications start below it. bottom: dp
+    static void hide(float bottom, Map<String, ThemeBuilder.Picture> ui, Map<String, Float> dimens) {
+        dimens.put("artword_clock_style_image_width", 1f);
+        dimens.put("artword_clock_style_image_height", Math.max(24, Math.min(230, (bottom - 96) / 2)));
+        dimens.put("artword_clock_style_row2_top_margin", 0f);
+        ThemeBuilder.Picture none = new ThemeBuilder.Picture(Icons.png(Bitmap.createBitmap(8, 8, Bitmap.Config.ARGB_8888)), false);
+        for (int i = 0; i < 10; i++) for (String d : new String[]{"light", "dark"}) ui.put("lockscreen_clock_" + d + "_artword_" + i, none);
     }
 
     // "10:28" in one row or two, inside a w x h field
