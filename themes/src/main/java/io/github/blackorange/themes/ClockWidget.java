@@ -1,5 +1,6 @@
 package io.github.blackorange.themes;
 
+import io.github.blackorange.themekit.Maml;
 import android.app.AlarmManager;
 import android.app.PendingIntent;
 import android.appwidget.AppWidgetManager;

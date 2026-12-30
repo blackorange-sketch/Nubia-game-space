@@ -1,4 +1,4 @@
-package io.github.blackorange.themes;
+package io.github.blackorange.themekit;
 
 import android.graphics.Bitmap;
 import android.graphics.BitmapFactory;
@@ -27,15 +27,21 @@ import java.util.Map;
 
 // Plays the scripts that draw lock screens, clocks and moving wallpapers of Xiaomi's themes: time, date, battery, pictures, shapes
 // and their animations. It only draws: commands that would start something on the phone, notifications and music are left out
-final class Maml implements Formula.Names {
+public final class Maml implements Formula.Names {
     // ---- the files of a script, kept under names of our own
 
-    static String name(String path) {
+    public static String name(String path) {
         try {
             StringBuilder b = new StringBuilder();
             for (byte x : java.security.MessageDigest.getInstance("SHA-1").digest(path.getBytes("UTF-8"))) b.append(String.format("%02x", x));
             return b.toString();
         } catch (Exception e) { throw new IllegalStateException(e); }
+    }
+
+    static byte[] bytes(File f) throws java.io.IOException {
+        byte[] b = new byte[(int) f.length()];
+        try (java.io.DataInputStream i = new java.io.DataInputStream(new java.io.FileInputStream(f))) { i.readFully(b); }
+        return b;
     }
 
     private final File dir;
@@ -78,23 +84,23 @@ final class Maml implements Formula.Names {
     private static final class Later { long at; El e; }
     private final List<Later> later = new ArrayList<>();
     final float width;                       // of the field the script is written for
-    float whole;                             // height of the whole screen in its units, for a clock that fills only a part of it
-    float w, h, k = 1;                       // the field and its scale on the screen
+    public float whole;                             // height of the whole screen in its units, for a clock that fills only a part of it
+    public float w, h, k = 1;                       // the field and its scale on the screen
     private long now, wall, begun = -1;
-    int battery = 80;
-    boolean charging, hours24 = true;
-    Bitmap wallpaper;
+    public int battery = 80;
+    public boolean charging, hours24 = true;
+    public Bitmap wallpaper;
     private final Map<Integer, Bitmap> blurred = new HashMap<>();
     private long sign;                       // of what was drawn: the same as before means nothing to redraw
     private Canvas c;
     private int depth, pressed;
-    boolean told;                            // something that shows the time was drawn
-    float bottom;                            // its lower edge, in pixels
-    boolean still;                           // drawn once a minute: seconds would stand
+    public boolean told;                            // something that shows the time was drawn
+    public float bottom;                            // its lower edge, in pixels
+    public boolean still;                           // drawn once a minute: seconds would stand
     private float down;                      // how far the groups around have moved it
 
     // sub: folder of the script inside dir's names
-    Maml(File dir, Locale l) throws Exception {
+    public Maml(File dir, Locale l) throws Exception {
         this.dir = dir;
         String lang = l.getLanguage(), land = lang + "_" + l.getCountry();
         File f = null;
@@ -117,8 +123,51 @@ final class Maml implements Formula.Names {
 
     private boolean hollow(String s) {
         if (s == null) return false;
-        for (java.util.regex.Matcher m = NAME.matcher(s); m.find(); ) if (hollow.contains(m.group(1))) return true;
-        return false;
+        boolean r = false;
+        for (java.util.regex.Matcher m = NAME.matcher(s); m.find(); ) { if (filled.contains(m.group(1))) return false; r |= hollow.contains(m.group(1)); } // many ask several sources in turn: one that answers is enough
+        return r;
+    }
+
+    private final java.util.Set<String> filled = new java.util.HashSet<>();
+
+    // Weather for the script. Each row is a day, today first; the keys are Xiaomi's columns: city_name, temperature, weather_type,
+    // description, temperature_range, tmphighs, tmplows, humidity, wind, pressure, sunrise, sunset, temperature_unit. Empty: none
+    public void weather(List<Map<String, Object>> days) {
+        filled.clear();
+        hollow.clear();
+        fill(root, days == null ? new ArrayList<>() : days);
+        for (int i = 0, had = -1; i < 6 && had != filled.size(); i++) { had = filled.size(); passOn(root); }
+        empty(root);
+        hollow.removeAll(filled);
+    }
+
+    private void fill(El e, List<Map<String, Object>> days) {
+        if (e.is("ContentProviderBinder") && String.valueOf(e.get("uri", "uriFormat")).startsWith("content://weather/") && !String.valueOf(e.get("uri")).endsWith("/raw")) {
+            set(e.get("countName"), (double) days.size());
+            for (El x : e.in) if (x.is("Variable") && x.get("name") != null) {
+                String col = x.get("column"), t = String.valueOf(x.get("type")), n = x.get("name");
+                boolean text = t.startsWith("string");
+                if (t.endsWith("[]")) {
+                    Object[] r = new Object[days.size()];
+                    boolean any = false;
+                    for (int i = 0; i < r.length; i++) { Object v = days.get(i).get(col); any |= v != null; r[i] = v == null ? null : text ? Formula.text(v) : (Object) Formula.num(v); }
+                    if (any) { set(n, r); filled.add(n); } else set(n, null);
+                    continue;
+                }
+                int i = (int) Formula.num(x.get("row"));
+                Object v = i < 0 || i >= days.size() ? null : days.get(i).get(col);
+                if (v instanceof Integer) v = (double) (Integer) v;
+                if (v == null) { if (!filled.contains(n)) set(n, null); continue; }
+                set(n, text ? Formula.text(v) : (Object) Formula.num(v));
+                filled.add(n);
+            }
+            if (!days.isEmpty()) for (El x : e.in) if (x.is("Trigger")) run(x);
+        }
+        for (El x : e.in) fill(x, days);
+    }
+    private void passOn(El e) {
+        if (e.is("Var", "VariableCommand") && e.get("name") != null && e.get("expression") != null) for (java.util.regex.Matcher m = NAME.matcher(e.get("expression")); m.find(); ) if (filled.contains(m.group(1))) { filled.add(e.get("name")); break; }
+        for (El x : e.in) passOn(x);
     }
 
     private void empty(El e) {
@@ -149,7 +198,7 @@ final class Maml implements Formula.Names {
     }
 
     private static Element xml(File f) throws Exception {
-        String s = new String(MainActivity.bytes(f), "UTF-8").trim();
+        String s = new String(bytes(f), "UTF-8").trim();
         while (s.startsWith("\uFEFF")) s = s.substring(1);
         s = s.replaceAll("(?s)<!DOCTYPE.*?>", ""); // no entities from outside
         javax.xml.parsers.DocumentBuilder b = javax.xml.parsers.DocumentBuilderFactory.newInstance().newDocumentBuilder();
@@ -505,21 +554,21 @@ final class Maml implements Formula.Names {
     }
 
     // runs the first seconds unseen: the entrance is over and everything stands where it belongs
-    void settle(int ms, long real) {
+    public void settle(int ms, long real) {
         for (int t = 0; t <= ms; t += t < 4000 ? 50 : 250) { time(t, real); if (t == 0) event("init"); if (t == 50) event("resume"); bottom = 0; told = false; draw(null); }
     }
 
     // init, resume, pause: what the script does when its screen appears and goes
-    void event(String name) {
+    public void event(String name) {
         for (El e : root.in) if (e.is("ExternalCommands", "Triggers")) for (El t : e.in) if (t.is("Trigger") && t.get("action") != null && java.util.Arrays.asList(t.get("action").split("\\s*,\\s*")).contains(name)) run(t);
     }
 
     // ---- a frame
 
     // the size of the screen in pixels
-    void size(int pw, int ph) { k = pw / width; w = width; h = ph / k; blurred.clear(); }
+    public void size(int pw, int ph) { k = pw / width; w = width; h = ph / k; blurred.clear(); }
 
-    void time(long ms, long real) {
+    public void time(long ms, long real) {
         if (begun < 0) begun = ms;
         now = ms - begun;
         wall = real;
@@ -529,7 +578,7 @@ final class Maml implements Formula.Names {
     }
 
     // null: only counts what would be drawn and returns its signature
-    long draw(Canvas on) {
+    public long draw(Canvas on) {
         c = on;
         sign = 1469598103934665603L;
         down = 0;
@@ -539,7 +588,7 @@ final class Maml implements Formula.Names {
         return sign;
     }
 
-    long nothing() { return 1469598103934665603L; }
+    public long nothing() { return 1469598103934665603L; }
     private void mark(double v) { sign = (sign ^ Double.doubleToLongBits(Math.rint(v * 4))) * 1099511628211L; }
     private void mark(String v) { sign = (sign ^ (v == null ? 0 : v.hashCode())) * 1099511628211L; }
 
@@ -662,7 +711,7 @@ final class Maml implements Formula.Names {
                 BitmapFactory.decodeFile(f.getPath(), o);
                 o.inJustDecodeBounds = false;
                 if (o.outWidth > 0 && (long) o.outWidth * o.outHeight < 24_000_000L) b = BitmapFactory.decodeFile(f.getPath(), o);
-                if (b != null && n.endsWith(".9.png")) stretch(n, MainActivity.bytes(f), b);
+                if (b != null && n.endsWith(".9.png")) stretch(n, bytes(f), b);
             }
         } catch (OutOfMemoryError | java.io.IOException ignored) {}
         if (b == null) { missing.add(n); return null; }

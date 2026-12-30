@@ -1,5 +1,6 @@
 package io.github.blackorange.themes;
 
+import io.github.blackorange.themekit.Maml;
 import android.app.WallpaperColors;
 import android.content.BroadcastReceiver;
 import android.content.Context;

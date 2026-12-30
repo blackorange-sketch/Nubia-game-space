@@ -1,5 +1,6 @@
 package io.github.blackorange.themes;
 
+import io.github.blackorange.themekit.Maml;
 import android.app.Activity;
 import android.app.AlertDialog;
 import android.content.ClipData;
@@ -1410,6 +1411,7 @@ public class MainActivity extends Activity {
 
     // after applying a theme: our wallpaper, if it is on, and the widget take the new files
     void theirs(Design d) {
+        try { ShareProvider.put(this, d, partsDir(d), file(d, "wall", ".jpg"), file(d, "lock", ".jpg"), d.font.isEmpty() ? null : file(d, "font"), file(d, SCRIPTS[2])); } catch (Exception e) { prefs().edit().putString("shareLog", e.toString()).apply(); }
         android.app.WallpaperInfo now = android.app.WallpaperManager.getInstance(this).getWallpaperInfo();
         if (scripted(d) && now != null && now.getComponent().equals(new ComponentName(this, ScriptWallpaper.class)) && toScripts(d)) { Motion.changed(this); freeLock(); }
         if (file(d, SCRIPTS[2]).exists() && android.appwidget.AppWidgetManager.getInstance(this).getAppWidgetIds(new ComponentName(this, ClockWidget.class)).length > 0) toWidget(d);
@@ -1880,6 +1882,7 @@ public class MainActivity extends Activity {
         if (im.aod) { names.add("AOD"); keys.add("aod"); }
         if (im.film > 0) { names.add(t("Animation for the transition", "Анімація для переходу")); keys.add("film"); }
         for (int i = 0; i < 3; i++) if (file(from, SCRIPTS[i]).exists()) { names.add(i == 0 ? t("Lock screen drawn as in the theme", "Екран блокування як у темі") : i == 1 ? t("Moving wallpaper", "Рухомі шпалери") : t("Clock widget", "Віджет годинника")); keys.add(SCRIPTS[i]); }
+        if (Extras.has(p, "home_")) { names.add(t("Folders and dots for the launcher", "Теки й крапки для лаунчера")); keys.add("home_"); }
         if (Grounds.has(p)) { names.add(t("Backgrounds of system apps", "Тло системних додатків")); keys.add("ground_"); }
         boolean[] on = new boolean[keys.size()];
         for (int i = 0; i < on.length; i++) on[i] = keys.size() <= 3 || !keys.get(i).equals("accent"); // from a whole theme the colour is rarely what is wanted

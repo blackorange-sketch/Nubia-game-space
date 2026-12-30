@@ -87,6 +87,11 @@
             android:authorities="${applicationId}.font"
             android:exported="true"
             android:permission="android.permission.INTERACT_ACROSS_USERS_FULL" />
+        <!-- the applied theme for the user's own launcher; checks who asks -->
+        <provider
+            android:name=".ShareProvider"
+            android:authorities="io.github.blackorange.themes.share"
+            android:exported="true" />
         <!-- hands the built theme zip to the system's theme service for a direct apply; system only -->
         <provider
             android:name=".ThemeProvider"

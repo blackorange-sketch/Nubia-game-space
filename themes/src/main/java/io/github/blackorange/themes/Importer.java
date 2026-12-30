@@ -1,5 +1,6 @@
 package io.github.blackorange.themes;
 
+import io.github.blackorange.themekit.Maml;
 import android.graphics.Bitmap;
 import android.graphics.BitmapFactory;
 import android.graphics.Canvas;
@@ -239,6 +240,7 @@ final class Importer {
         if (low.contains("com.android.systemui/") && lb.equals("notification_item_bg.9")) { plate(low, b); return; }
         if (low.contains("systemui") && low.endsWith(".png") && lb.equals("btn_clear_all") && low.contains("nightmode/")) { button(low, b); return; }
         if (low.contains("systemui") && low.endsWith(".png")) panel(low, lb.replace(".9", ""), b);
+        if (low.contains("com.miui.home/") && low.endsWith(".png") && desk(low, lb.replace(".9", ""), b)) return;
         if (low.contains("nightmode/")) return;
         boolean ui = low.contains("systemui");
         if (ui && low.endsWith(".png") && lb.matches("stat_sys_signal_[0-5]|stat_sys_wifi_signal_[0-4]|stat_sys_battery")) { write(new File(parts, lb + ".png"), b); status++; return; }
@@ -310,6 +312,25 @@ final class Importer {
         int rank = (lb.contains("default") || lb.endsWith("_0") || lb.equals("wallpaper1") ? 2 : 1) + (low.contains("com.") ? 0 : 1);
         if (l && rank > lockRank) { lockRank = rank; lock = jpeg(b, spots.get("lock")); }
         else if (!l && rank > homeRank) { homeRank = rank; home = jpeg(b, spots.get("home")); }
+    }
+
+    // what Xiaomi's launcher draws itself: for a launcher that asks for it, see ShareProvider. The home screen lies on a picture, so
+    // the night variant, made for light text, wins
+    private static final String[][] DESK = {{"folder_background", "folder"}, {"folder_content_bg", "folder_open"}, {"folder_content_bg_dark", "folder_open"}, {"hotseat_background", "dock"}, {"hotseat_bg", "dock"},
+            {"workspace_seekpoint_highlight", "dot_on"}, {"workspace_seekpoint_normal", "dot_off"}, {"icon_search_light", "search"}};
+    private final Set<String> deskNight = new HashSet<>();
+    private boolean desk(String low, String n, byte[] b) throws IOException {
+        for (String[] k : DESK) if (k[0].equals(n)) {
+            int[] s = size(b);
+            boolean night = low.contains("nightmode/");
+            if (s[0] < 8 || s[1] < 8 || !night && deskNight.contains(k[1])) return true;
+            Bitmap m = decode(b, 4000);
+            if (m == null || Pictures.blank(m)) return true;
+            if (night) deskNight.add(k[1]);
+            write(new File(parts, "home_" + k[1] + ".png"), b);
+            return true;
+        }
+        return false;
     }
 
     // an even plate laid under the text of a clock: nothing to show by itself

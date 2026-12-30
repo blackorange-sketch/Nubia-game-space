@@ -1,4 +1,4 @@
-package io.github.blackorange.themes;
+package io.github.blackorange.themekit;
 
 import java.util.ArrayList;
 import java.util.Calendar;

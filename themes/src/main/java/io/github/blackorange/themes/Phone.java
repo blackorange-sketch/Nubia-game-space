@@ -259,6 +259,7 @@ final class Phone {
                 String id = "NT_" + p.key + "_" + Long.toString(System.currentTimeMillis() / 1000, 36);
                 try (InputStream in = open(p); OutputStream o = new java.io.BufferedOutputStream(new FileOutputStream(ThemeProvider.file(m)), 1 << 16)) { prepare(in, o, id, home, lock); }
                 err = m.applyDirect(id);
+                if (err.isEmpty()) ShareProvider.clear(m); // the launcher goes back to its own look
                 m.prefs().edit().putString("applyLog", err.isEmpty() ? "applied " + id : err).apply();
             } catch (Throwable e) { err = e.getClass().getSimpleName() + ": " + e.getMessage(); }
             String bad = err;
