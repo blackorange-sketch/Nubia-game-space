@@ -94,12 +94,13 @@ val accent = t?.accent?.takeIf { it != 0 }?.let { Color(it) } ?: AppTheme.colors
 
 ```kotlin
 private class ThemeFace(override val weight: FontWeight, val face: Typeface) :
-    AndroidFont(FontLoadingStrategy.Blocking, Loader, FontVariation.Settings()) {
-    override val style = FontStyle.Normal
-    private object Loader : TypefaceLoader {
-        override fun loadBlocking(context: Context, font: AndroidFont) = (font as ThemeFace).face
-        override suspend fun awaitLoad(context: Context, font: AndroidFont) = (font as ThemeFace).face
-    }
+    AndroidFont(FontLoadingStrategy.Blocking, ThemeFaceLoader, FontVariation.Settings()) {
+    override val style: FontStyle = FontStyle.Normal
+}
+
+private object ThemeFaceLoader : AndroidFont.TypefaceLoader {
+    override fun loadBlocking(context: Context, font: AndroidFont): Typeface? = (font as? ThemeFace)?.face
+    override suspend fun awaitLoad(context: Context, font: AndroidFont): Typeface? = loadBlocking(context, font)
 }
 
 fun fontOf(t: ThemeClient.Theme): FontFamily? {
