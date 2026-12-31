@@ -49,6 +49,14 @@ public final class ScriptWallpaper extends WallpaperService {
         p.edit().remove("clockOld").remove("clockHidden").apply();
     }
 
+    // A theme without a lock screen of its own shows ZTE's clock again: of the theme before only the pictures stay
+    static void noClock(Context c) {
+        File d = folder(c, "lock");
+        if (!d.exists()) return;
+        MainActivity.delete(d);
+        Motion.changed(c);
+    }
+
     static File folder(Context c, String what) { return new File(Motion.dir(c), "script_" + what); }
 
     final class Scene extends Engine implements Motion.Scenes, Choreographer.FrameCallback {

@@ -1435,6 +1435,7 @@ public class MainActivity extends Activity {
         try { ShareProvider.put(this, d, partsDir(d), file(d, "wall", ".jpg"), file(d, "lock", ".jpg"), d.font.isEmpty() ? null : file(d, "font"), file(d, SCRIPTS[2])); } catch (Exception e) { prefs().edit().putString("shareLog", e.toString()).apply(); }
         android.app.WallpaperInfo now = android.app.WallpaperManager.getInstance(this).getWallpaperInfo();
         if (scripted(d) && now != null && now.getComponent().equals(new ComponentName(this, ScriptWallpaper.class)) && toScripts(d)) { Motion.changed(this); freeLock(); }
+        if (!scripted(d)) ScriptWallpaper.noClock(this);
         if (file(d, SCRIPTS[2]).exists() && android.appwidget.AppWidgetManager.getInstance(this).getAppWidgetIds(new ComponentName(this, ClockWidget.class)).length > 0) toWidget(d);
     }
 
@@ -1870,18 +1871,26 @@ public class MainActivity extends Activity {
                 busy = false;
                 if (error != null) { new AlertDialog.Builder(this).setTitle(t("Not imported", "Не імпортовано")).setMessage(error).setPositiveButton("OK", null).show(); return; }
                 String yes = t("yes", "є"), no = t("none", "немає");
-                new AlertDialog.Builder(this).setTitle(d.name).setMessage(t("Icons for your apps: ", "Значки для твоїх програм: ") + r.icons + " / " + apps
+                new AlertDialog.Builder(this).setTitle(d.name).setMessage(found(t("Icons for your apps: ", "Значки для твоїх програм: ") + r.icons + " / " + apps
                         + t("\nHome wallpaper: ", "\nШпалери: ") + (r.home ? yes : no) + t("\nLock screen wallpaper: ", "\nШпалери блокування: ") + (r.lock ? yes : no)
                         + t("\nAccent: ", "\nАкцент: ") + (r.mono ? t("black and white", "чорно-білий") : r.accent != 0 ? t("from the theme", "з теми") : r.home ? t("from the wallpaper", "зі шпалер") : no) + "\nAOD: " + (r.aod ? r.aodGif ? t("animation", "анімація") : yes : no)
                         + t("\nFont: ", "\nШрифт: ") + (r.font.isEmpty() ? no : r.font)
                         + t("\nStatus bar: ", "\nРядок стану: ") + (Pictures.hasStatus(partsDir(d)) ? yes : no) + t("\nPanel icons: ", "\nЗначки шторки: ") + (Pictures.hasPanel(partsDir(d)) ? yes : no) + t("\nVolume, buttons: ", "\nГучність, кнопки: ") + (Extras.hasVolume(partsDir(d)) || Extras.has(partsDir(d), "nav_") || Extras.has(partsDir(d), "btn_") ? yes : no) + t("\nClock digits: ", "\nЦифри годинника: ") + (r.clock ? yes : no) + t("\nNotifications: ", "\nСповіщення: ") + (r.note != null ? yes : no) + t("\nSettings icons: ", "\nЗначки Налаштувань: ") + (r.settings > 0 ? String.valueOf(r.settings) : no)
                         + t("\nLock screen as in the theme: ", "\nБлокування як у темі: ") + (has[0] ? yes : no) + t("\nMoving wallpaper: ", "\nРухомі шпалери: ") + (has[1] ? yes : no) + t("\nClock widget: ", "\nВіджет годинника: ") + (has[2] ? yes : no) + t("\nBackgrounds of apps: ", "\nТло системних додатків: ") + (has[3] ? yes : no)
-                        ).setCancelable(false)
+                        , no)).setCancelable(false)
                         .setPositiveButton(t("New theme", "Нова тема"), (x, w) -> { designs.add(d); open(d); })
                         .setNegativeButton(t("Add to the open one", "Додати до відкритої"), (x, w) -> mix(d, r))
                         .setNeutralButton(t("Cancel", "Скасувати"), (x, w) -> work(() -> remove(d))).show();
             });
         });
+    }
+
+    // what the file has comes first, what it lacks in one line below
+    String found(String all, String no) {
+        List<String> is = new ArrayList<>(), not = new ArrayList<>();
+        for (String x : all.split("\n")) if (x.endsWith(": " + no)) not.add(x.substring(0, x.length() - no.length() - 2).toLowerCase(Locale.getDefault()).replace("aod", "AOD")); else is.add(x);
+        return android.text.TextUtils.join("\n", is) + (not.isEmpty() ? "" : t("\n\nNot in the file: ", "\n\nУ файлі немає: ") + android.text.TextUtils.join(", ", not) + ".")
+                + (is.size() == 1 ? t("\n\nOnly icons are here. Add them to the open theme to keep the rest of its look.", "\n\nТут лише значки. Щоб решта вигляду лишилася, додай їх до відкритої теми.") : "");
     }
 
     // parts of a theme just read go into the open one: icons from one file, a font from another
