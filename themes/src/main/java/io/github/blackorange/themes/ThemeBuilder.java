@@ -98,6 +98,7 @@ final class ThemeBuilder {
         final Map<String, Map<String, Picture>> pictures = new LinkedHashMap<>(); // app -> drawable -> its new picture
         boolean knobs;            // switch knobs take the accent (on) and grey (off)
         boolean noFace;           // the words of face unlock at the top of the lock screen are invisible
+        int rowSign;              // colour of the signs in the list of Settings; 0: white
         boolean windows;          // dialogs, menus, buttons and short messages in the colours of the theme, see Windows
         int[] windowsTheme;
         java.io.File grounds;     // where the pictures lie that go under the screens of apps, see Grounds; null: none
@@ -301,6 +302,10 @@ final class ThemeBuilder {
             if (!e.getKey().startsWith("mfv_settings_mainlist_icon_bg")) continue;
             b.remove("color", e.getKey());
             for (Arsc.Variant v : e.getValue()) b.add("color", e.getKey(), v.config, Arsc.ARGB8, d.rowPlate);
+        }
+        if (pkg.equals("com.android.settings") && d.rowSign != 0 && t.colors.containsKey("mfv_settings_mainlist_icon")) {
+            b.remove("color", "mfv_settings_mainlist_icon");
+            for (Arsc.Variant v : t.colors.get("mfv_settings_mainlist_icon")) b.add("color", "mfv_settings_mainlist_icon", v.config, Arsc.ARGB8, d.rowSign);
         }
         // the plates of the icons in the list of Settings: 34 dp, round unless told otherwise
         if (pkg.equals("com.android.settings") && d.plate >= 0) for (String c : new String[]{"top_left", "top_right", "bottom_left", "bottom_right"})

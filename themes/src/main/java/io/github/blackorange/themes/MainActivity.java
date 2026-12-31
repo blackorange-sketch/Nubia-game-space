@@ -2253,7 +2253,7 @@ public class MainActivity extends Activity {
         d.windowsTheme = Windows.read(partsDir(c));
         d.pictures.put("com.android.systemui", ui);
         boolean rows = c.parts && Pictures.hasSettings(partsDir(c));
-        if (rows && Pictures.darkRows(partsDir(c))) d.rowPlate = Pictures.ROW;
+        if (rows && Pictures.darkRows(partsDir(c))) { d.rowPlate = Pictures.ROW; d.rowSign = Pictures.signColour(partsDir(c)); }
         d.plate = rows ? 9 : c.shape.equals("circle") ? -1 : c.shape.equals("square") ? 4 : c.shape.equals("octagon") ? 6 : 10;
         d.switches = c.switches;
         d.knobs = Switches.colouredKnob(c.switches);
@@ -2712,13 +2712,17 @@ public class MainActivity extends Activity {
         s.append("lock clock: ").append(prefs().getString("clockLog", "-")).append('\n');
         s.append("style ").append(cur.icons).append(' ').append(cur.pack).append(", status bar ").append(cur.status).append(", in apps ").append(cur.inApps).append(", switches ").append(cur.switches).append(", aod ").append(cur.aod).append(", clock ").append(cur.clock).append('\n');
         s.append("font: ").append(prefs().getString("fontLog", "not set yet")).append('\n');
+        String[] pd = partsDir(cur).list();
+        s.append("backgrounds ").append(cur.grounds).append(", windows ").append(cur.windows).append(", read").append(cur.read);
+        if (pd != null) for (String n : pd) if (n.startsWith("ground_")) s.append(' ').append(n).append(' ').append(new File(partsDir(cur), n).length());
+        s.append('\n');
         if (Shell.ready()) {
             String since = prefs().getString("applyAt", "");
             String[] names = {"lock style", "settings", "icons", "applied", "crashes", "log"}, ask = {
                     "settings get system clock_style_index; for k in default_clock_style_clock_textsize clock_style_data_view_text_size keyguard_clock_default_height; do echo $k $(cmd overlay lookup com.android.systemui com.android.systemui:dimen/$k); done",
                     "for k in mfv_close_display_ctl mfv_close_display_mode mfv_close_display_low_battery aod_repeat_mode doze_always_on doze_enabled aod_using_super_wallpaper; do echo $k $(settings get secure $k); done; echo in_time $(settings get system doze_in_display_time) saver $(settings get global low_power); settings get system AOD_CLOCK_STYLE; settings get system custom_font; ls -lZ /data/resource-cache/font; ls -l " + AOD_DIR,
                     "getprop | grep -E 'sys.icon|theme_name|supprot_icon'; dumpsys wallpaper | grep -E 'mWallpaperComponent|User' | head -8; D=/data/resource-cache/cache/icon-cache/icon; ls -ldZ $D $D/icon; ls $D/icon | wc -l",
-                    "grep userID /data/resource-cache/theme/0_idmap.xml; T=$(ls -td /data/resource-cache/theme/*/ | head -1); ls -ldZ $T; ls $T/overlays | wc -l; L=$(cmd overlay list --user 0); echo \"$L\" | grep -E '(systemui|settings)overLayZTE$'; echo enabled: $(echo \"$L\" | grep -c '\\[x\\].*overLayZTE')",
+                    "grep userID /data/resource-cache/theme/0_idmap.xml; T=$(ls -td /data/resource-cache/theme/*/ | head -1); ls -ldZ $T; ls $T/overlays | wc -l; L=$(cmd overlay list --user 0); for k in drawable/bg drawable/item_background_material drawable/acb_bg color/mfvc_popup_bg_color; do echo $k $(cmd overlay lookup --verbose com.android.settings com.android.settings:$k 2>&1 | tail -3 | cut -c1-200); done; echo \"$L\" | grep -E '(systemui|settings)overLayZTE$'; echo enabled: $(echo \"$L\" | grep -c '\\[x\\].*overLayZTE')",
                     "logcat -b crash -d -v time -t 1500 2>/dev/null | grep -v '^-----' | cut -c1-300",
                     "logcat -d " + (since.isEmpty() ? "-t 30000" : "-T '" + since + "'") + " 2>/dev/null | grep -aiE 'ThemeManagerUtils|ThemeService|ThemeApplyService|idmap2d|Failed to open APK|IconPackHelper|unZip|icons_cur|doApplyFont|debug_font|3rdParty|themes.*denied|LINUXCT|DozeFeature: [^u]|NubiaAodStyle|AodContentView|NubiaOnlineCustom|mClockStyleChanged' | grep -v 'customFont=' | tail -1500 | cut -c1-320"};
             List<java.util.concurrent.FutureTask<String>> l = new ArrayList<>();

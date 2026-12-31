@@ -40,6 +40,63 @@ final class Pictures {
         return all > 0 && n > all * .2f;
     }
 
+    // Grey, but with light and shade of its own: painted in one colour by the phone, it would be a blot
+    static boolean relief(Bitmap b) {
+        int all = 0, dark = 0, light = 0;
+        for (int x : pixels(b)) {
+            if (x >>> 24 < 200) continue;
+            all++;
+            float l = Tone.light(x);
+            if (l < .35f) dark++; else if (l > .5f) light++;
+        }
+        return all > 0 && dark > all * .15f && light > all * .15f;
+    }
+    static boolean own(Bitmap b) { return coloured(b) || relief(b); }
+
+    // A battery with its percentage drawn in: the phone has ten steps, and the number would be wrong most of the time. Told by pixels that
+    // go on and off again and again. What stays is the bare body; the phone writes its own percentage over it
+    private static Bitmap[] unnumbered(Bitmap[] f) {
+        if (f.length < 60) return null;
+        int n = f.length, size = f[0].getWidth() * f[0].getHeight(), busy = 0, moving = 0;
+        float[][] l = new float[n][];
+        int[][] p = new int[n][];
+        for (int i = 0; i < n; i++) { p[i] = pixels(f[i]); l[i] = new float[size]; for (int k = 0; k < size; k++) l[i][k] = Tone.light(p[i][k]) * (p[i][k] >>> 24) / 255; }
+        for (int k = 0; k < size; k++) {
+            int turns = 0;
+            for (int i = 1; i < n; i++) if (Math.abs(l[i][k] - l[i - 1][k]) > .25f) turns++;
+            if (turns > 0) moving++;
+            if (turns > 8) busy++;
+        }
+        if (busy < size / 50 || busy < moving / 3) return null;
+        int[] body = new int[size], ink = new int[3];
+        int inks = 0;
+        Integer[] order = new Integer[n];
+        for (int k = 0; k < size; k++) {
+            for (int i = 0; i < n; i++) order[i] = i;
+            int at = k;
+            java.util.Arrays.sort(order, (a, b) -> Float.compare(l[a][at], l[b][at]));
+            body[k] = p[order[n / 20]][k]; // digits cover a point in fewer than half of the frames
+            int top = p[order[n - 1]][k];
+            if (l[order[n - 1]][k] - l[order[n / 20]][k] > .4f && top >>> 24 > 230) { inks++; for (int c = 0; c < 3; c++) ink[c] += top >> (16 - 8 * c) & 255; }
+        }
+        int w = f[0].getWidth(), h = f[0].getHeight(), colour = inks == 0 ? 0xffffffff : 0xff000000 | ink[0] / inks << 16 | ink[1] / inks << 8 | ink[2] / inks;
+        Bitmap shell = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888);
+        shell.setPixels(body, 0, w, 0, 0, w, h);
+        Rect q = box(shell);
+        // the charge is told by a line along the lower edge
+        Bitmap[] o = new Bitmap[11];
+        Paint t = new Paint(Paint.ANTI_ALIAS_FLAG);
+        t.setColor(colour);
+        float bw = q.right - q.left, bh = q.bottom - q.top, left = q.left + bw * .1f, full = bw * .76f, y = q.bottom - bh * .17f;
+        for (int i = 0; i <= 10; i++) {
+            o[i] = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888);
+            Canvas c = new Canvas(o[i]);
+            c.drawBitmap(shell, 0, 0, null);
+            if (i > 0) c.drawRect(left, y, left + full * i / 10, y + bh * .09f, t);
+        }
+        return o;
+    }
+
     static Rect box(Bitmap b) {
         int w = b.getWidth(), h = b.getHeight(), l = w, t = h, r = 0, o = 0;
         int[] p = pixels(b);
@@ -95,7 +152,7 @@ final class Pictures {
         Bitmap full = load(dir, "stat_sys_signal_5");
         if (full == null) full = load(dir, "stat_sys_signal_4");
         if (full != null) {
-            boolean c = coloured(full);
+            boolean c = own(full);
             Rect r = box(full);
             for (int i = 0; i <= 5; i++) {
                 Bitmap b = load(dir, "stat_sys_signal_" + i);
@@ -107,7 +164,7 @@ final class Pictures {
         }
         full = load(dir, "stat_sys_wifi_signal_4");
         if (full != null) {
-            boolean c = coloured(full);
+            boolean c = own(full);
             Rect r = box(full);
             for (int i = 0; i <= 4; i++) {
                 Bitmap b = load(dir, "stat_sys_wifi_signal_" + i);
@@ -121,7 +178,9 @@ final class Pictures {
         Bitmap strip = load(dir, "stat_sys_battery");
         Bitmap[] f = strip == null ? new Bitmap[0] : frames(strip);
         if (f.length > 0) {
-            boolean c = coloured(f[f.length - 1]);
+            Bitmap[] bare = unnumbered(f);
+            if (bare != null) f = bare;
+            boolean c = own(f[f.length - 1]) || bare != null;
             f = level(f);
             Rect r = box(f[f.length - 1]);
             for (Bitmap b : f) { Rect q = box(b); r = new Rect(Math.min(r.left, q.left), Math.min(r.top, q.top), Math.max(r.right, q.right), Math.max(r.bottom, q.bottom)); }
@@ -138,14 +197,15 @@ final class Pictures {
                     if (p[i] >>> 24 > 100 && Math.max(x, Math.max(y, z)) - Math.min(x, Math.min(y, z)) > 60) charged[i] = true;
                 }
             }
-            for (int i = 0; i < body.length; i++) if (charged[i]) body[i] = 0;
+            int[] empty = pixels(f[0]);
+            for (int i = 0; i < body.length; i++) if (bare != null) body[i] = empty[i]; else if (charged[i]) body[i] = 0;
             Bitmap shell = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888);
             shell.setPixels(body, 0, w, 0, 0, w, h);
             RectF to = new RectF(3, 8, 89, 48);
             m.put("sys_stat_battery_outside", new ThemeBuilder.Picture(Icons.png(place(shell, r, 92, 56, to, false, 255)), c));
             for (int k = 1; k <= 10; k++) {
                 int[] p = pixels(f[Math.min(f.length - 1, Math.round((f.length - 1) * k / 10f))]);
-                for (int i = 0; i < p.length; i++) { int a = (p[i] >>> 24) - (body[i] >>> 24); p[i] = p[i] & 0xffffff | Math.max(0, a) << 24; }
+                for (int i = 0; i < p.length; i++) { int a = bare != null ? p[i] == empty[i] ? 0 : p[i] >>> 24 : (p[i] >>> 24) - (body[i] >>> 24); p[i] = p[i] & 0xffffff | Math.max(0, a) << 24; }
                 Bitmap charge = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888);
                 charge.setPixels(p, 0, w, 0, 0, w, h);
                 ThemeBuilder.Picture pic = new ThemeBuilder.Picture(Icons.png(place(charge, r, 92, 56, to, false, 255)), c);
@@ -164,7 +224,7 @@ final class Pictures {
         Bitmap s = load(dir, "stat_sys_signal_3"), w = load(dir, "stat_sys_wifi_signal_3"), strip = load(dir, "stat_sys_battery");
         if (s != null) r[0] = place(s, box(s), 60, 56, new RectF(2, 7, 58, 49), false, 255);
         if (w != null) r[1] = place(w, box(w), 60, 56, new RectF(2, 7, 58, 49), false, 255);
-        if (strip != null) { Bitmap[] f = frames(strip); if (f.length > 0) { Bitmap b = f[f.length * 7 / 10]; r[2] = place(b, box(b), 92, 56, new RectF(3, 8, 89, 48), false, 255); } }
+        if (strip != null) { Bitmap[] f = frames(strip), bare = f.length > 0 ? unnumbered(f) : null; if (bare != null) f = bare; if (f.length > 0) { Bitmap b = f[f.length * 7 / 10]; r[2] = place(b, box(b), 92, 56, new RectF(3, 8, 89, 48), false, 255); } }
         return r;
     }
 
@@ -202,14 +262,14 @@ final class Pictures {
             Bitmap b = load(dir, "qs_" + r[0]);
             if (b == null) b = load(dir, "qs_" + (r[0].endsWith("_on") ? r[0].replaceAll("_on$", "_off") : r[0].replaceAll("_off$", "_on")));
             // no Wi-Fi sign or an invisible one: that of the status bar goes with the theme
-            if (b == null && r[0].equals("wifi_on") && (new File(dir, "qs_wifi_on.png").exists() || signs(dir) >= 4)) { b = load(dir, "stat_sys_wifi_signal_4"); if (b != null && coloured(b)) b = null; }
+            if (b == null && r[0].equals("wifi_on") && (new File(dir, "qs_wifi_on.png").exists() || signs(dir) >= 4)) { b = load(dir, "stat_sys_wifi_signal_4"); if (b != null && own(b)) b = null; }
             if (b == null) continue;
             ThemeBuilder.Picture p = glyph(b, box(b));
             for (int i = 1; i < r.length; i++) m.put(r[i], p); // the volume panel, which shares the bells, tints them as well
         }
         // the strength of a connected network, from the status bar of the same theme
         Bitmap full = load(dir, "stat_sys_wifi_signal_4");
-        if (full != null && !coloured(full) && m.containsKey("signal_wifi_4_bar")) for (int i = 0; i <= 4; i++) {
+        if (full != null && !own(full) && m.containsKey("signal_wifi_4_bar")) for (int i = 0; i <= 4; i++) {
             Bitmap b = load(dir, "stat_sys_wifi_signal_" + i);
             if (b == null || b.getWidth() != full.getWidth() || b.getHeight() != full.getHeight()) continue;
             ThemeBuilder.Picture p = glyph(b, box(full));
@@ -268,6 +328,25 @@ final class Pictures {
             }
         }
         return met / 72f;
+    }
+
+    // The colour of the theme's bare signs when they share one: ZTE's signs for rows the theme has nothing for get it too. 0: none
+    static int signColour(File dir) {
+        if (!darkRows(dir) || plated(dir)) return 0;
+        java.util.List<Integer> l = new java.util.ArrayList<>();
+        int all = 0;
+        for (String n : dir.list()) {
+            Bitmap b = n.startsWith("set_") && n.endsWith(".png") ? load(dir, n.substring(0, n.length() - 4)) : null;
+            if (b == null) continue;
+            all++;
+            if (coloured(b) && Tone.cover(pixels(b)) < .6f) l.add(Tone.main(pixels(b), null));
+        }
+        for (int c : l) {
+            int same = 0;
+            for (int o : l) if (Tone.dist(c, o) < .15f) same++;
+            if (same > all * .6f) return c | 0xff000000;
+        }
+        return 0;
     }
 
     static Map<String, ThemeBuilder.Picture> settings(File dir) {

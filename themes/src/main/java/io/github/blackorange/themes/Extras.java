@@ -47,6 +47,13 @@ final class Extras {
         return null;
     }
 
+    // null: a plain sign
+    private static Bitmap full(File dir, String n) {
+        File f = new File(dir, n + ".png");
+        Bitmap b = f.exists() ? BitmapFactory.decodeFile(f.getPath()) : null;
+        return b == null || b.getWidth() < 12 || b.getHeight() < 12 || !Pictures.own(b) ? null : b;
+    }
+
     static boolean has(File dir, String prefix) {
         for (String[] f : FILES) if (f[1].startsWith(prefix) && load(dir, f[1]) != null) return true;
         return false;
@@ -215,8 +222,11 @@ final class Extras {
     static void buttons(File dir, Map<String, ThemeBuilder.Picture> m) {
         Bitmap x = load(dir, "btn_x"), edit = load(dir, "btn_edit"), gear = load(dir, "btn_gear", "btn_gear2");
         if (x != null) put(m, fit(x, 56, 56, 4, 4, 52, 52), "zte_status_bar_notification_section_header_clear_btn"); // shown in 14 dp, not scaled
-        if (edit != null) put(m, fit(edit, 120, 120, 30, 30, 90, 90), "quick_footer_edit");
-        if (gear != null) put(m, fit(gear, 120, 120, 27, 27, 93, 93), "quick_footer_settings");
+        // the phone shows these two as they are: buttons drawn in full keep their colours
+        Bitmap e = full(dir, "btn_edit"), g = full(dir, "btn_gear");
+        if (g == null && !new File(dir, "btn_gear.png").exists()) g = full(dir, "btn_gear2");
+        if (e != null) put(m, fit(e, 120, 120, 24, 24, 96, 96), "quick_footer_edit"); else if (edit != null) put(m, fit(edit, 120, 120, 30, 30, 90, 90), "quick_footer_edit");
+        if (g != null) put(m, fit(g, 120, 120, 24, 24, 96, 96), "quick_footer_settings"); else if (gear != null) put(m, fit(gear, 120, 120, 27, 27, 93, 93), "quick_footer_settings");
     }
 
     // for the preview on the page of the app: volume (bell, muted bell, alarm), navigation (back, home, recent), buttons (x, edit, gear)
