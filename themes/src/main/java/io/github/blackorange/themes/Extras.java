@@ -222,11 +222,11 @@ final class Extras {
     static void buttons(File dir, Map<String, ThemeBuilder.Picture> m) {
         Bitmap x = load(dir, "btn_x"), edit = load(dir, "btn_edit"), gear = load(dir, "btn_gear", "btn_gear2");
         if (x != null) put(m, fit(x, 56, 56, 4, 4, 52, 52), "zte_status_bar_notification_section_header_clear_btn"); // shown in 14 dp, not scaled
-        // the phone shows these two as they are: buttons drawn in full keep their colours
+        // the phone paints these two white; buttons drawn in full must keep their colours
         Bitmap e = full(dir, "btn_edit"), g = full(dir, "btn_gear");
         if (g == null && !new File(dir, "btn_gear.png").exists()) g = full(dir, "btn_gear2");
-        if (e != null) put(m, fit(e, 120, 120, 24, 24, 96, 96), "quick_footer_edit"); else if (edit != null) put(m, fit(edit, 120, 120, 30, 30, 90, 90), "quick_footer_edit");
-        if (g != null) put(m, fit(g, 120, 120, 24, 24, 96, 96), "quick_footer_settings"); else if (gear != null) put(m, fit(gear, 120, 120, 27, 27, 93, 93), "quick_footer_settings");
+        if (e != null) m.put("quick_footer_edit", new ThemeBuilder.Picture(Icons.png(fit(e, 120, 120, 24, 24, 96, 96)), true)); else if (edit != null) put(m, fit(edit, 120, 120, 30, 30, 90, 90), "quick_footer_edit");
+        if (g != null) m.put("quick_footer_settings", new ThemeBuilder.Picture(Icons.png(fit(g, 120, 120, 24, 24, 96, 96)), true)); else if (gear != null) put(m, fit(gear, 120, 120, 27, 27, 93, 93), "quick_footer_settings");
     }
 
     // for the preview on the page of the app: volume (bell, muted bell, alarm), navigation (back, home, recent), buttons (x, edit, gear)

@@ -2721,6 +2721,7 @@ public class MainActivity extends Activity {
                 }
                 ui(() -> {
                     busy = applying = false;
+                    new Thread(() -> { Runtime.getRuntime().gc(); Runtime.getRuntime().runFinalization(); Runtime.getRuntime().gc(); }).start(); // the pictures and files the theme was made of
                     save();
                     build();
                     if (error != null) { new AlertDialog.Builder(this).setTitle(t("Not built", "Не зібрано")).setMessage(error).setPositiveButton("OK", null).show(); return; }

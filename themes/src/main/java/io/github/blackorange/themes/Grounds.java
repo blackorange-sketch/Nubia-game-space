@@ -182,11 +182,81 @@ final class Grounds {
         return b;
     }
 
+    // ---- the frame of a row
+
+    // The lists draw the same drawable behind their rows (from 52 dp) and behind the dividers between groups (32 dp), where an empty
+    // frame looks like a row without text. So the frame is put together of three parts, each of which has no room left when the
+    // height is 34 dp: the top, the bottom and what is between them
+    private static final int PART = 52; // 17 dp and a third, in pixels of 480 dpi
+
+    private static byte[][] pieces(byte[] in) {
+        int i = chunk(in);
+        if (i < 0 || in[i + 10] != 2) return null;
+        ByteBuffer q = ByteBuffer.wrap(in);
+        int nx = in[i + 9], at = i + 8 + 32;
+        if (nx < 2 || nx % 2 != 0) return null;
+        int[] dx = new int[nx];
+        for (int k = 0; k < nx; k++) dx[k] = q.getInt(at + 4 * k);
+        int y0 = q.getInt(at + 4 * nx), y1 = q.getInt(at + 4 * nx + 4);
+        Bitmap m = BitmapFactory.decodeByteArray(in, 0, in.length);
+        if (m == null || y0 > PART || m.getHeight() - y1 > PART || y1 <= y0) return null;
+        int w = m.getWidth(), h = m.getHeight(), mid = (y0 + y1) / 2; // the corners have ended there: this line is repeated
+        Bitmap[] r = {Bitmap.createBitmap(w, PART + 1, Bitmap.Config.ARGB_8888), Bitmap.createBitmap(w, 2, Bitmap.Config.ARGB_8888), Bitmap.createBitmap(w, PART + 1, Bitmap.Config.ARGB_8888)};
+        int[] line = new int[w];
+        for (int y = 0; y < PART; y++) {
+            m.getPixels(line, 0, w, 0, Math.min(y, mid), w, 1);
+            r[0].setPixels(line, 0, w, 0, y, w, 1);
+            m.getPixels(line, 0, w, 0, Math.max(h - PART + y, mid), w, 1);
+            r[2].setPixels(line, 0, w, 0, y + 1, w, 1);
+        }
+        m.getPixels(line, 0, w, 0, mid, w, 1);
+        for (int y = 0; y < 2; y++) r[1].setPixels(line, 0, w, 0, y, w, 1);
+        return new byte[][]{nine(r[0], dx, PART, PART + 1), nine(r[1], dx, 0, 2), nine(r[2], dx, 0, 1)};
+    }
+
+    // a compiled nine-patch
+    private static byte[] nine(Bitmap m, int[] dx, int y0, int y1) {
+        int nx = dx.length, w = m.getWidth(), across = nx + 1 - (dx[0] == 0 ? 1 : 0) - (dx[nx - 1] == w ? 1 : 0), down = 3 - (y0 == 0 ? 1 : 0) - (y1 == m.getHeight() ? 1 : 0), n = 32 + 4 * (nx + 2 + across * down);
+        ByteBuffer c = ByteBuffer.allocate(n + 12);
+        c.putInt(n).put(new byte[]{'n', 'p', 'T', 'c', 0, (byte) nx, 2, (byte) (across * down)});
+        for (int i = 0; i < 7; i++) c.putInt(0); // two offsets, no padding, one offset more
+        for (int x : dx) c.putInt(x);
+        c.putInt(y0).putInt(y1);
+        for (int i = 0; i < across * down; i++) c.putInt(1); // nothing is said about the colours
+        CRC32 k = new CRC32();
+        k.update(c.array(), 4, n + 4);
+        c.putInt((int) k.getValue());
+        byte[] png = Icons.png(m), r = new byte[png.length + n + 12];
+        System.arraycopy(png, 0, r, 0, 33);
+        System.arraycopy(c.array(), 0, r, 33, n + 12);
+        System.arraycopy(png, 33, r, 33 + n + 12, png.length - 33);
+        return r;
+    }
+
+    // names of the top, the middle and the bottom
+    static byte[] rows(Arsc.Builder b, String[] n) {
+        float[][] in = {{0, 34}, {17, 17.25f}, {34, 0}};
+        Arsc.Node l = new Arsc.Node("layer-list");
+        for (int i = 0; i < 3; i++) l.add(new Arsc.Node("item").set("drawable", 0x01010199, Arsc.REF, b.id("drawable", n[i])).set("gravity", 0x010100af, 0x11, 0x77)
+                .set("height", 0x01010155, 5, Arsc.dp(0)).set("top", 0x010101ae, 5, Arsc.dp(in[i][0])).set("bottom", 0x010101b0, 5, Arsc.dp(in[i][1])));
+        return Arsc.xml(l);
+    }
+
+    // three pictures of the app that are never shown give their names
+    private static String[] names(Arsc.Table t) {
+        Map<String, Integer> n = new java.util.TreeMap<>(java.util.Collections.reverseOrder());
+        for (Arsc.FileRes f : t.files) if (f.type.equals("drawable") && f.name.matches(ThemeBuilder.SPARE)) n.merge(f.name, 1, Integer::sum);
+        String[] r = new String[3];
+        int i = 0;
+        for (Map.Entry<String, Integer> e : n.entrySet()) if (e.getValue() == 1 && i < 3) r[i++] = e.getKey();
+        return i == 3 ? r : null;
+    }
+
     // ---- into the overlay of an app
 
     private static final java.util.Set<String> LISTS = new java.util.HashSet<>(java.util.Arrays.asList("com.android.settings", "com.zte.zgesture", "com.zte.fingerprints", "com.zte.powersavemode", "com.zte.faceverify", "com.android.settings.intelligence"));
 
-    static void add(File parts, String pkg, Arsc.Table t, Arsc.Builder b, Map<String, byte[]> files) throws IOException {
+    static void add(File parts, String pkg, Arsc.Table t, Arsc.Builder b, Map<String, byte[]> files, Map<String, String> links) throws IOException {
         if (parts == null || pkg.equals("com.android.systemui") || pkg.equals("androidzte") || !t.drawables.contains("bg") || !t.colors.containsKey("mfvc_bg_color")) return;
         for (int n = 0; n < 2; n++) {
             boolean night = n == 1;
@@ -202,7 +272,19 @@ final class Grounds {
             }
             // the bars of the system over the same ground
             for (String c : new String[]{"statusbar_color", "mfv_common_sk_bg"}) if (t.colors.containsKey(c)) b.add("color", c, Arsc.config(night, 0), Arsc.ARGB8, 0);
-            if (LISTS.contains(pkg) && t.drawables.contains("item_background_material") && file(parts, ROW, night).exists()) put(b, files, "item_background_material", night, 480, ".9.png", file(parts, ROW, night));
+            if (LISTS.contains(pkg) && t.drawables.contains("item_background_material") && file(parts, ROW, night).exists()) {
+                String[] to = names(t);
+                byte[][] p = to == null ? null : pieces(MainActivity.bytes(file(parts, ROW, night)));
+                if (p == null) { put(b, files, "item_background_material", night, 480, ".9.png", file(parts, ROW, night)); continue; }
+                for (int i = 0; i < 3; i++) {
+                    String f1 = "res/drawable" + (night ? "-night" : "") + "-xxhdpi-v4/" + to[i] + ".9.png";
+                    files.put(f1, p[i]);
+                    b.add("drawable", to[i], Arsc.config(night, 480), f1);
+                }
+                String x = "res/drawable/item_background_material.xml";
+                links.put(x, "rows:" + to[0] + "," + to[1] + "," + to[2]);
+                b.add("drawable", "item_background_material", Arsc.config(night, 0), x);
+            }
         }
     }
 

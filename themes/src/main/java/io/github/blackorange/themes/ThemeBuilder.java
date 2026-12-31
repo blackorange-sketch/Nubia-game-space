@@ -189,7 +189,7 @@ final class ThemeBuilder {
     // A file of an overlay can point only to resources of the overlay: any 0x7f… in it is redirected there. The picture itself
     // stands in the place of one never shown on this phone (icons of Vertu, SoftBank, a tablet's pencil), so its name exists
     // in the app as well and the reference holds whichever way the system resolves it
-    private static final String SPARE = "vertu_.*|signal_cellular_[0-4]_bar_sb.*|pencil_battery_.*|air_clean.*|air_condition.*|airflow_.*|blizzard.*|camerahdr.*"; // the last ones: signs of household devices and of a camera, never referred to
+    static final String SPARE = "vertu_.*|signal_cellular_[0-4]_bar_sb.*|pencil_battery_.*|air_clean.*|air_condition.*|airflow_.*|blizzard.*|camerahdr.*"; // the last ones: signs of household devices and of a camera, never referred to
 
     private static void pictures(Map<String, Picture> m, Arsc.Table t, Arsc.Builder b, Map<String, byte[]> files, Map<String, String> links) {
         Map<String, Integer> variants = new java.util.TreeMap<>();
@@ -209,7 +209,7 @@ final class ThemeBuilder {
             String id = put.get(p);
             while (id == null && spare.hasNext()) {
                 String s = spare.next();
-                if (!s.matches(SPARE) || variants.get(s) != 1) continue;
+                if (!s.matches(SPARE) || variants.get(s) != 1 || b.has("drawable", s)) continue;
                 b.remove("drawable", s);
                 b.add("drawable", s, Arsc.config(false, 640), png(files, s, p));
                 put.put(p, id = s);
@@ -296,7 +296,7 @@ final class ThemeBuilder {
             VolumeLook.button(d.clear, d.accent, d.clearTheme, t, b, files);
         }
         if (d.windows && !pkg.equals("androidzte")) Windows.add(d.windowsTheme, d.accent, t, b, files);
-        Grounds.add(d.grounds, pkg, t, b, files);
+        Grounds.add(d.grounds, pkg, t, b, files, links);
         if (d.pictures.containsKey(pkg)) pictures(d.pictures.get(pkg), t, b, files, links);
         if (pkg.equals("com.android.settings") && d.rowPlate != 0) for (Map.Entry<String, List<Arsc.Variant>> e : t.colors.entrySet()) {
             if (!e.getKey().startsWith("mfv_settings_mainlist_icon_bg")) continue;
@@ -320,6 +320,7 @@ final class ThemeBuilder {
         // the widgets shared by all ZTE apps, and the icon shape
         if (pkg.equals("androidzte")) b.add("string", "config_icon_zte", Arsc.config(false, 0), d.shape);
         for (Map.Entry<String, String> l : links.entrySet()) {
+            if (l.getValue().startsWith("rows:")) { files.put(l.getKey(), Grounds.rows(b, l.getValue().substring(5).split(","))); continue; }
             int c = l.getValue().indexOf(':'), n = Integer.parseInt(l.getValue().substring(0, c)), id = b.id("drawable", l.getValue().substring(c + 1));
             files.put(l.getKey(), n == 1 ? Arsc.bitmap(id) : Arsc.layers(id, n));
         }

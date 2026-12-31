@@ -198,6 +198,8 @@ final class Arsc {
             v.parent = parent;
         }
 
+        boolean has(String type, String name) { Map<String, List<Variant>> t = types.get(type); return t != null && t.containsKey(name); }
+
         void remove(String type, String name) {
             Map<String, List<Variant>> t = types.get(type);
             if (t == null) return;
