@@ -2276,6 +2276,7 @@ public class MainActivity extends Activity {
             if (tile != null) ui.put("mfv_qs_tile_bg_circle", tile);
             ui.putAll(Pictures.panel(partsDir(c)));
             Extras.buttons(partsDir(c), ui);
+            Extras.corners(c.accent, ui);
             d.pictures.put("com.android.settings", Pictures.settings(partsDir(c)));
         }
         if (c.volumeIcons) Extras.volume(partsDir(c), ui);

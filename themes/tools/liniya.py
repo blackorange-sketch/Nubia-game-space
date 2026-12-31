@@ -152,7 +152,7 @@ def row(night):
     return nine(svg(f'<rect x="{m}" y="{v}" width="{W - 2 * m}" height="{H - 2 * v}" rx="{r}" fill="{fill}" stroke="{edge}" stroke-width="{3 if night else 2.6}" stroke-opacity="{1 if night else .8}"/>', W, H, W, H), 70, W - 70, 46, H - 46)
 for night in (0, 1):
     q, k = ('nightmode/' if night else ''), ('dark' if night else 'light')
-    F[f'{q}framework-miui/res/drawable-xxhdpi/window_bg_{k}.png'] = png(scene(1080, 2340, night, 1.0, .178, .40, .55 if night else .5, 13 if night else 11).convert('RGB'))
+    F[f'{q}framework-miui/res/drawable-xxhdpi/window_bg_{k}.png'] = png(scene(1080, 2340, night, 1.0, .195, .40, .55 if night else .5, 13 if night else 11).convert('RGB'))
     F[f'{q}framework-miui/res/drawable-xxhdpi/list_item_bg_normal_{k}.9.png'] = row(night)
 COL = '''<?xml version="1.0" encoding="utf-8"?>
 <resources>

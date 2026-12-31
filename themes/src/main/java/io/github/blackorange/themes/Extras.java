@@ -229,6 +229,26 @@ final class Extras {
         if (g != null) m.put("quick_footer_settings", new ThemeBuilder.Picture(Icons.png(fit(g, 120, 120, 24, 24, 96, 96)), true)); else if (gear != null) put(m, fit(gear, 120, 120, 27, 27, 93, 93), "quick_footer_settings");
     }
 
+    // The two round buttons at the bottom of the lock screen (home controls, wallet). The phone paints the circle in the ground colour of
+    // its own palette, white here, and the sign on it nearly black: the circle takes the theme's colour, light enough for that sign
+    static void corners(int accent, Map<String, ThemeBuilder.Picture> m) {
+        int c = accent | 0xff000000;
+        for (int i = 0; i < 10 && bright(c) < .19f; i++) c = Tone.mix(c, 0xffffffff, .1f);
+        Bitmap b = Bitmap.createBitmap(192, 192, Bitmap.Config.ARGB_8888);
+        Paint p = new Paint(Paint.ANTI_ALIAS_FLAG);
+        p.setColor(c);
+        new Canvas(b).drawCircle(96, 96, 95.5f, p);
+        m.put("keyguard_bottom_affordance_bg", new ThemeBuilder.Picture(Icons.png(b), true));
+    }
+
+    // relative luminance
+    private static float bright(int c) {
+        double s = 0;
+        double[] k = {.2126, .7152, .0722};
+        for (int i = 0; i < 3; i++) { double v = (c >> 16 - 8 * i & 255) / 255.0; s += k[i] * (v <= .04045 ? v / 12.92 : Math.pow((v + .055) / 1.055, 2.4)); }
+        return (float) s;
+    }
+
     // for the preview on the page of the app: volume (bell, muted bell, alarm), navigation (back, home, recent), buttons (x, edit, gear)
     static Bitmap[] sample(File dir) {
         Bitmap bell = load(dir, "vol_bell", "qs_mute_off"), alarm = load(dir, "vol_alarm", "stat_x_alarm");
