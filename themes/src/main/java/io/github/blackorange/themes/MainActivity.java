@@ -1888,7 +1888,7 @@ public class MainActivity extends Activity {
                 int a = im.accent;
                 if (a == 0 && im.home) { Bitmap b = BitmapFactory.decodeFile(new File(getFilesDir(), "wall_" + d.key + ".jpg").getPath()); if (b != null) a = Importer.accentOf(b); }
                 if (a != 0) d.accent = a;
-                if (Importer.poorPlate(dir)) d.rest = "dark";
+                if (Importer.poorPlate(dir)) { d.rest = "dark"; d.glyphs = Importer.signColour(dir); } // apps the theme lacks get signs like its own
                 if (im.icons > 0) d.icons = "import"; else { delete(dir); d.icons = ""; }
                 d.switchOn = im.switchOn;
                 if (im.note != null) { d.note = NoteLook.THEME; d.noteTheme = im.note; d.knobs.put("notes", Math.max(20, Math.min(115, Math.round(im.noteCorner * 10 / 28f)))); }

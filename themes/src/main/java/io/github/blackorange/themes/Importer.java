@@ -806,5 +806,40 @@ final class Importer {
         try { return Float.parseFloat(new String(MainActivity.bytes(new File(dir, "-fit")), "UTF-8")) >= 12; } catch (Exception e) { return false; }
     }
 
+    // the colour most of the theme's icons draw their signs in; 0: they are of many colours
+    static int signColour(File dir) {
+        File[] l = dir.listFiles();
+        java.util.List<Integer> found = new java.util.ArrayList<>();
+        int all = 0;
+        if (l != null) for (int i = 0, step = Math.max(1, l.length / 40); i < l.length; i += step) {
+            if (l[i].getName().startsWith("-") || !l[i].getName().endsWith(".png")) continue;
+            Bitmap b = BitmapFactory.decodeFile(l[i].getPath());
+            if (b == null) continue;
+            all++;
+            int w = b.getWidth(), h = b.getHeight(), plate = most(b, w / 6, w * 5 / 6, h / 6, h * 5 / 6, 0), sign = plate == 0 ? 0 : most(b, w / 6, w * 5 / 6, h / 6, h * 5 / 6, plate);
+            if (sign != 0 && Tone.light(plate) < .35f) found.add(sign);
+        }
+        if (all < 4) return 0;
+        for (int c : found) {
+            int same = 0;
+            for (int o : found) if (Tone.dist(c, o) < .1f) same++;
+            if (same > all * .7f) return c;
+        }
+        return 0;
+    }
+
+    // the most frequent colour there, far from another one
+    private static int most(Bitmap b, int l, int r, int t, int d, int not) {
+        Map<Integer, Integer> n = new HashMap<>();
+        int best = 0, top = 0;
+        for (int y = t; y < d; y++) for (int x = l; x < r; x++) {
+            int c = b.getPixel(x, y), k = c & 0xf0f0f0;
+            if (c >>> 24 < 200 || not != 0 && Tone.dist(c, not) < .35f) continue;
+            int q = n.merge(k, 1, Integer::sum);
+            if (q > top) { top = q; best = c | 0xff000000; }
+        }
+        return top == 0 ? 0 : best;
+    }
+
     static Set<String> names(java.util.List<Icons.App> l) { Set<String> s = new HashSet<>(); for (Icons.App a : l) s.add(a.pkg); return s; }
 }
