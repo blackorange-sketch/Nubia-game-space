@@ -802,6 +802,8 @@ public final class Maml implements Formula.Names {
 
     private static final long ROOM = 72L << 20;
     private long used;
+    // gives the pictures back while nobody looks; they are read again when needed
+    public void free() { pictures.clear(); used = 0; }
     private final LinkedHashMap<String, Bitmap> pictures = new LinkedHashMap<>(64, .75f, true);
     private final Map<String, int[]> stretch = new HashMap<>(); // of nine-patches: x from, to, y from, to
     private final java.util.Set<String> missing = new java.util.HashSet<>();

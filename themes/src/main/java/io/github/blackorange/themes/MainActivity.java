@@ -224,9 +224,50 @@ public class MainActivity extends Activity {
     File file(Design d, String kind) { return new File(getFilesDir(), kind + "_" + d.key); } // wall_, lock_, aod_, aodgif_
     File lockFile() { return new File(getFilesDir(), "lock_" + cur.key + ".jpg"); }
     File wallFile() { return new File(getFilesDir(), "wall_" + cur.key + ".jpg"); }
-    void loadWall() { wall = wallFile().exists() ? BitmapFactory.decodeFile(wallFile().getPath()) : null; }
+    void loadWall() { // for the previews and the colours: half of a large one will do
+        BitmapFactory.Options o = new BitmapFactory.Options();
+        o.inJustDecodeBounds = true;
+        BitmapFactory.decodeFile(wallFile().getPath(), o);
+        o.inJustDecodeBounds = false;
+        for (o.inSampleSize = 1; o.outWidth / (o.inSampleSize * 2) >= 600; ) o.inSampleSize *= 2;
+        wall = wallFile().exists() ? BitmapFactory.decodeFile(wallFile().getPath(), o) : null;
+    }
 
     @Override protected void onPause() { super.onPause(); save(); }
+
+    // The process goes on while the moving wallpaper of a theme is up. What only this window needs is dropped soon after it is left,
+    // and read again when it is back
+    private final android.os.Handler later = new android.os.Handler(android.os.Looper.getMainLooper());
+    private final Runnable light = this::lighten;
+    private boolean asleep;
+    private void lighten() {
+        if (busy || drawing) { later.postDelayed(light, 15000); return; }
+        asleep = true;
+        TABLES.clear();
+        all = null;
+        shown = null;
+        sample = new Bitmap[0];
+        wall = shot = null;
+        shotOf = "";
+        for (Preview p : previews) { p.wallpaper = p.shot = null; p.icons = sample; }
+        new Thread(() -> { Runtime.getRuntime().gc(); Runtime.getRuntime().runFinalization(); Runtime.getRuntime().gc();
+            android.os.Debug.MemoryInfo m = new android.os.Debug.MemoryInfo();
+            android.os.Debug.getMemoryInfo(m);
+            prefs().edit().putString("rest", m.getTotalPss() / 1024 + " (graphics " + m.getMemoryStat("summary.graphics") + " KB)").apply();
+        }).start(); // pictures are given back with their objects
+    }
+    @Override protected void onStop() { super.onStop(); later.postDelayed(light, 15000); }
+    @Override protected void onStart() {
+        super.onStart();
+        later.removeCallbacks(light);
+        if (asleep) { asleep = false; loadWall(); refresh(false); }
+    }
+    @Override protected void onDestroy() {
+        super.onDestroy();
+        later.removeCallbacks(light);
+        if (front == this) front = null;
+        if (isFinishing() && !busy) TABLES.clear();
+    }
 
     // ---- screen: a menu, and a page for each of its items
 
@@ -1828,7 +1869,8 @@ public class MainActivity extends Activity {
             try {
                 dir.mkdirs();
                 pts.mkdirs();
-                if (all == null) all = icons.apps();
+                List<Icons.App> had = this.all, all = had != null ? had : icons.apps();
+                this.all = all;
                 Map<String, File> to = new java.util.HashMap<>();
                 to.put("home", new File(getFilesDir(), "wall_" + d.key + ".jpg"));
                 to.put("lock", new File(getFilesDir(), "lock_" + d.key + ".jpg"));
@@ -2033,7 +2075,8 @@ public class MainActivity extends Activity {
         Design d = cur;
         java.util.Set<String> keep = new java.util.HashSet<>(d.keep);
         work(() -> {
-            if (all == null) all = icons.apps();
+            List<Icons.App> had = this.all, all = had != null ? had : icons.apps();
+            this.all = all;
             List<Icons.App> l = new ArrayList<>();
             for (String p : new String[]{"com.android.settings", "com.android.camera", "com.zte.camera", "com.android.chrome", "com.google.android.youtube", "org.telegram.messenger", "com.google.android.gm", "com.google.android.apps.maps", "com.android.vending", "com.whatsapp", "com.google.android.apps.photos"})
                 for (Icons.App a : all) if (a.pkg.equals(p) && l.size() < 8) l.add(a);
@@ -2709,6 +2752,11 @@ public class MainActivity extends Activity {
         StringBuilder s = new StringBuilder("Nubia Themes report\n" + Build.MODEL + " / " + Build.DISPLAY + "\nNubia Themes " + ver() + ", ZTE Themes " + zteVersion() + ", theme " + cur.id + "\n");
         s.append("last apply, ms: ").append(prefs().getString("times", "-")).append('\n');
         s.append("wallpaper: ").append(prefs().getString("liveLog", "-")).append(", script ").append(scripted(cur)).append(", on ").append(ScriptWallpaper.on(this)).append(", read ").append(cur.read).append('\n');
+        android.os.Debug.MemoryInfo m = new android.os.Debug.MemoryInfo();
+        android.os.Debug.getMemoryInfo(m);
+        s.append("memory, MB:");
+        for (String k : new String[]{"total-pss", "java-heap", "native-heap", "graphics", "code", "private-other", "system", "total-swap"}) try { s.append(' ').append(k).append(' ').append(Integer.parseInt(m.getMemoryStat("summary." + k)) / 1024); } catch (Exception ignored) {}
+        s.append(", after leaving ").append(prefs().getString("rest", "-")).append('\n');
         s.append("lock clock: ").append(prefs().getString("clockLog", "-")).append('\n');
         s.append("style ").append(cur.icons).append(' ').append(cur.pack).append(", status bar ").append(cur.status).append(", in apps ").append(cur.inApps).append(", switches ").append(cur.switches).append(", aod ").append(cur.aod).append(", clock ").append(cur.clock).append('\n');
         s.append("font: ").append(prefs().getString("fontLog", "not set yet")).append('\n');

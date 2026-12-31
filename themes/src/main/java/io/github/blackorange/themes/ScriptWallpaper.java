@@ -104,7 +104,28 @@ public final class ScriptWallpaper extends WallpaperService {
         private Bitmap picture(String n) {
             File f = new File(Motion.dir(ScriptWallpaper.this), n);
             // a software one: the script may blur it
-            try { return f.exists() ? ImageDecoder.decodeBitmap(ImageDecoder.createSource(f), (d, i, s) -> d.setAllocator(ImageDecoder.ALLOCATOR_SOFTWARE)) : null; } catch (Exception | OutOfMemoryError e) { return null; }
+            try { return f.exists() ? ImageDecoder.decodeBitmap(ImageDecoder.createSource(f), (d, i, s) -> {
+                d.setAllocator(ImageDecoder.ALLOCATOR_SOFTWARE);
+                float k = Math.max(w / (float) i.getSize().getWidth(), h / (float) i.getSize().getHeight()); // no larger than the screen needs
+                if (k < .95f) d.setTargetSize(Math.round(i.getSize().getWidth() * k), Math.round(i.getSize().getHeight() * k));
+            }) : null; } catch (Exception | OutOfMemoryError e) { return null; }
+        }
+
+        // The lock screen is not needed until the screen goes dark: its pictures leave the memory meanwhile, and come back then
+        private boolean freed, cold;
+        private final Runnable rest = () -> {
+            if (gone || scene != Motion.HOME || freed || !ready) return;
+            freed = true;
+            if (lock != null) { lock.free(); if (lockPicture != homePicture) lock.wallpaper = null; }
+            if (lockPicture != homePicture) lockPicture = null;
+            System.gc();
+        };
+        private void back() {
+            work.removeCallbacks(rest);
+            if (!freed) return;
+            freed = false;
+            cold = true;
+            if (lockPicture == null) { lockPicture = picture("lock.jpg"); if (lockPicture == null) lockPicture = homePicture; if (lock != null) lock.wallpaper = lockPicture; }
         }
 
         private Maml script(String n, Bitmap under) {
@@ -116,6 +137,7 @@ public final class ScriptWallpaper extends WallpaperService {
         private void read() {
             if (w == 0) return;           // the script asks for the size of the screen at once
             ready = true;
+            freed = false;
             lockPicture = picture("lock.jpg");
             homePicture = picture("home.jpg");
             if (lockPicture == null) lockPicture = homePicture;
@@ -125,6 +147,7 @@ public final class ScriptWallpaper extends WallpaperService {
             h24 = android.text.format.DateFormat.is24HourFormat(ScriptWallpaper.this);
             for (Maml m : new Maml[]{lock, home}) if (m != null) { state(m); m.event("init"); m.draw(null); m.event("resume"); }
             last = 0;
+            if (scene == Motion.HOME) { work.removeCallbacks(rest); work.postDelayed(rest, 15000); }
             sky = Weather.at(ScriptWallpaper.this);
         }
         private long sky;
@@ -169,7 +192,8 @@ public final class ScriptWallpaper extends WallpaperService {
             work.post(() -> {
                 int was = scene;
                 scene = to;
-                if (to == Motion.AOD) { if (lock != null) { state(lock); lock.event("pause"); } fade = -1; draw(true); return; } // the next look starts from here
+                if (to == Motion.HOME) { work.removeCallbacks(rest); work.postDelayed(rest, 15000); } else back();
+                if (to == Motion.AOD) { if (lock != null) { state(lock); if (cold) { cold = false; lock.draw(null); } lock.event("pause"); } fade = -1; draw(true); return; } // the next look starts from here
                 if (to == Motion.LOCK && was != Motion.LOCK && lock != null) { state(lock); lock.event("resume"); }
                 if (to == Motion.HOME && was != Motion.HOME) { if (home != null) { state(home); home.event("resume"); } fade = SystemClock.uptimeMillis(); }
                 last = 0;
