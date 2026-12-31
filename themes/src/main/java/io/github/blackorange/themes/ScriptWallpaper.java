@@ -39,6 +39,12 @@ public final class ScriptWallpaper extends WallpaperService {
         android.content.SharedPreferences p = c.getSharedPreferences("themes", MODE_PRIVATE);
         if (!always && !p.getBoolean("clockHidden", false) || !Shell.ready()) return;
         String old = p.getString("clockOld", "null");
+        if (p.getBoolean("clockBlank", false)) { // in this theme only the clock in a row is seen; the one from before comes back with another theme
+            if (!p.contains("clockOld")) p.edit().putString("clockOld", Shell.run("settings get system clock_style_index")).apply();
+            Shell.run("settings put system clock_style_index 0");
+            p.edit().remove("clockHidden").apply();
+            return;
+        }
         Shell.run(old.equals("null") || old.equals("" + Digits.LOCK_STYLE) ? "settings put system clock_style_index 0" : "settings put system clock_style_index " + old);
         p.edit().remove("clockOld").remove("clockHidden").apply();
     }

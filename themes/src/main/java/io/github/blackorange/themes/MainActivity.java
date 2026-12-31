@@ -2228,7 +2228,7 @@ public class MainActivity extends Activity {
             android.graphics.Point s = new android.graphics.Point();
             getWindowManager().getDefaultDisplay().getRealSize(s);
             Digits.hide(c.lockBottom * Math.max(s.x, s.y) / getResources().getDisplayMetrics().density, ui, d.dimens);
-            d.noDate = true;
+            d.noFace = true;
         }
         if (c.grounds) d.grounds = partsDir(c);
         d.pictures.put("com.android.systemui", ui);
@@ -2570,7 +2570,8 @@ public class MainActivity extends Activity {
                 boolean foreign = android.app.WallpaperManager.getInstance(this).getWallpaperInfo() != null && !ours; // chosen on purpose
                 if (good && scripted(d) && !ours && !same && !foreign) ours = scriptNow(d);
                 boolean drawn = scripted(d) && ours;
-                if (good) prefs().edit().putString("lastTheme", d.key).apply();
+                if (good && d.clock.isEmpty() && prefs().getBoolean("clockBlank", false) && prefs().contains("clockOld") && Shell.ready()) setClock(false); // the theme before had hidden it
+                if (good) prefs().edit().putString("lastTheme", d.key).putBoolean("clockBlank", d.clock.equals(Digits.SCRIPT)).apply();
                 boolean pictures = !drawn && (new File(getFilesDir(), "wall_" + d.key + ".jpg").exists() || new File(getFilesDir(), "lock_" + d.key + ".jpg").exists());
                 boolean living = foreign; // ask first
                 times.append(", applied ").append(android.os.SystemClock.elapsedRealtime() - start);
@@ -2588,7 +2589,7 @@ public class MainActivity extends Activity {
                         toast(String.format(Locale.getDefault(), t("Applied in %.1f s", "Застосовано за %.1f с"), took / 1000f));
                         boolean put = clockAfter;
                         clockAfter = false;
-                        if (d.clock.equals(Digits.SCRIPT) && !drawn) work(() -> { if (Shell.ready() && Shell.run("settings get system clock_style_index").equals("" + Digits.LOCK_STYLE)) ScriptWallpaper.clockBack(this, true); }); // its digits are empty now
+                        if (d.clock.equals(Digits.SCRIPT) && !drawn) work(() -> { if (Shell.ready() && !Shell.run("settings get system clock_style_index").equals("0")) ScriptWallpaper.clockBack(this, true); }); // the others are invisible now
                         else clockAgain(d, put || drawn && d.clock.equals(Digits.SCRIPT));
                         java.util.Set<String> asked = new java.util.HashSet<>(prefs().getStringSet("restAsked", new java.util.HashSet<>()));
                         boolean more = !d.font.isEmpty() || !d.aod.isEmpty() || !d.clock.isEmpty() && !(drawn && d.clock.equals(Digits.SCRIPT)) || scripted(d) && !drawn;

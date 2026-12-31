@@ -42,13 +42,19 @@ object NubiaTheme {
 
 ```kotlin
 @Composable
-fun ThemeClock(theme: ThemeClient.Theme, weather: WeatherState, city: String, modifier: Modifier = Modifier) {
+fun ThemeClock(theme: ThemeClient.Theme, weather: WeatherState, city: String, onWeatherTap: () -> Unit, modifier: Modifier = Modifier) {
     val ctx = LocalContext.current
     AndroidView(
         modifier = modifier.fillMaxWidth(),
         factory = { ThemeClockView(it).apply {
             setOnClickListener {
-                try { ctx.startActivity(Intent(AlarmClock.ACTION_SHOW_ALARMS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) } catch (_: Exception) {}
+                // що саме під пальцем: дата, погода чи годинник
+                val to = when (touched()) {
+                    ThemeClockView.WEATHER -> { onWeatherTap(); null }
+                    ThemeClockView.DATE -> Intent(Intent.ACTION_VIEW, Uri.parse("content://com.android.calendar/time/${System.currentTimeMillis()}"))
+                    else -> Intent(AlarmClock.ACTION_SHOW_ALARMS)
+                }
+                try { to?.let { i -> ctx.startActivity(i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) } } catch (_: Exception) {}
             }
         } },
         update = { v ->

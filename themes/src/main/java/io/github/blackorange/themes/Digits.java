@@ -112,6 +112,12 @@ final class Digits {
         dimens.put("artword_clock_style_image_width", 1f);
         dimens.put("artword_clock_style_image_height", Math.max(24, Math.min(230, (bottom - 96) / 2)));
         dimens.put("artword_clock_style_row2_top_margin", 0f);
+        // Which of its clocks stands there is a setting that is not always ours to change, so the usual, the upright and the cut out one
+        // are written with letters of one pixel as well. The one in a row keeps its size: it is the way back when another wallpaper is put up
+        for (String n : new String[]{"default_clock_style_clock_textsize", "default_clock_style_ampm_textsize", "clip_clock_style_clock_textsize", "vertical_clock_style_clock_textsize", "clock_style_data_view_text_size", "clock_style_ampm_text_size"}) dimens.put(n, .2f);
+        dimens.put("keyguard_clock_default_height", Math.max(48, Math.min(460, bottom - 60)));
+        // the lock and the words under it at the top belong to face unlock
+        dimens.put("face_layout_faceicon_size", .2f);
         ThemeBuilder.Picture none = new ThemeBuilder.Picture(Icons.png(Bitmap.createBitmap(8, 8, Bitmap.Config.ARGB_8888)), false);
         for (int i = 0; i < 10; i++) for (String d : new String[]{"light", "dark"}) ui.put("lockscreen_clock_" + d + "_artword_" + i, none);
     }
