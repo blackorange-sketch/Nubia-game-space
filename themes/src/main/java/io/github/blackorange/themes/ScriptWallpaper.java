@@ -30,12 +30,25 @@ import java.util.Locale;
 public final class ScriptWallpaper extends WallpaperService {
     @Override public Engine onCreateEngine() { return new Scene(); }
 
+    static boolean on(Context c) {
+        android.app.WallpaperInfo i = android.app.WallpaperManager.getInstance(c).getWallpaperInfo();
+        return i != null && i.getComponent().equals(new android.content.ComponentName(c, ScriptWallpaper.class));
+    }
+
+    static void clockBack(Context c, boolean always) {
+        android.content.SharedPreferences p = c.getSharedPreferences("themes", MODE_PRIVATE);
+        if (!always && !p.getBoolean("clockHidden", false) || !Shell.ready()) return;
+        String old = p.getString("clockOld", "null");
+        Shell.run(old.equals("null") || old.equals("" + Digits.LOCK_STYLE) ? "settings put system clock_style_index 0" : "settings put system clock_style_index " + old);
+        p.edit().remove("clockOld").remove("clockHidden").apply();
+    }
+
     static File folder(Context c, String what) { return new File(Motion.dir(c), "script_" + what); }
 
     final class Scene extends Engine implements Motion.Scenes, Choreographer.FrameCallback {
         private Motion motion;
         private HandlerThread thread;
-        private Handler on;
+        private Handler work;
         // everything below belongs to that thread
         private Maml lock, home;
         private Bitmap lockPicture, homePicture;
@@ -44,27 +57,29 @@ public final class ScriptWallpaper extends WallpaperService {
         private long last, changed, fade = -1, drawn;
         private final Paint pic = new Paint(Paint.FILTER_BITMAP_FLAG), layer = new Paint();
         private final Runnable again = this::ask;
-        private final BroadcastReceiver power = new BroadcastReceiver() { @Override public void onReceive(Context c, Intent i) { on.post(() -> { battery(i); ask(); }); } };
+        private final BroadcastReceiver power = new BroadcastReceiver() { @Override public void onReceive(Context c, Intent i) { work.post(() -> { battery(i); ask(); }); } };
 
         @Override public void onCreate(SurfaceHolder holder) {
             super.onCreate(holder);
             thread = new HandlerThread("script");
             thread.start();
-            on = new Handler(thread.getLooper());
+            work = new Handler(thread.getLooper());
             Intent now = registerReceiver(power, new IntentFilter(Intent.ACTION_BATTERY_CHANGED));
-            on.post(() -> { if (now != null) battery(now); });
-            if (isPreview()) { on.post(() -> scene = Motion.LOCK); return; }
+            work.post(() -> { if (now != null) battery(now); });
+            if (isPreview()) { work.post(() -> scene = Motion.LOCK); return; }
             motion = new Motion(ScriptWallpaper.this, this);
             int r = motion.real();
-            on.post(() -> scene = r);
+            work.post(() -> scene = r);
         }
 
         @Override public void onDestroy() {
             super.onDestroy();
             if (motion != null) motion.stop();
             unregisterReceiver(power);
-            on.post(() -> { gone = true; visible = false; lock = home = null; });
+            work.post(() -> { gone = true; visible = false; lock = home = null; });
             thread.quitSafely();
+            // ZTE's clock is hidden while this wallpaper draws one. When another wallpaper has been chosen, it must come back
+            if (!isPreview()) new Handler(android.os.Looper.getMainLooper()).postDelayed(() -> { if (!on(ScriptWallpaper.this)) new Thread(() -> clockBack(ScriptWallpaper.this, false)).start(); }, 5000);
         }
 
         private void battery(Intent i) {
@@ -100,7 +115,7 @@ public final class ScriptWallpaper extends WallpaperService {
 
         private void state(Maml m) { m.battery = battery; m.charging = charging; m.hours24 = h24; m.time(SystemClock.uptimeMillis(), System.currentTimeMillis()); }
 
-        @Override public void reload() { on.post(() -> { read(); last = 0; draw(true); ask(); }); notifyColorsChanged(); }
+        @Override public void reload() { work.post(() -> { read(); last = 0; draw(true); ask(); }); notifyColorsChanged(); }
 
         @Override public WallpaperColors onComputeColors() {
             try {
@@ -113,21 +128,21 @@ public final class ScriptWallpaper extends WallpaperService {
 
         @Override public void onSurfaceChanged(SurfaceHolder holder, int f, int pw, int ph) {
             super.onSurfaceChanged(holder, f, pw, ph);
-            on.post(() -> { w = pw; h = ph; if (!ready) read(); else for (Maml m : new Maml[]{lock, home}) if (m != null) m.size(w, h); draw(true); ask(); });
+            work.post(() -> { w = pw; h = ph; if (!ready) read(); else for (Maml m : new Maml[]{lock, home}) if (m != null) m.size(w, h); draw(true); ask(); });
         }
         @Override public void onSurfaceRedrawNeeded(SurfaceHolder holder) { // it waits for the picture, but not for ever
             java.util.concurrent.CountDownLatch done = new java.util.concurrent.CountDownLatch(1);
-            on.post(() -> { draw(true); done.countDown(); });
+            work.post(() -> { draw(true); done.countDown(); });
             try { done.await(400, java.util.concurrent.TimeUnit.MILLISECONDS); } catch (InterruptedException ignored) {}
         }
 
         @Override public void onVisibilityChanged(boolean v) {
-            on.post(() -> { visible = v; if (v) { h24 = android.text.format.DateFormat.is24HourFormat(ScriptWallpaper.this); draw(true); ask(); } });
+            work.post(() -> { visible = v; if (v) { h24 = android.text.format.DateFormat.is24HourFormat(ScriptWallpaper.this); draw(true); ask(); } });
             if (v && motion != null) motion.woke();
         }
 
         @Override public void scene(int to) {
-            on.post(() -> {
+            work.post(() -> {
                 int was = scene;
                 scene = to;
                 if (to == Motion.AOD) { if (lock != null) { state(lock); lock.event("pause"); } fade = -1; draw(true); return; } // the next look starts from here
@@ -146,7 +161,7 @@ public final class ScriptWallpaper extends WallpaperService {
             return super.onCommand(action, x, y, z, extras, wants);
         }
 
-        private void ask() { if (!asked && visible && !gone) { asked = true; on.removeCallbacks(again); Choreographer.getInstance().postFrameCallback(this); } }
+        private void ask() { if (!asked && visible && !gone) { asked = true; work.removeCallbacks(again); Choreographer.getInstance().postFrameCallback(this); } }
 
         @Override public void doFrame(long nanos) {
             asked = false;
@@ -154,7 +169,7 @@ public final class ScriptWallpaper extends WallpaperService {
             long t = SystemClock.uptimeMillis();
             if (t - drawn >= (scene == Motion.HOME && fade < 0 ? 38 : 14)) draw(false); // 26 frames a second under the icons are enough
             if (fade >= 0 || t - changed < 700) ask();
-            else if (scene != Motion.HOME && lock != null || scene == Motion.HOME && home != null) on.postDelayed(again, t - changed < 15000 ? 120 : 400);
+            else if (scene != Motion.HOME && lock != null || scene == Motion.HOME && home != null) work.postDelayed(again, t - changed < 15000 ? 120 : 400);
         }
 
         private void draw(boolean must) {

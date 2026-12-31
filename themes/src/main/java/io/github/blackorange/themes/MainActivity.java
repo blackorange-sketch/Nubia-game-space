@@ -83,6 +83,7 @@ public class MainActivity extends Activity {
         String icons = "shape", pack = "", status = "", switches = "", aod = "", rest = "", tone = "", font = ""; // font: its name, the file is font_<key>
         boolean inApps = true, aodClock = true, parts = true; // parts: Settings icons and panel tiles of the imported theme
         int switchOn = 0;
+        int read;               // by which reader it was imported: older ones knew less
         float lockBottom;       // lower edge of the clock its script draws, in shares of the screen
         boolean grounds = true; // the theme's pictures under the screens of system apps
         final java.util.Set<String> keep = new java.util.TreeSet<>(); // apps whose own icon stays
@@ -182,7 +183,7 @@ public class MainActivity extends Activity {
                 JSONArray nt = o.optJSONArray("noteTheme");
                 if (nt != null && nt.length() == NoteLook.PARTS) { d.noteTheme = new int[NoteLook.PARTS]; for (int j = 0; j < NoteLook.PARTS; j++) d.noteTheme[j] = nt.optInt(j); } d.opacity = o.optInt("opacity"); d.dim = o.optInt("dim", -1); d.glyphs = o.optInt("glyphs"); d.tone = o.optString("tone"); d.n = o.optInt("n");
                 d.icons = o.optString("icons"); d.pack = o.optString("pack"); d.status = o.optString("status"); d.inApps = o.optBoolean("inApps", true);
-                d.switches = o.optString("switches"); d.rest = o.optString("rest"); d.aod = o.optString("aod"); d.aodClock = o.optBoolean("aodClock", true); d.parts = o.optBoolean("parts", true); d.switchOn = o.optInt("switchOn"); d.font = o.optString("font"); d.lockBottom = (float) o.optDouble("lockBottom", 0); d.grounds = o.optBoolean("grounds", true);
+                d.switches = o.optString("switches"); d.rest = o.optString("rest"); d.aod = o.optString("aod"); d.aodClock = o.optBoolean("aodClock", true); d.parts = o.optBoolean("parts", true); d.switchOn = o.optInt("switchOn"); d.font = o.optString("font"); d.lockBottom = (float) o.optDouble("lockBottom", 0); d.grounds = o.optBoolean("grounds", true); d.read = o.optInt("read");
                 JSONArray k = o.optJSONArray("keep");
                 for (int j = 0; k != null && j < k.length(); j++) d.keep.add(k.getString(j));
                 designs.add(d);
@@ -200,7 +201,7 @@ public class MainActivity extends Activity {
             for (Design d : designs) a.put(new JSONObject().put("key", d.key).put("name", d.name).put("shape", d.shape).put("id", d.id)
                     .put("accent", d.accent).put("tiles", d.tiles).put("size", d.size).put("knobs", new JSONObject(d.knobs)).put("panel", d.panel).put("note", d.note).put("clock", d.clock).put("clockTint", d.clockTint).put("clockSize", d.clockSize).put("noteOpacity", d.noteOpacity).put("sun", d.sun).put("skin", d.skin == null ? JSONObject.NULL : new JSONArray(d.skin)).put("noteTheme", d.noteTheme == null ? JSONObject.NULL : new JSONArray(d.noteTheme)).put("opacity", d.opacity).put("dim", d.dim).put("glyphs", d.glyphs).put("tone", d.tone).put("n", d.n)
                     .put("volume", d.volume).put("volumeOpacity", d.volumeOpacity).put("volumeClear", d.volumeClear).put("slider", d.slider).put("clear", d.clear).put("volumeIcons", d.volumeIcons).put("bar", d.bar).put("clearTheme", d.clearTheme == null ? JSONObject.NULL : new JSONArray(d.clearTheme))
-                    .put("icons", d.icons).put("pack", d.pack).put("status", d.status).put("inApps", d.inApps).put("switches", d.switches).put("rest", d.rest).put("aod", d.aod).put("aodClock", d.aodClock).put("parts", d.parts).put("switchOn", d.switchOn).put("font", d.font).put("lockBottom", d.lockBottom).put("grounds", d.grounds).put("keep", new JSONArray(d.keep)));
+                    .put("icons", d.icons).put("pack", d.pack).put("status", d.status).put("inApps", d.inApps).put("switches", d.switches).put("rest", d.rest).put("aod", d.aod).put("aodClock", d.aodClock).put("parts", d.parts).put("switchOn", d.switchOn).put("font", d.font).put("lockBottom", d.lockBottom).put("grounds", d.grounds).put("read", d.read).put("keep", new JSONArray(d.keep)));
         } catch (Exception ignored) {}
         prefs().edit().putString("list", a.toString()).putString("current", cur.key).apply();
     }
@@ -380,6 +381,7 @@ public class MainActivity extends Activity {
         top.addView(chip(t("Ready themes", "Готові теми"), x -> readyList()));
         col.addView(top);
 
+        if (cur.read < READER && partsDir(cur).isDirectory()) note(t("This theme was imported by an older version. Import its file once more: the lock screen, moving wallpaper and backgrounds are read now too.", "Цю тему імпортовано старішою версією. Імпортуй її файл ще раз: тепер читаються ще й екран блокування, рухомі шпалери й тло."));
         head(t("LOOK", "ВИГЛЯД"));
         item("colour", 0xffef5da8, t("Colours", "Кольори"), String.format(Locale.ROOT, "#%06X", cur.accent & 0xffffff) + (wall != null ? t(", or from the wallpaper", ", або зі шпалер") : ""));
         item("icons", 0xff5b8def, t("App icons", "Значки програм"), styleName(cur.icons) + (cur.size != 100 ? ", " + cur.size + " %" : ""));
@@ -780,6 +782,7 @@ public class MainActivity extends Activity {
     String setClock(boolean on) {
         String key = "clock_style_index", was = Shell.run("settings get system " + key);
         if (!was.matches("null|-?\\d+")) return was;
+        prefs().edit().putBoolean("clockHidden", on && cur.clock.equals(Digits.SCRIPT)).apply();
         if (on) {
             if (!prefs().contains("clockOld")) prefs().edit().putString("clockOld", was).apply();
             // SystemUI measures the clock when it puts it up, so one that stands already is taken down first: a new size shows at once
@@ -814,8 +817,9 @@ public class MainActivity extends Activity {
                     Runnable all = () -> work(() -> {
                         if (!cur.font.isEmpty()) setFont(false);
                         if (Shell.ready()) {
-                            if (!cur.clock.isEmpty()) { String m = setClock(true); ui(() -> toast(m)); }
-                            if (scripted(cur)) { if (toScripts(cur)) ui(() -> live(ScriptWallpaper.class)); }
+                            boolean shown = !scripted(cur) || scriptNow(cur);
+                            if (!cur.clock.isEmpty() && (shown || !cur.clock.equals(Digits.SCRIPT))) { String m = setClock(true); ui(() -> toast(m)); }
+                            if (!shown) ui(() -> live(ScriptWallpaper.class)); // the clock follows when it is chosen there
                             if (!cur.aod.isEmpty()) setAod();
                         }
                     });
@@ -1363,6 +1367,7 @@ public class MainActivity extends Activity {
 
     // ---- what the scripts of a theme draw, see Maml
 
+    static final int READER = 2;
     static final String[] SCRIPTS = {"scriptlock", "scripthome", "scriptclock"};
 
     // keeps only the scripts that run here and show what they should
@@ -1407,6 +1412,20 @@ public class MainActivity extends Activity {
             }
             return true;
         } catch (Exception e) { ui(() -> toast(e.getClass().getSimpleName() + ": " + e.getMessage())); return false; }
+    }
+
+    // the script of the theme as the wallpaper, without asking; false: the system wants its own window for that
+    boolean scriptNow(Design d) {
+        if (!toScripts(d)) return false;
+        if (!ScriptWallpaper.on(this)) {
+            String r = Shell.ready() ? Shell.wallpaper(new ComponentName(this, ScriptWallpaper.class)) : "no Shizuku";
+            for (int i = 0; i < 20 && r.isEmpty() && !ScriptWallpaper.on(this); i++) android.os.SystemClock.sleep(150);
+            prefs().edit().putString("liveLog", r.isEmpty() ? "taken, on " + ScriptWallpaper.on(this) : r).apply();
+            if (!ScriptWallpaper.on(this)) return false;
+        }
+        Motion.changed(this);
+        freeLock();
+        return true;
     }
 
     // after applying a theme: our wallpaper, if it is on, and the widget take the new files
@@ -1835,6 +1854,7 @@ public class MainActivity extends Activity {
                 else if (im.tileSign != 0) { d.panel = PanelLook.WHITE; d.tiles = im.tileSign; d.opacity = Math.min(78, im.tileOpacity); }
                 d.font = im.font;
                 scripts(d);
+                d.read = READER;
                 d.inApps = true;
                 if (Pictures.hasStatus(pts)) d.status = "import";
                 if (file(d, SCRIPTS[0]).exists()) d.clock = Digits.SCRIPT; else if (im.clock) d.clock = Digits.THEME;
@@ -2544,10 +2564,17 @@ public class MainActivity extends Activity {
                 } catch (Throwable e) { err = e.getClass().getSimpleName() + ": " + e.getMessage(); }
                 String error = err, log = out;
                 if (err == null && out.isEmpty()) theirs(d);
-                boolean pictures = !scripted(d) && (new File(getFilesDir(), "wall_" + d.key + ".jpg").exists() || new File(getFilesDir(), "lock_" + d.key + ".jpg").exists());
-                boolean living = android.app.WallpaperManager.getInstance(this).getWallpaperInfo() != null; // a moving one was chosen on purpose: ask first
+                // The same theme once more leaves the wallpaper alone, since another one may have been put up meanwhile. A theme that comes
+                // after another brings its own
+                boolean good = err == null && out.isEmpty(), same = d.key.equals(prefs().getString("lastTheme", "")), ours = ScriptWallpaper.on(this);
+                boolean foreign = android.app.WallpaperManager.getInstance(this).getWallpaperInfo() != null && !ours; // chosen on purpose
+                if (good && scripted(d) && !ours && !same && !foreign) ours = scriptNow(d);
+                boolean drawn = scripted(d) && ours;
+                if (good) prefs().edit().putString("lastTheme", d.key).apply();
+                boolean pictures = !drawn && (new File(getFilesDir(), "wall_" + d.key + ".jpg").exists() || new File(getFilesDir(), "lock_" + d.key + ".jpg").exists());
+                boolean living = foreign; // ask first
                 times.append(", applied ").append(android.os.SystemClock.elapsedRealtime() - start);
-                if (err == null && out.isEmpty() && pictures && !living && !wallState(d).equals(prefs().getString("wallSet", ""))) setWallpapers(d);
+                if (err == null && out.isEmpty() && pictures && !living && (!same || !wallState(d).equals(prefs().getString("wallSet", "")))) setWallpapers(d);
                 long took = android.os.SystemClock.elapsedRealtime() - start;
                 times.append(", wallpaper ").append(took);
                 prefs().edit().putString("times", times.toString()).apply();
@@ -2561,9 +2588,11 @@ public class MainActivity extends Activity {
                         toast(String.format(Locale.getDefault(), t("Applied in %.1f s", "Застосовано за %.1f с"), took / 1000f));
                         boolean put = clockAfter;
                         clockAfter = false;
-                        clockAgain(d, put);
+                        if (d.clock.equals(Digits.SCRIPT) && !drawn) work(() -> { if (Shell.ready() && Shell.run("settings get system clock_style_index").equals("" + Digits.LOCK_STYLE)) ScriptWallpaper.clockBack(this, true); }); // its digits are empty now
+                        else clockAgain(d, put || drawn && d.clock.equals(Digits.SCRIPT));
                         java.util.Set<String> asked = new java.util.HashSet<>(prefs().getStringSet("restAsked", new java.util.HashSet<>()));
-                        if (d == cur && !rest().isEmpty() && asked.add(d.key)) { prefs().edit().putStringSet("restAsked", asked).apply(); setRest(); } // once for each theme
+                        boolean more = !d.font.isEmpty() || !d.aod.isEmpty() || !d.clock.isEmpty() && !(drawn && d.clock.equals(Digits.SCRIPT)) || scripted(d) && !drawn;
+                        if (d == cur && more && (asked.add(d.key) || !same || scripted(d) && !drawn)) { prefs().edit().putStringSet("restAsked", asked).apply(); setRest(); } // once for each theme, and when it comes after another
                         else if (d == cur) checkFont(d);
                         if (pictures && living) new AlertDialog.Builder(this).setTitle(t("Wallpaper of the theme", "Шпалери з теми"))
                                 .setMessage(t("A live wallpaper is on now. Replace it with the pictures of the theme?", "Зараз увімкнено живі шпалери. Замінити їх картинками з теми?"))
@@ -2594,6 +2623,7 @@ public class MainActivity extends Activity {
         d.accent = cur.accent;
         Map<String, Arsc.Table> m = apps();
         s.append("last apply, ms: ").append(prefs().getString("times", "-")).append('\n');
+        s.append("wallpaper: ").append(prefs().getString("liveLog", "-")).append(", script ").append(scripted(cur)).append(", on ").append(ScriptWallpaper.on(this)).append(", read ").append(cur.read).append('\n');
         s.append("lock clock: ").append(prefs().getString("clockLog", "-")).append('\n');
         s.append("\n## colours the theme changes\n");
         for (Map.Entry<String, Arsc.Table> a : m.entrySet()) {
@@ -2673,7 +2703,11 @@ public class MainActivity extends Activity {
         super.onActivityResult(req, res, data);
         if (phone.result(req, res == RESULT_OK, data)) return;
         if (req == PICK_ICON && res == RESULT_OK && data != null && data.getData() != null && pickFor != null) { ownIcon(data.getData(), pickFor); return; }
-        if (req == SET_LIVE) { freeLock(); return; }
+        if (req == SET_LIVE) {
+            freeLock();
+            if (scripted(cur) && cur.clock.equals(Digits.SCRIPT)) { Design d = cur; work(() -> { android.os.SystemClock.sleep(600); if (ScriptWallpaper.on(this)) clockAgain(d, true); }); }
+            return;
+        }
         if (req == PICK_FONT) { if (res == RESULT_OK && data != null) ownFont(data); return; }
         if (res != RESULT_OK || data == null || data.getData() == null) return;
         Uri u = data.getData();
