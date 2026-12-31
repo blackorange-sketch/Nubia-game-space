@@ -95,6 +95,18 @@ final class Importer {
             {"io.github.blackorange.gamespace"}
     };
 
+    // package of a changed build -> the app it is made of
+    private static final String[][] BUILDS = {
+            {"(?i).*youtube\\.?music.*|.*\\.ytmusic.*", "com.google.android.apps.youtube.music"},
+            {"(?i).*youtube.*", "com.google.android.youtube"},
+            {"(?i).*(instagram|instander|instapro).*|com\\.insta(gold|flow|ultra)?\\..*", "com.instagram.android"},
+            {"(?i).*(telegram|nekogram|nekox|plusmessenger).*", "org.telegram.messenger"},
+            {"(?i).*(whatsapp|fmwhats|gbwhats).*", "com.whatsapp"},
+            {"(?i).*tiktok.*|com\\.zhiliaoapp\\..*", "com.zhiliaoapp.musically", "com.ss.android.ugc.trill"},
+            {"(?i).*spotify.*", "com.spotify.music"},
+            {"(?i)(app|com)\\.(revanced|rvx|morphe)\\..*reddit.*", "com.reddit.frontpage"}
+    };
+
     private final Grounds.Finder grounds = new Grounds.Finder();
 
     // spots: "home", "lock", "aod", "aodgif" -> where to put the found picture
@@ -613,6 +625,9 @@ final class Importer {
             for (String p : g) if (have == null && new File(dir, p + ".png").exists()) have = p;
             if (have != null) for (String p : g) if (installed.contains(p) && !new File(dir, p + ".png").exists()) from.put(p, have);
         }
+        // changed builds of well-known apps live under names of their own
+        for (String p : installed) if (!new File(dir, p + ".png").exists() && !from.containsKey(p)) for (String[] g : BUILDS)
+            if (p.matches(g[0])) { for (int i = 1; i < g.length; i++) if (!from.containsKey(p) && new File(dir, g[i] + ".png").exists()) from.put(p, g[i]); break; }
         for (Map.Entry<String, String> e : from.entrySet()) write(new File(dir, e.getKey() + ".png"), MainActivity.bytes(new File(dir, e.getValue() + ".png")));
         File[] l = dir.listFiles();
         if (l == null) return;

@@ -61,6 +61,11 @@ final class Fonts {
                 if (!f.name.isEmpty() && u16(b, r + 4) != 0x409) continue;
                 f.name = new String(d, text + u16(b, r + 10), u16(b, r + 8), StandardCharsets.UTF_16BE).trim();
             }
+            // some have their name only in the old table for the Mac
+            if (f.name.isEmpty() && name >= 0) for (int i = 0, n = u16(b, name + 2), text = name + u16(b, name + 4); i < n && f.name.isEmpty(); i++) {
+                int r = name + 6 + i * 12;
+                if (u16(b, r) == 1 && u16(b, r + 6) == 1) f.name = new String(d, text + u16(b, r + 10), u16(b, r + 8), StandardCharsets.ISO_8859_1).trim();
+            }
             return f;
         } catch (RuntimeException e) { throw new IOException("a damaged font"); }
     }
