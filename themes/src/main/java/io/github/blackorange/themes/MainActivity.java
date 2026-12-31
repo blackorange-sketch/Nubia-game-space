@@ -804,10 +804,11 @@ public class MainActivity extends Activity {
     // what a theme file cannot carry and is set by itself
     List<String> rest() {
         List<String> l = new ArrayList<>();
+        boolean on = scripted(cur) && ScriptWallpaper.on(this); // Apply has put up the wallpaper and the clock that belongs to it
         if (!cur.font.isEmpty()) l.add(t("font", "шрифт"));
-        if (!cur.clock.isEmpty()) l.add(t("lock screen clock", "годинник блокування"));
+        if (!cur.clock.isEmpty() && !(on && cur.clock.equals(Digits.SCRIPT))) l.add(t("lock screen clock", "годинник блокування"));
         if (!cur.aod.isEmpty()) l.add("AOD");
-        if (scripted(cur)) l.add(t("live wallpaper", "живі шпалери"));
+        if (scripted(cur) && !on) l.add(t("live wallpaper", "живі шпалери"));
         return l;
     }
 
@@ -818,8 +819,8 @@ public class MainActivity extends Activity {
                     Runnable all = () -> work(() -> {
                         if (!cur.font.isEmpty()) setFont(false);
                         if (Shell.ready()) {
-                            boolean shown = !scripted(cur) || scriptNow(cur);
-                            if (!cur.clock.isEmpty() && (shown || !cur.clock.equals(Digits.SCRIPT))) { String m = setClock(true); ui(() -> toast(m)); }
+                            boolean had = scripted(cur) && ScriptWallpaper.on(this), shown = !scripted(cur) || scriptNow(cur);
+                            if (!cur.clock.isEmpty() && !(had && cur.clock.equals(Digits.SCRIPT)) && (shown || !cur.clock.equals(Digits.SCRIPT))) { String m = setClock(true); ui(() -> toast(m)); }
                             if (!shown) ui(() -> live(ScriptWallpaper.class)); // the clock follows when it is chosen there
                             if (!cur.aod.isEmpty()) setAod();
                         }
