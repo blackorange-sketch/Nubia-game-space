@@ -240,6 +240,7 @@ public class MainActivity extends Activity {
     private final android.os.Handler later = new android.os.Handler(android.os.Looper.getMainLooper());
     private final Runnable light = this::lighten;
     private boolean asleep;
+    static void giveBack() { new Thread(() -> { Runtime.getRuntime().gc(); Runtime.getRuntime().runFinalization(); Runtime.getRuntime().gc(); }).start(); }
     private void lighten() {
         if (busy || drawing) { later.postDelayed(light, 15000); return; }
         asleep = true;
@@ -2093,6 +2094,7 @@ public class MainActivity extends Activity {
                     if (b[i] == null) { b[i] = Bitmap.createBitmap(Icons.SIZE, Icons.SIZE, Bitmap.Config.ARGB_8888); android.graphics.drawable.Drawable x = l.get(i).info.loadIcon(getPackageManager()); x.setBounds(0, 0, Icons.SIZE, Icons.SIZE); x.draw(new Canvas(b[i])); }
                 } catch (Throwable ignored) {}
             }
+            if (had == null) giveBack(); // the names of all apps were read from their files, which stay open until then
             ui(() -> {
                 drawing = false;
                 shown = s;
@@ -2721,7 +2723,7 @@ public class MainActivity extends Activity {
                 }
                 ui(() -> {
                     busy = applying = false;
-                    new Thread(() -> { Runtime.getRuntime().gc(); Runtime.getRuntime().runFinalization(); Runtime.getRuntime().gc(); }).start(); // the pictures and files the theme was made of
+                    giveBack(); // the pictures and files the theme was made of
                     save();
                     build();
                     if (error != null) { new AlertDialog.Builder(this).setTitle(t("Not built", "Не зібрано")).setMessage(error).setPositiveButton("OK", null).show(); return; }
@@ -2767,20 +2769,28 @@ public class MainActivity extends Activity {
         s.append('\n');
         if (Shell.ready()) {
             String since = prefs().getString("applyAt", "");
+            // hours after an apply its lines are gone from the log or buried in it: the newest part is enough then, and quick to read
+            try {
+                java.text.SimpleDateFormat f = new java.text.SimpleDateFormat("yyyy-MM-dd HH:mm:ss.SSS", Locale.US);
+                long ago = System.currentTimeMillis() - f.parse(java.util.Calendar.getInstance().get(java.util.Calendar.YEAR) + "-" + since).getTime();
+                if (ago < 0 || ago > 600_000) since = "";
+            } catch (Exception e) { since = ""; }
             String[] names = {"lock style", "settings", "icons", "applied", "crashes", "log"}, ask = {
                     "settings get system clock_style_index; for k in default_clock_style_clock_textsize clock_style_data_view_text_size keyguard_clock_default_height; do echo $k $(cmd overlay lookup com.android.systemui com.android.systemui:dimen/$k); done",
                     "for k in mfv_close_display_ctl mfv_close_display_mode mfv_close_display_low_battery aod_repeat_mode doze_always_on doze_enabled aod_using_super_wallpaper; do echo $k $(settings get secure $k); done; echo in_time $(settings get system doze_in_display_time) saver $(settings get global low_power); settings get system AOD_CLOCK_STYLE; settings get system custom_font; ls -lZ /data/resource-cache/font; ls -l " + AOD_DIR,
                     "getprop | grep -E 'sys.icon|theme_name|supprot_icon'; dumpsys wallpaper | grep -E 'mWallpaperComponent|User' | head -8; D=/data/resource-cache/cache/icon-cache/icon; ls -ldZ $D $D/icon; ls $D/icon | wc -l",
                     "grep userID /data/resource-cache/theme/0_idmap.xml; T=$(ls -td /data/resource-cache/theme/*/ | head -1); ls -ldZ $T; ls $T/overlays | wc -l; L=$(cmd overlay list --user 0); for k in drawable/bg drawable/item_background_material drawable/acb_bg color/mfvc_popup_bg_color; do echo $k $(cmd overlay lookup --verbose com.android.settings com.android.settings:$k 2>&1 | tail -3 | cut -c1-200); done; echo \"$L\" | grep -E '(systemui|settings)overLayZTE$'; echo enabled: $(echo \"$L\" | grep -c '\\[x\\].*overLayZTE')",
                     "logcat -b crash -d -v time -t 1500 2>/dev/null | grep -v '^-----' | cut -c1-300",
-                    "logcat -d " + (since.isEmpty() ? "-t 30000" : "-T '" + since + "'") + " 2>/dev/null | grep -aiE 'ThemeManagerUtils|ThemeService|ThemeApplyService|idmap2d|Failed to open APK|IconPackHelper|unZip|icons_cur|doApplyFont|debug_font|3rdParty|themes.*denied|LINUXCT|DozeFeature: [^u]|NubiaAodStyle|AodContentView|NubiaOnlineCustom|mClockStyleChanged' | grep -v 'customFont=' | tail -1500 | cut -c1-320"};
+                    "logcat -d " + (since.isEmpty() ? "-t 20000" : "-T '" + since + "'") + " 2>/dev/null | grep -aiE 'ThemeManagerUtils|ThemeService|ThemeApplyService|idmap2d|Failed to open APK|IconPackHelper|unZip|icons_cur|doApplyFont|debug_font|3rdParty|themes.*denied|LINUXCT|DozeFeature: [^u]|NubiaAodStyle|AodContentView|NubiaOnlineCustom|mClockStyleChanged' | grep -v 'customFont=' | tail -1500 | cut -c1-320"};
+            StringBuffer took = new StringBuffer();
             List<java.util.concurrent.FutureTask<String>> l = new ArrayList<>();
-            for (String q : ask) { java.util.concurrent.FutureTask<String> k = new java.util.concurrent.FutureTask<>(() -> Shell.run(q)); l.add(k); work(k); }
+            for (String q : ask) { java.util.concurrent.FutureTask<String> k = new java.util.concurrent.FutureTask<>(() -> { String x = Shell.run(q); took.append(' ').append(android.os.SystemClock.elapsedRealtime() - start); return x; }); l.add(k); work(k); }
             for (int i = 0; i < l.size(); i++) {
                 String r;
                 try { r = l.get(i).get(25, java.util.concurrent.TimeUnit.SECONDS); } catch (Exception e) { r = "no answer: " + e.getClass().getSimpleName(); }
                 s.append("\n## ").append(names[i]).append('\n').append(names[i].equals("crashes") ? ourCrashes(r) : names[i].equals("log") ? once(r) : r).append('\n');
             }
+            s.append("\nparts, ms:").append(took);
         } else s.append("\n(start Shizuku and allow Nubia Themes for the system's part)\n");
         s.append("\nread in ").append(android.os.SystemClock.elapsedRealtime() - start).append(" ms\n");
         ui(() -> {
