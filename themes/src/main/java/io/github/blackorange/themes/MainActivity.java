@@ -2565,6 +2565,7 @@ public class MainActivity extends Activity {
             long start = android.os.SystemClock.elapsedRealtime();
             busy = true;
             applying = false;
+            prefs().edit().putString("applyAt", new java.text.SimpleDateFormat("MM-dd HH:mm:ss.SSS", Locale.US).format(new java.util.Date())).apply();
             refresh(false);
             Design d = cur;
             work(() -> {
@@ -2628,68 +2629,66 @@ public class MainActivity extends Activity {
 
     // ---- report
 
+    // The system's part is read by several commands at once, and the log only one time and from the last apply on
     void report() {
         ui(() -> toast(t("Reading…", "Читаю…")));
+        long start = android.os.SystemClock.elapsedRealtime();
         StringBuilder s = new StringBuilder("Nubia Themes report\n" + Build.MODEL + " / " + Build.DISPLAY + "\nNubia Themes " + ver() + ", ZTE Themes " + zteVersion() + ", theme " + cur.id + "\n");
-        ThemeBuilder.Design d = new ThemeBuilder.Design();
-        d.accent = cur.accent;
-        Map<String, Arsc.Table> m = apps();
         s.append("last apply, ms: ").append(prefs().getString("times", "-")).append('\n');
         s.append("wallpaper: ").append(prefs().getString("liveLog", "-")).append(", script ").append(scripted(cur)).append(", on ").append(ScriptWallpaper.on(this)).append(", read ").append(cur.read).append('\n');
         s.append("lock clock: ").append(prefs().getString("clockLog", "-")).append('\n');
-        if (Shell.ready()) s.append("lock style ").append(Shell.run("settings get system clock_style_index; for k in default_clock_style_clock_textsize clock_style_data_view_text_size keyguard_clock_default_height; do echo $k $(cmd overlay lookup com.android.systemui com.android.systemui:dimen/$k); done")).append(", clock ").append(cur.clock).append('\n');
-        s.append("\n## colours the theme changes\n");
-        for (Map.Entry<String, Arsc.Table> a : m.entrySet()) {
-            Arsc.Builder b = ThemeBuilder.colors(a.getValue(), a.getKey(), d);
-            s.append(a.getKey()).append(' ').append(b.types.isEmpty() ? 0 : b.types.get("color").size()).append('/').append(a.getValue().colors.size()).append('\n');
-        }
-        s.append("\n## icons\nstyle ").append(cur.icons).append(' ').append(cur.pack).append(", status bar ").append(cur.status).append(", in apps ").append(cur.inApps).append(", switches ").append(cur.switches).append(", aod ").append(cur.aod).append('\n');
-        if (Shell.ready()) s.append(Shell.run("for k in mfv_close_display_ctl mfv_close_display_mode mfv_close_display_low_battery aod_repeat_mode doze_always_on doze_enabled aod_using_super_wallpaper; do echo $k $(settings get secure $k); done; echo in_time $(settings get system doze_in_display_time) saver $(settings get global low_power); dumpsys wallpaper | grep -E 'mWallpaperComponent|User|mAllowBackup|which' | head -12; settings get system AOD_CLOCK_STYLE; ls -l " + AOD_DIR + "; logcat -d 2>/dev/null | grep -E 'LINUXCT|sendUnityMessage|received broadcast|Engine onVisib|DozeFeature|NubiaAodStyle|AodContentView|NubiaOnlineCustom' | tail -20; getprop | grep -E 'sys.icon|theme_name|supprot_icon'; getprop ro.build.display.id; D=/data/resource-cache/cache/icon-cache/icon; ls -ldZ $D $D/icon; ls $D/icon | wc -l; ls -l $D/icon | head -12; "
-                + "logcat -d 2>/dev/null | grep -iE 'IconPackHelper|multeme|unZip|icons_cur' | tail -30")).append('\n');
-        s.append("\n## font\n").append(prefs().getString("fontLog", "not set yet")).append('\n');
-        if (Shell.ready()) s.append(Shell.run("settings get system custom_font; ls -lZ /data/resource-cache/font; logcat -d 2>/dev/null | grep -iE 'doApplyFont|debug_font|multheme|3rdParty|customFont|themes.*denied' | tail -30")).append('\n');
-        if (Shell.ready()) s.append("\n## crashes\n").append(Shell.run("logcat -b crash -d -v time 2>/dev/null | grep -v '^-----' | tail -140 | cut -c1-300")).append('\n');
-        Arsc.Table l = m.get(LAUNCHER);
-        s.append("\n## launcher\n");
-        if (l == null) s.append("not readable\n");
-        else {
-            Arsc.Builder b = ThemeBuilder.colors(l, LAUNCHER, d);
-            java.util.Set<String> ours = b.types.isEmpty() ? new java.util.HashSet<>() : b.types.get("color").keySet();
-            s.append("changed: ").append(ours).append("\nother saturated colours:");
-            int n = 0;
-            for (Map.Entry<String, List<Arsc.Variant>> e : l.colors.entrySet()) for (Arsc.Variant v : e.getValue()) {
-                Integer c = l.resolve(v.value, v.night());
-                if (c == null || ours.contains(e.getKey()) || n > 160) continue;
-                float[] h = new float[3];
-                Color.colorToHSV(c, h);
-                if (h[0] < 170 || h[0] > 250 || h[1] < .35f || h[2] < .4f) continue;
-                s.append(' ').append(e.getKey()).append(v.night() ? "(night)" : "").append('=').append(Integer.toHexString(c));
-                n++;
-            }
-            s.append('\n');
-        }
+        s.append("style ").append(cur.icons).append(' ').append(cur.pack).append(", status bar ").append(cur.status).append(", in apps ").append(cur.inApps).append(", switches ").append(cur.switches).append(", aod ").append(cur.aod).append(", clock ").append(cur.clock).append('\n');
+        s.append("font: ").append(prefs().getString("fontLog", "not set yet")).append('\n');
         if (Shell.ready()) {
-            s.append("\n## applied\n").append(Shell.run("grep userID /data/resource-cache/theme/0_idmap.xml; T=$(ls -td /data/resource-cache/theme/*/ | head -1); ls -ldZ $T; ls $T/overlays | wc -l; "
-                    + "ls -l $T/overlays/" + LAUNCHER + "; cmd overlay list --user 0 | grep -E '(launcher|systemui|settings)overLayZTE'; echo enabled: $(cmd overlay list --user 0 | grep -c '\\[x\\].*overLayZTE'); "
-                    + "cmd overlay dump " + LAUNCHER + "overLayZTE | head -30"));
-            String raw = Shell.run("logcat -d 2>/dev/null | grep -iE 'ThemeManagerUtils|ThemeService|idmap|asset path|Failed to open APK|overlay.*launcher' | grep -vE 'TaskThumbnailView|RecentsView|TYPE_SET_DISABLED' | tail -1500");
-            Map<String, Integer> seen = new LinkedHashMap<>();
-            for (String x : raw.split("\n")) {
-                String k = x.length() > 31 ? x.substring(31) : x;
-                if (k.length() > 260) k = k.substring(0, 260);
-                Integer c = seen.get(k);
-                seen.put(k, c == null ? 1 : c + 1);
+            String since = prefs().getString("applyAt", "");
+            String[] names = {"lock style", "settings", "icons", "applied", "crashes", "log"}, ask = {
+                    "settings get system clock_style_index; for k in default_clock_style_clock_textsize clock_style_data_view_text_size keyguard_clock_default_height; do echo $k $(cmd overlay lookup com.android.systemui com.android.systemui:dimen/$k); done",
+                    "for k in mfv_close_display_ctl mfv_close_display_mode mfv_close_display_low_battery aod_repeat_mode doze_always_on doze_enabled aod_using_super_wallpaper; do echo $k $(settings get secure $k); done; echo in_time $(settings get system doze_in_display_time) saver $(settings get global low_power); settings get system AOD_CLOCK_STYLE; settings get system custom_font; ls -lZ /data/resource-cache/font; ls -l " + AOD_DIR,
+                    "getprop | grep -E 'sys.icon|theme_name|supprot_icon'; dumpsys wallpaper | grep -E 'mWallpaperComponent|User' | head -8; D=/data/resource-cache/cache/icon-cache/icon; ls -ldZ $D $D/icon; ls $D/icon | wc -l",
+                    "grep userID /data/resource-cache/theme/0_idmap.xml; T=$(ls -td /data/resource-cache/theme/*/ | head -1); ls -ldZ $T; ls $T/overlays | wc -l; L=$(cmd overlay list --user 0); echo \"$L\" | grep -E '(systemui|settings)overLayZTE$'; echo enabled: $(echo \"$L\" | grep -c '\\[x\\].*overLayZTE')",
+                    "logcat -b crash -d -v time -t 1500 2>/dev/null | grep -v '^-----' | cut -c1-300",
+                    "logcat -d " + (since.isEmpty() ? "-t 30000" : "-T '" + since + "'") + " 2>/dev/null | grep -aiE 'ThemeManagerUtils|ThemeService|ThemeApplyService|idmap2d|Failed to open APK|IconPackHelper|unZip|icons_cur|doApplyFont|debug_font|3rdParty|themes.*denied|LINUXCT|DozeFeature: [^u]|NubiaAodStyle|AodContentView|NubiaOnlineCustom|mClockStyleChanged' | grep -v 'customFont=' | tail -1500 | cut -c1-320"};
+            List<java.util.concurrent.FutureTask<String>> l = new ArrayList<>();
+            for (String q : ask) { java.util.concurrent.FutureTask<String> k = new java.util.concurrent.FutureTask<>(() -> Shell.run(q)); l.add(k); work(k); }
+            for (int i = 0; i < l.size(); i++) {
+                String r;
+                try { r = l.get(i).get(25, java.util.concurrent.TimeUnit.SECONDS); } catch (Exception e) { r = "no answer: " + e.getClass().getSimpleName(); }
+                s.append("\n## ").append(names[i]).append('\n').append(names[i].equals("crashes") ? ourCrashes(r) : names[i].equals("log") ? once(r) : r).append('\n');
             }
-            List<String> lines = new ArrayList<>();
-            for (Map.Entry<String, Integer> e : seen.entrySet()) lines.add((e.getValue() > 1 ? "[x" + e.getValue() + "] " : "") + e.getKey());
-            s.append("\n\n## log\n");
-            for (int i = Math.max(0, lines.size() - 80); i < lines.size(); i++) s.append(lines.get(i)).append('\n');
         } else s.append("\n(start Shizuku and allow Nubia Themes for the system's part)\n");
+        s.append("\nread in ").append(android.os.SystemClock.elapsedRealtime() - start).append(" ms\n");
         ui(() -> {
             if (!Shell.ready() && Shell.running()) ask();
             ((ClipboardManager) getSystemService(CLIPBOARD_SERVICE)).setPrimaryClip(ClipData.newPlainText("report", s));
             toast(t("Report copied", "Звіт скопійовано"));
         });
+    }
+
+    // only of the programs a theme has to do with: others fall for reasons of their own
+    static String ourCrashes(String raw) {
+        java.util.regex.Pattern pid = java.util.regex.Pattern.compile("\\(\\s*(\\d+)\\):");
+        java.util.Set<String> ours = new java.util.HashSet<>();
+        List<String> l = new ArrayList<>();
+        for (int pass = 0; pass < 2; pass++) for (String x : raw.split("\n")) {
+            java.util.regex.Matcher m = pid.matcher(x);
+            if (!m.find()) continue;
+            if (pass == 1) { if (ours.contains(m.group(1))) l.add(x); }
+            else if (x.matches("(?s).*(Process: |>>> |pid: ).*") && x.matches("(?s).*(blackorange\\.themes|systemui|com\\.zte\\.|com\\.android\\.settings|dynamicai|system_server|android\\.phone).*")) ours.add(m.group(1));
+        }
+        return l.isEmpty() ? "none" : android.text.TextUtils.join("\n", l.subList(Math.max(0, l.size() - 80), l.size()));
+    }
+
+    // the same line many times becomes one with a number
+    static String once(String raw) {
+        Map<String, Integer> seen = new LinkedHashMap<>();
+        for (String x : raw.split("\n")) {
+            String k = x.length() > 31 ? x.substring(31) : x;
+            Integer c = seen.get(k);
+            seen.put(k, c == null ? 1 : c + 1);
+        }
+        List<String> l = new ArrayList<>();
+        for (Map.Entry<String, Integer> e : seen.entrySet()) l.add((e.getValue() > 1 ? "[x" + e.getValue() + "] " : "") + e.getKey());
+        return android.text.TextUtils.join("\n", l.subList(Math.max(0, l.size() - 70), l.size()));
     }
 
     void saveLauncher() {
