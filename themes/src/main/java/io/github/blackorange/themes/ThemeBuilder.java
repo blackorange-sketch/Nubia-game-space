@@ -330,11 +330,16 @@ final class ThemeBuilder {
             put(z, "description.xml", description(d).getBytes("UTF-8"));
             Arsc.Table zte = apps.get("androidzte");
             put(z, "overlays/androidzte/resources.apk", overlay("androidzte", zte == null ? new Arsc.Table() : zte, d));
-            for (Map.Entry<String, Arsc.Table> a : apps.entrySet()) {
-                if (a.getKey().equals("androidzte")) continue;
-                byte[] o = overlay(a.getKey(), a.getValue(), d);
-                if (o != null) put(z, "overlays/" + a.getKey() + "/resources.apk", o);
-            }
+            java.util.concurrent.ExecutorService pool = java.util.concurrent.Executors.newFixedThreadPool(4);
+            try {
+                Map<String, java.util.concurrent.Future<byte[]>> l = new LinkedHashMap<>();
+                for (Map.Entry<String, Arsc.Table> a : apps.entrySet()) if (!a.getKey().equals("androidzte")) l.put(a.getKey(), pool.submit(() -> overlay(a.getKey(), a.getValue(), d)));
+                for (Map.Entry<String, java.util.concurrent.Future<byte[]>> a : l.entrySet()) {
+                    byte[] o = a.getValue().get();
+                    if (o != null) put(z, "overlays/" + a.getKey() + "/resources.apk", o);
+                }
+            } catch (InterruptedException | java.util.concurrent.ExecutionException e) { throw new IOException(e.getCause() != null ? e.getCause() : e); }
+            finally { pool.shutdownNow(); }
             for (Map.Entry<String, byte[]> e : d.extra.entrySet()) put(z, e.getKey(), e.getValue());
         }
     }

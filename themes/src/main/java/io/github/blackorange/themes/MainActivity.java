@@ -133,6 +133,7 @@ public class MainActivity extends Activity {
 
     @Override protected void onCreate(Bundle b) {
         super.onCreate(b);
+        front = this;
         uk = Locale.getDefault().getLanguage().equals("uk");
         getWindow().setStatusBarColor(BG);
         getWindow().setNavigationBarColor(BG);
@@ -2543,6 +2544,19 @@ public class MainActivity extends Activity {
         return Bitmap.createBitmap(b, (w - cw) / 2, (h - ch) / 2, cw, ch);
     }
 
+    static volatile MainActivity front; // the window that is there now
+
+    // what is asked after a theme has been applied
+    void applied(Design d, boolean drawn, boolean same, boolean pictures) {
+        java.util.Set<String> asked = new java.util.HashSet<>(prefs().getStringSet("restAsked", new java.util.HashSet<>()));
+        boolean more = !d.font.isEmpty() || !d.aod.isEmpty() || !d.clock.isEmpty() && !(drawn && d.clock.equals(Digits.SCRIPT)) || scripted(d) && !drawn;
+        if (more && (asked.add(d.key) || !same || scripted(d) && !drawn)) { prefs().edit().putStringSet("restAsked", asked).apply(); setRest(); } // once for each theme, and when it comes after another
+        else checkFont(d);
+        if (pictures) new AlertDialog.Builder(this).setTitle(t("Wallpaper of the theme", "Шпалери з теми"))
+                .setMessage(t("A live wallpaper is on now. Replace it with the pictures of the theme?", "Зараз увімкнено живі шпалери. Замінити їх картинками з теми?"))
+                .setPositiveButton(t("Replace", "Замінити"), (a, w) -> work(() -> setWallpapers(d))).setNegativeButton(t("Keep", "Залишити"), null).show();
+    }
+
     void apply() {
         if (busy) return;
         save();
@@ -2579,7 +2593,14 @@ public class MainActivity extends Activity {
                 long took = android.os.SystemClock.elapsedRealtime() - start;
                 times.append(", wallpaper ").append(took);
                 prefs().edit().putString("times", times.toString()).apply();
-                if (err != null || !out.isEmpty()) clockAfter = false;
+                boolean put = clockAfter;
+                clockAfter = false;
+                // Not in the window: Android makes a new one when the wallpaper or the resources change, and what waits for the old one is lost
+                if (good) {
+                    if (d.clock.equals(Digits.SCRIPT) && !drawn) { if (Shell.ready() && !Shell.run("settings get system clock_style_index").equals("0")) ScriptWallpaper.clockBack(this, true); } // the others are invisible now
+                    else clockAgain(d, put || drawn && d.clock.equals(Digits.SCRIPT));
+                    new android.os.Handler(android.os.Looper.getMainLooper()).postDelayed(() -> { MainActivity a = front; if (a != null && !a.isFinishing() && !a.isDestroyed() && a.cur.key.equals(d.key)) a.applied(a.cur, drawn, same, pictures && living); }, 1500);
+                }
                 ui(() -> {
                     busy = applying = false;
                     save();
@@ -2587,17 +2608,6 @@ public class MainActivity extends Activity {
                     if (error != null) { new AlertDialog.Builder(this).setTitle(t("Not built", "Не зібрано")).setMessage(error).setPositiveButton("OK", null).show(); return; }
                     if (log.isEmpty()) {
                         toast(String.format(Locale.getDefault(), t("Applied in %.1f s", "Застосовано за %.1f с"), took / 1000f));
-                        boolean put = clockAfter;
-                        clockAfter = false;
-                        if (d.clock.equals(Digits.SCRIPT) && !drawn) work(() -> { if (Shell.ready() && !Shell.run("settings get system clock_style_index").equals("0")) ScriptWallpaper.clockBack(this, true); }); // the others are invisible now
-                        else clockAgain(d, put || drawn && d.clock.equals(Digits.SCRIPT));
-                        java.util.Set<String> asked = new java.util.HashSet<>(prefs().getStringSet("restAsked", new java.util.HashSet<>()));
-                        boolean more = !d.font.isEmpty() || !d.aod.isEmpty() || !d.clock.isEmpty() && !(drawn && d.clock.equals(Digits.SCRIPT)) || scripted(d) && !drawn;
-                        if (d == cur && more && (asked.add(d.key) || !same || scripted(d) && !drawn)) { prefs().edit().putStringSet("restAsked", asked).apply(); setRest(); } // once for each theme, and when it comes after another
-                        else if (d == cur) checkFont(d);
-                        if (pictures && living) new AlertDialog.Builder(this).setTitle(t("Wallpaper of the theme", "Шпалери з теми"))
-                                .setMessage(t("A live wallpaper is on now. Replace it with the pictures of the theme?", "Зараз увімкнено живі шпалери. Замінити їх картинками з теми?"))
-                                .setPositiveButton(t("Replace", "Замінити"), (a, w) -> work(() -> setWallpapers(d))).setNegativeButton(t("Keep", "Залишити"), null).show();
                         return;
                     }
                     new AlertDialog.Builder(this).setTitle(t("Direct apply did not work", "Пряме застосування не вийшло"))
@@ -2626,6 +2636,7 @@ public class MainActivity extends Activity {
         s.append("last apply, ms: ").append(prefs().getString("times", "-")).append('\n');
         s.append("wallpaper: ").append(prefs().getString("liveLog", "-")).append(", script ").append(scripted(cur)).append(", on ").append(ScriptWallpaper.on(this)).append(", read ").append(cur.read).append('\n');
         s.append("lock clock: ").append(prefs().getString("clockLog", "-")).append('\n');
+        if (Shell.ready()) s.append("lock style ").append(Shell.run("settings get system clock_style_index; for k in default_clock_style_clock_textsize clock_style_data_view_text_size keyguard_clock_default_height; do echo $k $(cmd overlay lookup com.android.systemui com.android.systemui:dimen/$k); done")).append(", clock ").append(cur.clock).append('\n');
         s.append("\n## colours the theme changes\n");
         for (Map.Entry<String, Arsc.Table> a : m.entrySet()) {
             Arsc.Builder b = ThemeBuilder.colors(a.getValue(), a.getKey(), d);
