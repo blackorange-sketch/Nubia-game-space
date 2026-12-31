@@ -756,7 +756,8 @@ public class MainActivity extends Activity {
             LinearLayout sr = row();
             if (scripted(cur)) sr.addView(chip(t("Live wallpaper", "Живі шпалери"), x -> { Design d = cur; work(() -> { if (toScripts(d)) ui(() -> live(ScriptWallpaper.class)); }); }));
             if (file(cur, SCRIPTS[2]).exists()) sr.addView(chip(t("Clock widget", "Віджет годинника"), x -> widget()));
-            col.addView(sr);
+            sr.addView(chip(t("Weather: ", "Погода: ") + (Weather.town(this).isEmpty() ? t("choose a town", "вибрати місто") : Weather.town(this)), x -> town()));
+            col.addView(strip(sr));
             note(t("First apply the theme with the clock As in the theme, otherwise two clocks will be seen.", "Спершу застосуй тему з годинником «Як у темі», інакше буде видно два годинники."));
         }
         head(t("CLOCKS OF THE PHONE", "ГОДИННИКИ ТЕЛЕФОНУ"));
@@ -879,7 +880,7 @@ public class MainActivity extends Activity {
         if (!cur.clock.isEmpty() && !drawn) clocks.addView(c);
         clockBar.setProgress(cur.clockSize - 60);
         clockBar.setVisibility(cur.clock.isEmpty() || drawn ? View.GONE : View.VISIBLE);
-        clockText.setText(drawn ? t("The whole screen is drawn by the theme's own script, as a live wallpaper. ZTE's clock and date are hidden. Notifications, the fingerprint and unlocking stay ZTE's; buttons, music and weather of the theme do not work.", "Увесь екран малює скрипт самої теми, як живі шпалери. Годинник і дату ZTE сховано. Сповіщення, відбиток і розблокування лишаються від ZTE; кнопки, музика й погода з теми не працюють.") : cur.clock.isEmpty() && !Digits.has(partsDir(cur)) && cur.font.isEmpty() ? t("This theme has no digits of its own. Choose a font on its page, and the clock can be written in it.", "У цій темі немає своїх цифр. Вибери шрифт на його сторінці, і годинник можна буде зробити ним.")
+        clockText.setText(drawn ? t("The whole screen is drawn by the theme's own script, as a live wallpaper. ZTE's clock and date are hidden. Notifications, the fingerprint and unlocking stay ZTE's; buttons and music of the theme do not work.", "Увесь екран малює скрипт самої теми, як живі шпалери. Годинник і дату ZTE сховано. Сповіщення, відбиток і розблокування лишаються від ZTE; кнопки й музика з теми не працюють.") : cur.clock.isEmpty() && !Digits.has(partsDir(cur)) && cur.font.isEmpty() ? t("This theme has no digits of its own. Choose a font on its page, and the clock can be written in it.", "У цій темі немає своїх цифр. Вибери шрифт на його сторінці, і годинник можна буде зробити ним.")
                 : cur.clock.isEmpty() ? t("Choose the digits, and their size can be set.", "Вибери цифри, і тоді можна буде змінити їхній розмір.") : t("Size: ", "Розмір: ") + cur.clockSize + " %");
     }
 
@@ -2554,6 +2555,60 @@ public class MainActivity extends Activity {
         return Bitmap.createBitmap(b, (w - cw) / 2, (h - ch) / 2, cw, ch);
     }
 
+    // asked about once, after the first theme that has a place for it
+    boolean wantsWeather(Design d) {
+        if (!Weather.town(this).isEmpty() || prefs().getBoolean("townAsked", false)) return false;
+        for (int i = 0; i < 3; i++) try {
+            File f = new File(file(d, SCRIPTS[i]), "manifest.xml");
+            if (f.exists() && new String(bytes(f), java.nio.charset.StandardCharsets.UTF_8).contains("content://weather/")) return true;
+        } catch (Exception ignored) {}
+        return false;
+    }
+
+    void town() {
+        EditText e = new EditText(this);
+        e.setSingleLine(true);
+        e.setHint(t("Town", "Місто"));
+        e.setText(Weather.town(this));
+        android.widget.FrameLayout f = new android.widget.FrameLayout(this);
+        f.setPadding(dp(22), dp(4), dp(22), 0);
+        f.addView(e);
+        AlertDialog.Builder b = new AlertDialog.Builder(this).setTitle(t("Weather in the theme", "Погода в темі"))
+                .setMessage(t("The theme can show the weather on the lock screen and in its clock. Name your town. Its coordinates go to Open-Meteo, a free service; your location is not read.", "Тема вміє показувати погоду на екрані блокування й у своєму годиннику. Напиши своє місто. Його координати йдуть до безкоштовного сервісу Open-Meteo, твоє місцеперебування не зчитується."))
+                .setView(f).setPositiveButton(t("Find", "Знайти"), (x, w) -> findTown(e.getText().toString().trim())).setNegativeButton(t("Cancel", "Скасувати"), null);
+        if (!Weather.town(this).isEmpty()) b.setNeutralButton(t("Turn off", "Вимкнути"), (x, w) -> { Weather.set(this, null); weatherChanged(); });
+        b.show();
+    }
+
+    void findTown(String name) {
+        if (name.isEmpty()) return;
+        work(() -> {
+            try {
+                List<Weather.Town> l = Weather.find(name);
+                String[] n = new String[l.size()];
+                for (int i = 0; i < n.length; i++) n[i] = l.get(i).name + "\n" + l.get(i).more;
+                ui(() -> {
+                    if (n.length == 0) { toast(t("No such town found", "Такого міста не знайдено")); return; }
+                    new AlertDialog.Builder(this).setTitle(t("Which one?", "Яке саме?")).setItems(n, (x, i) -> work(() -> {
+                        try {
+                            Weather.set(this, l.get(i));
+                            Weather.load(this);
+                            Map<String, Object> now = Weather.rows(this).get(0);
+                            ui(() -> toast(now.get("city_name") + ": " + now.get("temperature") + "°, " + now.get("description")));
+                        } catch (Exception e) { ui(() -> toast(t("No weather: ", "Погоди немає: ") + e.getMessage())); }
+                        weatherChanged();
+                    })).show();
+                });
+            } catch (Exception e) { ui(() -> toast(t("The search did not work: ", "Пошук не вдався: ") + e.getMessage())); }
+        });
+    }
+
+    void weatherChanged() {
+        Motion.changed(this);
+        ClockWidget.again(this);
+        ui(() -> { if (section.equals("lock")) build(); });
+    }
+
     static volatile MainActivity front; // the window that is there now
 
     // what is asked after a theme has been applied
@@ -2561,7 +2616,8 @@ public class MainActivity extends Activity {
         java.util.Set<String> asked = new java.util.HashSet<>(prefs().getStringSet("restAsked", new java.util.HashSet<>()));
         boolean more = !d.font.isEmpty() || !d.aod.isEmpty() || !d.clock.isEmpty() && !(drawn && d.clock.equals(Digits.SCRIPT)) || scripted(d) && !drawn;
         if (more && (asked.add(d.key) || !same || scripted(d) && !drawn)) { prefs().edit().putStringSet("restAsked", asked).apply(); setRest(); } // once for each theme, and when it comes after another
-        else checkFont(d);
+        else if (!wantsWeather(d)) checkFont(d);
+        if (wantsWeather(d)) { prefs().edit().putBoolean("townAsked", true).apply(); town(); }
         if (pictures) new AlertDialog.Builder(this).setTitle(t("Wallpaper of the theme", "Шпалери з теми"))
                 .setMessage(t("A live wallpaper is on now. Replace it with the pictures of the theme?", "Зараз увімкнено живі шпалери. Замінити їх картинками з теми?"))
                 .setPositiveButton(t("Replace", "Замінити"), (a, w) -> work(() -> setWallpapers(d))).setNegativeButton(t("Keep", "Залишити"), null).show();

@@ -46,6 +46,7 @@ public final class ClockWidget extends AppWidgetProvider {
         AlarmManager am = (AlarmManager) c.getSystemService(Context.ALARM_SERVICE);
         long next = (System.currentTimeMillis() / 60000 + 1) * 60000;
         try { am.setExact(AlarmManager.RTC, next, tick(c)); } catch (SecurityException e) { am.set(AlarmManager.RTC, next, tick(c)); }
+        Weather.renew(c.getApplicationContext(), () -> again(c.getApplicationContext()));
         PendingResult r = goAsync();
         new Thread(() -> { try { for (int id : ids) one(c, m, id); } catch (Throwable ignored) {} finally { r.finish(); } }).start();
     }
@@ -89,6 +90,7 @@ public final class ClockWidget extends AppWidgetProvider {
             s.size(w, h);
             android.util.DisplayMetrics q = c.getResources().getDisplayMetrics();
             s.whole = Math.max(q.widthPixels, q.heightPixels) / s.k;
+            s.weather(Weather.rows(c));
             s.settle(6000, System.currentTimeMillis());
             if (!s.told) return null;
             Bitmap b = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888);

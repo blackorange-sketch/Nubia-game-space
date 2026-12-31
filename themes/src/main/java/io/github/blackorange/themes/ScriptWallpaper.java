@@ -110,7 +110,7 @@ public final class ScriptWallpaper extends WallpaperService {
         private Maml script(String n, Bitmap under) {
             File d = folder(ScriptWallpaper.this, n);
             if (!d.exists()) return null;
-            try { Maml m = new Maml(d, Locale.getDefault()); m.wallpaper = under; if (w > 0) m.size(w, h); return m; } catch (Exception e) { return null; }
+            try { Maml m = new Maml(d, Locale.getDefault()); m.wallpaper = under; if (w > 0) m.size(w, h); m.weather(Weather.rows(ScriptWallpaper.this)); return m; } catch (Exception e) { return null; }
         }
 
         private void read() {
@@ -124,6 +124,15 @@ public final class ScriptWallpaper extends WallpaperService {
             home = script("home", homePicture);
             h24 = android.text.format.DateFormat.is24HourFormat(ScriptWallpaper.this);
             for (Maml m : new Maml[]{lock, home}) if (m != null) { state(m); m.event("init"); m.draw(null); m.event("resume"); }
+            last = 0;
+            sky = Weather.at(ScriptWallpaper.this);
+        }
+        private long sky;
+        private void weather() { // new, or gone out of date
+            long at = Weather.at(ScriptWallpaper.this);
+            if (at == sky && System.currentTimeMillis() - at < 8 * 3600_000L) return;
+            sky = at;
+            for (Maml m : new Maml[]{lock, home}) if (m != null) m.weather(Weather.rows(ScriptWallpaper.this));
             last = 0;
         }
 
@@ -151,7 +160,8 @@ public final class ScriptWallpaper extends WallpaperService {
         }
 
         @Override public void onVisibilityChanged(boolean v) {
-            work.post(() -> { visible = v; if (v) { h24 = android.text.format.DateFormat.is24HourFormat(ScriptWallpaper.this); draw(true); ask(); } });
+            work.post(() -> { visible = v; if (v) { h24 = android.text.format.DateFormat.is24HourFormat(ScriptWallpaper.this); if (ready) weather(); draw(true); ask(); } });
+            if (v && !isPreview()) Weather.renew(ScriptWallpaper.this, () -> work.post(() -> { if (gone || !ready) return; weather(); ask(); }));
             if (v && motion != null) motion.woke();
         }
 
