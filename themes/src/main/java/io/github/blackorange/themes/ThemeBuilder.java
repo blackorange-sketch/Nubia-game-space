@@ -98,6 +98,8 @@ final class ThemeBuilder {
         final Map<String, Map<String, Picture>> pictures = new LinkedHashMap<>(); // app -> drawable -> its new picture
         boolean knobs;            // switch knobs take the accent (on) and grey (off)
         boolean noFace;           // the words of face unlock at the top of the lock screen are invisible
+        boolean windows;          // dialogs, menus, buttons and short messages in the colours of the theme, see Windows
+        int[] windowsTheme;
         java.io.File grounds;     // where the pictures lie that go under the screens of apps, see Grounds; null: none
         byte[] shortcut; // png behind the shortcut icons in the panel and Settings
     }
@@ -292,6 +294,7 @@ final class ThemeBuilder {
             if (d.volumeClear) VolumeLook.clear(t, b);
             VolumeLook.button(d.clear, d.accent, d.clearTheme, t, b, files);
         }
+        if (d.windows && !pkg.equals("androidzte")) Windows.add(d.windowsTheme, d.accent, t, b, files);
         Grounds.add(d.grounds, pkg, t, b, files);
         if (d.pictures.containsKey(pkg)) pictures(d.pictures.get(pkg), t, b, files, links);
         if (pkg.equals("com.android.settings") && d.rowPlate != 0) for (Map.Entry<String, List<Arsc.Variant>> e : t.colors.entrySet()) {

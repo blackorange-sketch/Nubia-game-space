@@ -108,6 +108,7 @@ final class Importer {
     };
 
     private final Grounds.Finder grounds = new Grounds.Finder();
+    private final Windows.Finder windows = new Windows.Finder();
 
     // spots: "home", "lock", "aod", "aodgif" -> where to put the found picture
     Importer(File dir, File parts, Map<String, File> spots, Set<String> installed) { this.dir = dir; this.parts = parts; this.spots = spots; this.installed = installed; }
@@ -127,6 +128,7 @@ final class Importer {
         if (mono) switchOn = 0;
         skin();
         grounds.write(parts);
+        windows.write(parts);
         if (whiteTiles) tileSign = sign;
         borrowed();
     }
@@ -248,7 +250,7 @@ final class Importer {
             if (pkg != null) icon(pkg, b);
             return;
         }
-        if (low.endsWith(".png") && !low.contains("systemui")) grounds.picture(low, lb.replace(".9", ""), b);
+        if (low.endsWith(".png") && !low.contains("systemui")) { grounds.picture(low, lb.replace(".9", ""), b); windows.picture(low, lb.replace(".9", ""), b); }
         if (low.contains("com.android.systemui/") && lb.equals("notification_item_bg.9")) { plate(low, b); return; }
         if (low.contains("systemui") && low.endsWith(".png") && lb.equals("btn_clear_all") && low.contains("nightmode/")) { button(low, b); return; }
         if (low.contains("systemui") && low.endsWith(".png")) panel(low, lb.replace(".9", ""), b);
@@ -653,6 +655,7 @@ final class Importer {
             if (i.find()) title = i.group(1).trim(); else if (m.find()) title = m.group(2).trim();
         }
         if (low.matches("(.*/)?(aod|lockscreen|lockstyle)/.*manifest\\.xml")) script(low, s);
+        windows.text(low, s);
         if (low.endsWith("theme_fallback.xml")) { grounds.lent(low, s); return; }
         if (low.endsWith("icons/transform_config.xml")) {
             Matcher m = FIT.matcher(s);

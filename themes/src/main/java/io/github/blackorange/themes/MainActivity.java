@@ -85,6 +85,7 @@ public class MainActivity extends Activity {
         int switchOn = 0;
         int read;               // by which reader it was imported: older ones knew less
         float lockBottom;       // lower edge of the clock its script draws, in shares of the screen
+        boolean windows = true; // dialogs, menus and buttons of system apps in the colours of the theme
         boolean grounds = true; // the theme's pictures under the screens of system apps
         final java.util.Set<String> keep = new java.util.TreeSet<>(); // apps whose own icon stays
     }
@@ -184,7 +185,7 @@ public class MainActivity extends Activity {
                 JSONArray nt = o.optJSONArray("noteTheme");
                 if (nt != null && nt.length() == NoteLook.PARTS) { d.noteTheme = new int[NoteLook.PARTS]; for (int j = 0; j < NoteLook.PARTS; j++) d.noteTheme[j] = nt.optInt(j); } d.opacity = o.optInt("opacity"); d.dim = o.optInt("dim", -1); d.glyphs = o.optInt("glyphs"); d.tone = o.optString("tone"); d.n = o.optInt("n");
                 d.icons = o.optString("icons"); d.pack = o.optString("pack"); d.status = o.optString("status"); d.inApps = o.optBoolean("inApps", true);
-                d.switches = o.optString("switches"); d.rest = o.optString("rest"); d.aod = o.optString("aod"); d.aodClock = o.optBoolean("aodClock", true); d.parts = o.optBoolean("parts", true); d.switchOn = o.optInt("switchOn"); d.font = o.optString("font"); d.lockBottom = (float) o.optDouble("lockBottom", 0); d.grounds = o.optBoolean("grounds", true); d.read = o.optInt("read");
+                d.switches = o.optString("switches"); d.rest = o.optString("rest"); d.aod = o.optString("aod"); d.aodClock = o.optBoolean("aodClock", true); d.parts = o.optBoolean("parts", true); d.switchOn = o.optInt("switchOn"); d.font = o.optString("font"); d.lockBottom = (float) o.optDouble("lockBottom", 0); d.grounds = o.optBoolean("grounds", true); d.windows = o.optBoolean("windows", true); d.read = o.optInt("read");
                 JSONArray k = o.optJSONArray("keep");
                 for (int j = 0; k != null && j < k.length(); j++) d.keep.add(k.getString(j));
                 designs.add(d);
@@ -202,7 +203,7 @@ public class MainActivity extends Activity {
             for (Design d : designs) a.put(new JSONObject().put("key", d.key).put("name", d.name).put("shape", d.shape).put("id", d.id)
                     .put("accent", d.accent).put("tiles", d.tiles).put("size", d.size).put("knobs", new JSONObject(d.knobs)).put("panel", d.panel).put("note", d.note).put("clock", d.clock).put("clockTint", d.clockTint).put("clockSize", d.clockSize).put("noteOpacity", d.noteOpacity).put("sun", d.sun).put("skin", d.skin == null ? JSONObject.NULL : new JSONArray(d.skin)).put("noteTheme", d.noteTheme == null ? JSONObject.NULL : new JSONArray(d.noteTheme)).put("opacity", d.opacity).put("dim", d.dim).put("glyphs", d.glyphs).put("tone", d.tone).put("n", d.n)
                     .put("volume", d.volume).put("volumeOpacity", d.volumeOpacity).put("volumeClear", d.volumeClear).put("slider", d.slider).put("clear", d.clear).put("volumeIcons", d.volumeIcons).put("bar", d.bar).put("clearTheme", d.clearTheme == null ? JSONObject.NULL : new JSONArray(d.clearTheme))
-                    .put("icons", d.icons).put("pack", d.pack).put("status", d.status).put("inApps", d.inApps).put("switches", d.switches).put("rest", d.rest).put("aod", d.aod).put("aodClock", d.aodClock).put("parts", d.parts).put("switchOn", d.switchOn).put("font", d.font).put("lockBottom", d.lockBottom).put("grounds", d.grounds).put("read", d.read).put("keep", new JSONArray(d.keep)));
+                    .put("icons", d.icons).put("pack", d.pack).put("status", d.status).put("inApps", d.inApps).put("switches", d.switches).put("rest", d.rest).put("aod", d.aod).put("aodClock", d.aodClock).put("parts", d.parts).put("switchOn", d.switchOn).put("font", d.font).put("lockBottom", d.lockBottom).put("grounds", d.grounds).put("windows", d.windows).put("read", d.read).put("keep", new JSONArray(d.keep)));
         } catch (Exception ignored) {}
         prefs().edit().putString("list", a.toString()).putString("current", cur.key).apply();
     }
@@ -317,7 +318,7 @@ public class MainActivity extends Activity {
             case "volume": cur.knobs.remove("vwide"); cur.volume = cur.clear = ""; cur.volumeOpacity = cur.slider = 0; cur.volumeClear = false; cur.volumeIcons = cur.bar = true; break;
             case "status": cur.status = ""; cur.knobs.remove("sclock"); cur.knobs.remove("sicon"); break;
             case "lock": cur.clock = ""; if (cur.aod.equals("digits")) cur.aod = ""; cur.clockTint = false; cur.clockSize = 100; break;
-            case "settings": cur.switches = ""; cur.switchOn = 0; cur.inApps = cur.parts = cur.grounds = true; break;
+            case "settings": cur.switches = ""; cur.switchOn = 0; cur.inApps = cur.parts = cur.grounds = cur.windows = true; break;
         }
     }
 
@@ -728,6 +729,11 @@ public class MainActivity extends Activity {
         parts = chip("", x -> { cur.parts = !cur.parts; refresh(false); });
         col.addView(parts);
         ((LinearLayout.LayoutParams) parts.getLayoutParams()).topMargin = dp(8);
+        TextView win = chip((cur.windows ? "✓ " : "") + t("Dialogs, menus and buttons in the colours of the theme", "Вікна, меню й кнопки в кольорах теми"), null);
+        win.setBackground(box(CARD, cur.windows ? cur.accent : LINE));
+        win.setOnClickListener(x -> { cur.windows = !cur.windows; save(); build(); });
+        col.addView(win);
+        ((LinearLayout.LayoutParams) win.getLayoutParams()).topMargin = dp(8);
         if (Grounds.has(partsDir(cur))) {
             TextView g = chip((cur.grounds ? "✓ " : "") + t("Backgrounds of the theme under the screens", "Тло з теми під екранами"), null);
             g.setBackground(box(CARD, cur.grounds ? cur.accent : LINE));
@@ -2243,6 +2249,8 @@ public class MainActivity extends Activity {
             d.noFace = true;
         }
         if (c.grounds) d.grounds = partsDir(c);
+        d.windows = c.windows;
+        d.windowsTheme = Windows.read(partsDir(c));
         d.pictures.put("com.android.systemui", ui);
         boolean rows = c.parts && Pictures.hasSettings(partsDir(c));
         if (rows && Pictures.darkRows(partsDir(c))) d.rowPlate = Pictures.ROW;
