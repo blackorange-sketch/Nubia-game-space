@@ -94,12 +94,24 @@ final class Grounds {
         o.inJustDecodeBounds = true;
         BitmapFactory.decodeByteArray(b, 0, b.length, o);
         int w = o.outWidth, h = o.outHeight;
-        if (k == BG) return w >= 300 && h >= 600 && lively(b); // black and white ones the phone has by itself
+        if (k == BG) return w >= 300 && h >= 600 && drawn(b); // black and white ones the phone has by itself
         if (k == HEAD) return w >= 600 && h >= 90 && lively(b);
         return w >= 60 && h >= 40 && nine(b) && framed(b);
     }
 
     private static int[] pixels(Bitmap m) { int[] p = new int[m.getWidth() * m.getHeight()]; m.getPixels(p, 0, m.getWidth(), 0, 0, m.getWidth(), m.getHeight()); return p; }
+
+    // faint lines on an even ground are a picture too; the rim, where marks of nine-patches lie, does not count
+    private static boolean drawn(byte[] b) {
+        Bitmap m = BitmapFactory.decodeByteArray(b, 0, b.length);
+        if (m == null) return false;
+        int w = m.getWidth(), h = m.getHeight(), most = 0, odd = 0, all = 0;
+        int[] p = pixels(m);
+        Map<Integer, Integer> n = new HashMap<>();
+        for (int y = 3; y < h - 3; y += 3) for (int x = 3; x < w - 3; x += 3) { int k = p[y * w + x], q = n.merge(k, 1, Integer::sum); if (q > n.getOrDefault(most, 0)) most = k; }
+        for (int y = 3; y < h - 3; y++) for (int x = 3; x < w - 3; x++) { int c = p[y * w + x]; all++; if (Math.abs((c >>> 24) - (most >>> 24)) > 40 || Tone.dist(c, most) > .015f) odd++; }
+        return odd > all / 50;
+    }
 
     // more than one even colour
     private static boolean lively(byte[] b) {

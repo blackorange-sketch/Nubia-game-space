@@ -103,9 +103,8 @@ public final class ScriptWallpaper extends WallpaperService {
 
         private Bitmap picture(String n) {
             File f = new File(Motion.dir(ScriptWallpaper.this), n);
-            // a software one: the script may blur it
             try { return f.exists() ? ImageDecoder.decodeBitmap(ImageDecoder.createSource(f), (d, i, s) -> {
-                d.setAllocator(ImageDecoder.ALLOCATOR_SOFTWARE);
+                d.setAllocator(ImageDecoder.ALLOCATOR_HARDWARE); // one copy, in the graphics memory
                 float k = Math.max(w / (float) i.getSize().getWidth(), h / (float) i.getSize().getHeight()); // no larger than the screen needs
                 if (k < .95f) d.setTargetSize(Math.round(i.getSize().getWidth() * k), Math.round(i.getSize().getHeight() * k));
             }) : null; } catch (Exception | OutOfMemoryError e) { return null; }
@@ -131,7 +130,7 @@ public final class ScriptWallpaper extends WallpaperService {
         private Maml script(String n, Bitmap under) {
             File d = folder(ScriptWallpaper.this, n);
             if (!d.exists()) return null;
-            try { Maml m = new Maml(d, Locale.getDefault()); m.wallpaper = under; if (w > 0) m.size(w, h); m.weather(Weather.rows(ScriptWallpaper.this)); return m; } catch (Exception e) { return null; }
+            try { Maml m = new Maml(d, Locale.getDefault()); m.wallpaper = under; m.hardware = true; if (w > 0) m.size(w, h); m.weather(Weather.rows(ScriptWallpaper.this)); return m; } catch (Exception e) { return null; }
         }
 
         private void read() {

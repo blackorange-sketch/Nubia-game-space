@@ -91,6 +91,7 @@ public final class Maml implements Formula.Names {
     public int battery = 80;
     public boolean charging, hours24 = true;
     public Bitmap wallpaper;
+    public boolean hardware; // drawn only on hardware canvases
     private final Map<Integer, Bitmap> blurred = new HashMap<>();
     private long sign;                       // of what was drawn: the same as before means nothing to redraw
     private Canvas c;
@@ -819,6 +820,8 @@ public final class Maml implements Formula.Names {
                 o.inJustDecodeBounds = true;
                 BitmapFactory.decodeFile(f.getPath(), o);
                 o.inJustDecodeBounds = false;
+                // a large one goes straight to the graphics memory, without a second copy here
+                if (hardware && (long) o.outWidth * o.outHeight > 40_000) o.inPreferredConfig = Bitmap.Config.HARDWARE;
                 if (o.outWidth > 0 && (long) o.outWidth * o.outHeight < 24_000_000L) b = BitmapFactory.decodeFile(f.getPath(), o);
                 if (b != null && n.endsWith(".9.png")) stretch(n, bytes(f), b);
             }
@@ -954,6 +957,7 @@ public final class Maml implements Formula.Names {
     // made small, smoothed there and stretched back by the screen
     private static Bitmap blur(Bitmap b, int d) {
         int bw = Math.max(8, b.getWidth() / d), bh = Math.max(8, b.getHeight() / d);
+        if (b.getConfig() == Bitmap.Config.HARDWARE) b = b.copy(Bitmap.Config.ARGB_8888, false); // its pixels are read
         Bitmap z = b;
         for (int nw = b.getWidth() / 2, nh = b.getHeight() / 2; z.getWidth() > bw; nw /= 2, nh /= 2) {
             Bitmap s = Bitmap.createBitmap(Math.max(bw, nw), Math.max(bh, nh), Bitmap.Config.ARGB_8888);
