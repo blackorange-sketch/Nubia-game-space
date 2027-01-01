@@ -201,9 +201,30 @@ for n, g in {'notifications_clear_all': 'x', 'qs_control_tiles_edit': 'edit', 'q
 both(U, 'btn_clear_all.9.png', nine(plate(138, 69, ('#fff', .10), (RED, .9), 3), 68, 70, 68, 70))
 
 # ---- the lock screen: two rows of large numerals, the day beside them, and the line that draws itself on waking
-def digit(e): return f'Num src="{e}"'
+# the weather, by Xiaomi's numbers; 100 and 101 are a clear and a changeable night
+CLOUD = 'M7.2 15.6 C5 15.6 3.4 14.1 3.4 12 C3.4 10 4.9 8.6 6.8 8.4 C7.3 5.7 9.4 4 12.1 4 C14.9 4 17 5.8 17.4 8.3 C19.3 8.5 20.6 10 20.6 11.9 C20.6 14 18.9 15.6 16.8 15.6 Z'
+G.update({
+ 'w_sun': G['sun'], 'w_moon': G['moon'] + '|M16.5 5 V8 M15 6.5 H18',
+ 'w_part': 'M8.4 19 C6.2 19 4.6 17.5 4.6 15.5 C4.6 13.6 6 12.2 7.9 12 C8.4 9.6 10.3 8 12.7 8 C15.3 8 17.2 9.7 17.6 12 C19.4 12.2 20.6 13.6 20.6 15.4 C20.6 17.4 19 19 17 19 Z|M5 10.2 C4.4 6.8 6.8 4.2 9.8 4.2 C10.9 4.2 11.9 4.6 12.7 5.2 M3 5.2 L2.2 4.6 M8.6 1.6 V1.7 M2 9.8 H1.9',
+ 'w_cloud': 'M7.2 18.4 C5 18.4 3.4 16.9 3.4 14.8 C3.4 12.8 4.9 11.4 6.8 11.2 C7.3 8.5 9.4 6.8 12.1 6.8 C14.9 6.8 17 8.6 17.4 11.1 C19.3 11.3 20.6 12.8 20.6 14.7 C20.6 16.8 18.9 18.4 16.8 18.4 Z|M9.4 15 H14.6',
+ 'w_rain': CLOUD + '|M8.6 18.4 L7.8 20.8 M12.6 18.4 L11.8 20.8 M16.6 18.4 L15.8 20.8', 'w_pour': CLOUD + '|M8 18 L6.8 21.8 M11 18 L9.8 21.8 M14 18 L12.8 21.8 M17 18 L15.8 21.8',
+ 'w_snow': CLOUD + '|M8 19 H8.05 M12 19 H12.05 M16 19 H16.05 M10 21.6 H10.05 M14 21.6 H14.05', 'w_sleet': CLOUD + '|M8.4 18.4 L7.6 20.8 M12 19.6 H12.05 M16.4 18.4 L15.6 20.8',
+ 'w_storm': CLOUD + '|M12.8 13 L10 17.6 H13.8 L11.4 21.8', 'w_fog': 'M4 7 H17 M7 11 H20 M4 15 H15|M9 19 H19'})
+SKY = {'w_sun': [0], 'w_moon': [100], 'w_part': [1], 'w_cloud': [2, 101], 'w_fog': [3, 18, 20, 29, 30, 31, 32, 35, 53], 'w_rain': [4, 11, 21], 'w_storm': [5, 6, 7], 'w_sleet': [12, 19], 'w_pour': [8, 9, 10, 22, 23, 24, 25], 'w_snow': [13, 14, 15, 16, 17, 26, 27, 28, 33]}
+NIGHT = 'ifelse(ge(#hour24,21)+lt(#hour24,6),ifelse(eq(#weather_id,0),100,eq(#weather_id,1),101,#weather_id),#weather_id)'
+BIND = '''<VariableBinders>
+    <ContentProviderBinder name="weather" uri="content://weather/weather" columns="city_name,temperature,tmplows,tmphighs,description,weather_type" countName="hasweather">
+      <Variable name="weather_id" type="int" column="weather_type"/>
+      <Variable name="weather_temperature" type="string" column="temperature"/>
+      <Variable name="weather_low" type="string" column="tmplows"/>
+      <Variable name="weather_high" type="string" column="tmphighs"/>
+      <Variable name="weather_description" type="string" column="description"/>
+    </ContentProviderBinder>
+  </VariableBinders>'''
 L = part('lockscreen')
 for i in range(10): L[f'advance/time/time_{i}.png'] = png(number(i, 270, 4.6))
+for g, l in SKY.items():
+    for i in l: L[f'advance/weather/weather_{i}.png'] = png(sign(g, 132, 1.2))
 L['advance/time/time_dot.png'] = png(svg(dot(20, 55, 5.5) + dot(20, 98, 5.5), 108, 405, 40, 150))
 def pair(y, var, lead):
     return ''.join(f'<Image x="{x}" y="{y}" w="270" h="405" src="time/time.png" srcid="{e}"/>' for x, e in ((62, f'int({var}/10)'), (342, f'{var}%10')))
@@ -213,11 +234,18 @@ L['advance/manifest.xml'] = f'''<?xml version="1.0" encoding="utf-8"?>
   <ExternalCommands>
     <Trigger action="resume"><Command target="draw.animation" value="play"/></Trigger>
   </ExternalCommands>
+  {BIND}
   <Var name="draw"><VariableAnimation loop="false"><AniFrame value="0" time="0"/><AniFrame value="0.55" time="180"/><AniFrame value="0.86" time="380"/><AniFrame value="1" time="650"/></VariableAnimation></Var>
   <Wallpaper/>
   <Group x="0" y="0" alpha="90+165*#draw">
     {pair(210, H, 0)}
     {pair(645, M, 0)}
+  </Group>
+  <Group x="0" y="0" alpha="255*#draw" visibility="#hasweather">
+    <Image x="678" y="226" w="116" h="116" src="weather/weather.png" srcid="{NIGHT}"/>
+    <Text x="690" y="352" size="104" color="#FFF3F1EE" alpha="240" format="%s°" paras="@weather_temperature"/>
+    <Text x="690" y="488" size="38" color="#FFF3F1EE" alpha="220" w="350" marqueeSpeed="30" format="%s" paras="@weather_description"/>
+    <Text x="690" y="540" size="34" color="#FFF3F1EE" alpha="140" format="%s° … %s°" paras="@weather_low,@weather_high"/>
   </Group>
   <Rectangle x="690" y="1012" w="300*#draw" h="4" fillColor="{RED}"/>
   <DateTime x="690" y="905" format="EEEE" size="46" color="#FFF3F1EE" alpha="235*#draw"/>
@@ -228,14 +256,19 @@ L['advance/manifest.xml'] = f'''<?xml version="1.0" encoding="utf-8"?>
 # ---- the widget: the same numerals in one row
 C = part('clock_2x4')
 for i in range(10): C[f'time_{i}.png'] = png(number(i, 170, 5.4))
+for g, l in SKY.items():
+    for i in l: C[f'weather/weather_{i}.png'] = png(sign(g, 84, 1.5))
 def wide(e, x): return f'<Image x="#view_width/2{x:+d}" y="#view_height/2-190" w="170" h="255" src="time.png" srcid="{e}"/>'
 C['manifest.xml'] = f'''<?xml version="1.0" encoding="utf-8"?>
 <Clock version="1" frameRate="1" screenWidth="1080" type="awesome">
+  {BIND}
   {wide(f'int({H}/10)', -412)}{wide(f'{H}%10', -232)}{wide('int(#minute/10)', 62)}{wide('#minute%10', 242)}
   <Circle x="#view_width/2" y="#view_height/2-100" r="7" fillColor="{RED}"/>
   <Circle x="#view_width/2" y="#view_height/2-26" r="7" fillColor="{RED}"/>
   <Rectangle x="#view_width/2-400" y="#view_height/2+112" w="70" h="4" fillColor="{RED}"/>
   <DateTime x="#view_width/2-304" y="#view_height/2+113" format="EEEE, d MMMM" size="44" color="#FFF3F1EE" alpha="225" alignV="center"/>
+  <Image x="#view_width/2+264" y="#view_height/2+73" w="72" h="72" src="weather/weather.png" srcid="{NIGHT}" visibility="#hasweather"/>
+  <Text x="#view_width/2+350" y="#view_height/2+113" size="48" color="#FFF3F1EE" alpha="240" alignV="center" format="%s°" paras="@weather_temperature" visibility="#hasweather"/>
 </Clock>'''.encode()
 
 # ---- wallpapers

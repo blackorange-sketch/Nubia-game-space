@@ -2611,7 +2611,7 @@ public class MainActivity extends Activity {
 
     // asked about once, after the first theme that has a place for it
     boolean wantsWeather(Design d) {
-        if (!Weather.town(this).isEmpty() || prefs().getBoolean("townAsked", false)) return false;
+        if (!Weather.town(this).isEmpty() || prefs().getString("townAskedFor", "").equals(d.id)) return false; // once for a theme
         for (int i = 0; i < 3; i++) try {
             File f = new File(file(d, SCRIPTS[i]), "manifest.xml");
             if (f.exists() && new String(bytes(f), java.nio.charset.StandardCharsets.UTF_8).contains("content://weather/")) return true;
@@ -2671,7 +2671,7 @@ public class MainActivity extends Activity {
         boolean more = !d.font.isEmpty() || !d.aod.isEmpty() || !d.clock.isEmpty() && !(drawn && d.clock.equals(Digits.SCRIPT)) || scripted(d) && !drawn;
         if (more && (asked.add(d.key) || !same || scripted(d) && !drawn)) { prefs().edit().putStringSet("restAsked", asked).apply(); setRest(); } // once for each theme, and when it comes after another
         else if (!wantsWeather(d)) checkFont(d);
-        if (wantsWeather(d)) { prefs().edit().putBoolean("townAsked", true).apply(); town(); }
+        if (wantsWeather(d)) { prefs().edit().putString("townAskedFor", d.id).apply(); town(); }
         if (pictures) new AlertDialog.Builder(this).setTitle(t("Wallpaper of the theme", "Шпалери з теми"))
                 .setMessage(t("A live wallpaper is on now. Replace it with the pictures of the theme?", "Зараз увімкнено живі шпалери. Замінити їх картинками з теми?"))
                 .setPositiveButton(t("Replace", "Замінити"), (a, w) -> work(() -> setWallpapers(d))).setNegativeButton(t("Keep", "Залишити"), null).show();
